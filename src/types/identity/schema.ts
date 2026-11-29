@@ -70,7 +70,9 @@ export const updateProfileSchema = z
     is_navigation_tour_completed: z.boolean().optional(),
     is_subscribed_to_changelog: z.boolean().optional(),
     notification_view_mode: z.enum(['full', 'compact']).optional(),
-    product_tour: jsonValueSchema.optional()
+    product_tour: jsonValueSchema.optional(),
+    /** Set by the web client when the user opens a workspace, like Plane's workspace switcher. */
+    last_workspace_id: z.number().int().positive().safe().nullable().optional()
   })
   .strict()
   .refine(value => Object.keys(value).length > 0)

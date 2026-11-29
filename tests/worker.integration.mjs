@@ -49,29 +49,6 @@ async function signUp(suffix) {
   return { id: Number(user.id), cookie, username }
 }
 
-function htmlAttribute(value) {
-  return value.replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&amp;', '&')
-}
-
-async function submitAction(path, cookie, values) {
-  const page = await jsonRequest(path, { cookie })
-  assert.equal(page.status, 200)
-  const html = await page.text()
-  const form = html.match(/<form\b[^>]*>(?:(?!<\/form>)[\s\S])*?name="\$ACTION_[\s\S]*?<\/form>/)?.[0]
-  assert.ok(form, `Expected a Server Action form at ${path}`)
-  const body = new FormData()
-  for (const [, name, value = ''] of form.matchAll(/<input[^>]+name="(\$ACTION_[^"]+)"(?: value="([^"]*)")?/g)) {
-    body.append(name, htmlAttribute(value))
-  }
-  for (const [key, value] of Object.entries(values)) body.append(key, String(value))
-  return fetch(new URL(path, base), {
-    method: 'POST',
-    headers: { cookie, origin: base.origin },
-    body,
-    redirect: 'manual'
-  })
-}
-
 test('Worker health and crawler metadata are public', async () => {
   for (const path of [api, `${api}/health`]) {
     assert.deepEqual(await jsonResponse(await jsonRequest(path), 200), { status: 'OK' })
@@ -159,9 +136,8 @@ test('Authenticated workspace operations share web and mobile rules and roll bac
     assert.equal((await jsonResponse(duplicate, 409)).error.code, 'WORKSPACE_SLUG_EXISTS')
 
     const webInput = { name: 'Web workspace', slug: `web-${runId}` }
-    const actionResponse = await submitAction('/workspaces', owner.cookie, webInput)
-    assert.equal(actionResponse.status, 200)
-    assert.match(await actionResponse.text(), /Workspace created\./)
+    // The web app's Server Actions call the same service; its old form page is gone, so this goes through the API.
+    await jsonResponse(await jsonRequest(`${api}/workspaces`, { ...owner, method: 'POST', body: webInput }), 201)
     const webCreated = await jsonResponse(await jsonRequest(`${api}/workspaces/${webInput.slug}`, owner), 200)
     assert.equal(webCreated.workspace.name, webInput.name)
     assert.equal(webCreated.workspace.ownerId, created.ownerId)
@@ -294,10 +270,7 @@ test('Issue numbering stays unique under concurrent Worker requests and rolls ba
       404
     )
 
-    const webPath = `/issues?${new URLSearchParams({ slug, projectId: String(project.id) })}`
-    const webIssue = await submitAction(webPath, owner.cookie, { name: 'Web issue', slug, projectId: project.id })
-    assert.equal(webIssue.status, 200)
-    assert.match(await webIssue.text(), /Issue created\./)
+    await jsonResponse(await create({ name: 'Web issue' }), 201)
     const items = await jsonResponse(await jsonRequest(issuePath, owner), 200)
     const webCreated = items.find(issue => issue.name === 'Web issue')
     assert.equal(webCreated.sequenceId, 9)
@@ -443,15 +416,14 @@ test('Page versions, R2 assets and reporting preserve project and user scope', a
     201
   )
   const projectPath = `${workspacePath}/projects/${project.id}`
-  const webPagePath = `/pages?${new URLSearchParams({ slug, projectId: String(project.id) })}`
-  const webPage = await submitAction(webPagePath, owner.cookie, {
-    slug,
-    projectId: project.id,
-    name: 'Web notes',
-    descriptionText: 'Server Action text'
-  })
-  assert.equal(webPage.status, 200)
-  assert.match(await webPage.text(), /Page created\./)
+  await jsonResponse(
+    await jsonRequest(`${projectPath}/pages`, {
+      ...owner,
+      method: 'POST',
+      body: { name: 'Web notes', descriptionText: 'Server Action text' }
+    }),
+    201
+  )
   const pages = await jsonResponse(await jsonRequest(`${projectPath}/pages`, owner), 200)
   assert.ok(pages.some(page => page.name === 'Web notes'))
   const created = await jsonResponse(

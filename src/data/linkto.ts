@@ -1,16 +1,67 @@
+import { analyticsSearch } from '@/lib/analytics/chart'
+import type { AnalyticsFilters, AnalyticsTab, WorkspaceSettingsTab } from '@/types/issue/view-schema'
+
 export const linkto = {
   home: '/',
   login: '/login',
   register: '/register',
   account: '/account',
+  /** Mount path of the workspace routes under `apiV1`; not a page of the web app. */
   workspaces: '/workspaces',
-  projects: '/projects',
-  issues: '/issues',
-  pages: '/pages',
-  issuesForProject: (slug: string, projectId: number) =>
-    `/issues?${new URLSearchParams({ slug, projectId: String(projectId) })}`,
-  pagesForProject: (slug: string, projectId: number) =>
-    `/pages?${new URLSearchParams({ slug, projectId: String(projectId) })}`,
+  createWorkspace: '/create-workspace',
+  invitations: '/invitations',
+  workspace: (slug: string) => `/${encodeURIComponent(slug)}`,
+  workspaceProjects: (slug: string) => `/${encodeURIComponent(slug)}/projects`,
+  workspaceArchivedProjects: (slug: string) => `/${encodeURIComponent(slug)}/projects/archives`,
+  projectIssues: (slug: string, projectId: number) => `/${encodeURIComponent(slug)}/projects/${projectId}/issues`,
+  projectPages: (slug: string, projectId: number) => `/${encodeURIComponent(slug)}/projects/${projectId}/pages`,
+  projectCycles: (slug: string, projectId: number, archived = false) =>
+    `/${encodeURIComponent(slug)}/projects/${projectId}/cycles${archived ? '?type=archived' : ''}`,
+  projectCycle: (slug: string, projectId: number, cycleId: number) =>
+    `/${encodeURIComponent(slug)}/projects/${projectId}/cycles/${cycleId}`,
+  projectModules: (slug: string, projectId: number, archived = false) =>
+    `/${encodeURIComponent(slug)}/projects/${projectId}/modules${archived ? '?type=archived' : ''}`,
+  projectModule: (slug: string, projectId: number, moduleId: number) =>
+    `/${encodeURIComponent(slug)}/projects/${projectId}/modules/${moduleId}`,
+  /** Plane's intake URL: `?currentTab=open|closed&inboxIssueId=<work item id>`. */
+  projectIntake: (slug: string, projectId: number, tab: 'open' | 'closed' = 'open', issueId?: number) =>
+    `/${encodeURIComponent(slug)}/projects/${projectId}/intake?currentTab=${tab}${issueId ? `&inboxIssueId=${issueId}` : ''}`,
+  /** Plane's inbox; the filters live in the query string so the server loads the right list. */
+  workspaceNotifications: (
+    slug: string,
+    filters: { tab?: 'all' | 'mentions'; type?: string[]; unread?: boolean; archived?: boolean; snoozed?: boolean } = {}
+  ) => {
+    const query = new URLSearchParams()
+    if (filters.tab === 'mentions') query.set('tab', 'mentions')
+    if (filters.type?.length) query.set('type', filters.type.join(','))
+    if (filters.unread) query.set('unread', '1')
+    if (filters.archived) query.set('archived', '1')
+    if (filters.snoozed) query.set('snoozed', '1')
+    const search = query.toString()
+    return `/${encodeURIComponent(slug)}/notifications${search ? `?${search}` : ''}`
+  },
+  /** Plane's workspace analytics: `/:slug/analytics/:tab` with the filters in the query string. */
+  workspaceAnalytics: (slug: string, tab: AnalyticsTab = 'overview', filters: Partial<AnalyticsFilters> = {}) =>
+    `/${encodeURIComponent(slug)}/analytics/${tab}${analyticsSearch(filters)}`,
+  projectAnalytics: (slug: string, projectId: number, filters: Partial<AnalyticsFilters> = {}) =>
+    `/${encodeURIComponent(slug)}/projects/${projectId}/analytics${analyticsSearch(filters)}`,
+  projectViews: (slug: string, projectId: number) => `/${encodeURIComponent(slug)}/projects/${projectId}/views`,
+  /** Workspace views: a built-in one (`all-issues`, `assigned`, `created`, `subscribed`) or a saved view id. */
+  workspaceViews: (slug: string, view: string | number = 'all-issues') =>
+    `/${encodeURIComponent(slug)}/workspace-views/${view}`,
+  projectPage: (slug: string, projectId: number, pageId: number) =>
+    `/${encodeURIComponent(slug)}/projects/${projectId}/pages/${pageId}`,
+  /** Work item page by its readable id, e.g. `/acme/browse/WEB-12`. */
+  workItem: (slug: string, identifier: string) =>
+    `/${encodeURIComponent(slug)}/browse/${encodeURIComponent(identifier)}`,
+  /** Pages of a project, on the public, private or archived tab. */
+  projectPagesTab: (slug: string, projectId: number, tab: 'public' | 'private' | 'archived') =>
+    `/${encodeURIComponent(slug)}/projects/${projectId}/pages${tab === 'public' ? '' : `?type=${tab}`}`,
+  /** Plane's workspace settings: `/:slug/settings` (general) and `/:slug/settings/<tab>`. */
+  workspaceSettings: (slug: string, tab: WorkspaceSettingsTab = 'general') =>
+    `/${encodeURIComponent(slug)}/settings${tab === 'general' ? '' : `/${tab}`}`,
+  projectSettings: (slug: string, projectId: number, tab?: 'members' | 'states' | 'labels' | 'estimates') =>
+    `/${encodeURIComponent(slug)}/settings/projects/${projectId}${tab ? `/${tab}` : ''}`,
   users: '/users',
   authApi: '/api/auth',
   apiV1: '/api/v1',
@@ -23,7 +74,6 @@ export const linkto = {
   apiLive: '/live',
   apiAssets: '/assets',
   workspaceInvitations: '/workspace-invitations',
-  projectInvitations: '/projects/invitations',
   assets: '/assets',
   favicon: '/favicon.ico',
   icon: '/icon.svg',

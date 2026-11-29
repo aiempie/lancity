@@ -2,14 +2,15 @@
 
 import { useState, type FormEvent } from 'react'
 import { useLocale } from 'next-intl'
-import { changePasswordAction, deactivateAccountAction, setPasswordAction } from '@/app/account/actions'
+import { changePasswordAction, deactivateAccountAction, setPasswordAction } from '@/app/(auth)/account/actions'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
 import { authMessages } from './auth-messages'
 
-const inputClass =
-  'w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline focus-visible:outline-ring'
+/** Field size of the auth pages, on top of the shared `Input`. */
+const inputClass = 'h-10 px-3'
 
 /** Change or set password (PD-1054/1055) and deactivate the account (PD-0821). */
 export function PasswordSettings({ passwordAutoset }: { passwordAutoset: boolean }) {
@@ -29,12 +30,20 @@ export function PasswordSettings({ passwordAutoset }: { passwordAutoset: boolean
     setError('')
     const result = passwordAutoset
       ? await setPasswordAction({ password: String(data.get('new_password') ?? '') })
-      : await changePasswordAction({ old_password: String(data.get('old_password') ?? ''), new_password: String(data.get('new_password') ?? '') })
+      : await changePasswordAction({
+          old_password: String(data.get('old_password') ?? ''),
+          new_password: String(data.get('new_password') ?? '')
+        })
     setPending(false)
     if (result.ok) {
       form.reset()
       setMessage(copy.passwordUpdated)
-    } else setError(result.error === 'PASSWORD_TOO_WEAK' || result.error === 'INVALID_PASSWORD' ? copy.weakPassword : copy.passwordFailed)
+    } else
+      setError(
+        result.error === 'PASSWORD_TOO_WEAK' || result.error === 'INVALID_PASSWORD'
+          ? copy.weakPassword
+          : copy.passwordFailed
+      )
   }
 
   async function deactivate() {
@@ -51,8 +60,26 @@ export function PasswordSettings({ passwordAutoset }: { passwordAutoset: boolean
     <div className='space-y-4'>
       <form className='space-y-3' onSubmit={submit}>
         <fieldset disabled={pending} className='space-y-3'>
-          {!passwordAutoset && <input className={inputClass} name='old_password' type='password' autoComplete='current-password' required placeholder={copy.oldPassword} />}
-          <input className={inputClass} name='new_password' type='password' autoComplete='new-password' minLength={8} maxLength={128} required placeholder={copy.newPassword} />
+          {!passwordAutoset && (
+            <Input
+              className={inputClass}
+              name='old_password'
+              type='password'
+              autoComplete='current-password'
+              required
+              placeholder={copy.oldPassword}
+            />
+          )}
+          <Input
+            className={inputClass}
+            name='new_password'
+            type='password'
+            autoComplete='new-password'
+            minLength={8}
+            maxLength={128}
+            required
+            placeholder={copy.newPassword}
+          />
           <Button type='submit' variant='secondary'>
             {passwordAutoset ? copy.setPassword : copy.changePassword}
           </Button>

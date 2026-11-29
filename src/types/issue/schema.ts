@@ -1,5 +1,6 @@
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { z } from 'zod'
+import { prioritySchema, stateGroupSchema } from './view-schema'
 import {
   commentReactions,
   issueActivities,
@@ -193,7 +194,6 @@ export const issueIdParamSchema = z
   .transform(Number)
   .pipe(positiveId)
 const nullableId = positiveId.nullable().optional()
-const prioritySchema = z.enum(['urgent', 'high', 'medium', 'low', 'none'])
 /** Fields shared by issue create and update (PD-0020, PD-0322, PD-0333). */
 const issueWriteFields = {
   name: z.string().trim().min(1).max(255),
@@ -220,14 +220,12 @@ export const createIssueInputSchema = z
   .strict()
   .refine(startBeforeTarget, startBeforeTargetIssue)
 export type CreateIssueInput = z.infer<typeof createIssueInputSchema>
-export type IssueActionState = { error?: string; success?: boolean }
 /** Public API and mobile create input share the same validation (PD-0021, PD-0322). */
 export const issueApiInputSchema = createIssueInputSchema
 /** Body of the external-id upsert. Create or update validation runs in the service. */
 export const externalIssueInputSchema = z.record(z.string(), z.unknown())
 export const issueInputSchema = createIssueInputSchema
 
-export const stateGroupSchema = z.enum(['backlog', 'unstarted', 'started', 'completed', 'cancelled'])
 /** Plane `StateSerializer.validate`: a triage state can never be created or set through the API (PD-0045, PD-0361). */
 const stateWriteFields = {
   name: z.string().trim().min(1).max(255),
@@ -327,13 +325,14 @@ export const bulkUpdateDatesInputSchema = z
   })
   .strict()
 export const subIssuesInputSchema = z.object({ subIssueIds: z.array(positiveId).min(1).max(500) }).strict()
+// Values inside these objects may be null: Plane's defaults are `group_by: null` and `filters: { priority: null, … }`.
 export const projectUserPropertyInputSchema = z
   .object({
-    displayProperties: z.record(z.string(), jsonValueSchema).optional(),
-    displayFilters: z.record(z.string(), jsonValueSchema).optional(),
-    filters: z.record(z.string(), jsonValueSchema).optional(),
-    richFilters: z.record(z.string(), jsonValueSchema).optional(),
-    preferences: z.record(z.string(), jsonValueSchema).optional(),
+    displayProperties: z.record(z.string(), z.json()).optional(),
+    displayFilters: z.record(z.string(), z.json()).optional(),
+    filters: z.record(z.string(), z.json()).optional(),
+    richFilters: z.record(z.string(), z.json()).optional(),
+    preferences: z.record(z.string(), z.json()).optional(),
     sortOrder: z.number().finite().optional()
   })
   .strict()
@@ -394,3 +393,6 @@ export const issueRelationRemoveSchema = z.object({ related_issue: positiveId })
 export type IssueRelationCreate = z.infer<typeof issueRelationCreateSchema>
 
 export const issueSubscriberInputSchema = z.object({ subscriber: positiveId }).strict()
+
+// Web app views live in a module without drizzle, so client components can import them.
+export * from './view-schema'

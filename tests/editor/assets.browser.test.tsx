@@ -108,13 +108,19 @@ async function pngFile() {
   return new File([blob], 'pasted.png', { type: 'image/png' })
 }
 
-function PageEditor({ editorRef }: { editorRef: React.Ref<EditorRefApi> }) {
+function PageEditor({
+  editorRef,
+  initialValue = '<p>Start</p>'
+}: {
+  editorRef: React.Ref<EditorRefApi>
+  initialValue?: string
+}) {
   const fileHandler = useEditorFileHandler(SCOPE)
   return (
     <RichTextEditorWithRef
       ref={editorRef}
       id={`r2-${crypto.randomUUID()}`}
-      initialValue='<p>Start</p>'
+      initialValue={initialValue}
       editable
       disabledExtensions={[]}
       flaggedExtensions={[]}
@@ -149,6 +155,29 @@ describe('R2 file handler in the browser', () => {
     // browser fails to load it and the editor asks the API to restore the asset (Plane's soft-delete recovery).
     await expect.poll(() => sources).toContain(`${ASSETS}/1?disposition=inline`)
     await expect.poll(() => requests).toContain('POST /api/v1/workspaces/acme/assets/1/restore')
+    observer.disconnect()
+  })
+
+  it('keeps a stored numeric asset id and mention id as strings when the HTML is loaded again', async () => {
+    // TipTap turns numeric attribute strings into numbers; "7" must stay "7" for the asset routes.
+    stored.set(7, { type: 'image/png', uploaded: true })
+    const ref = createRef<EditorRefApi>()
+    const html =
+      '<p>Hi <mention-component id="m1" entity_identifier="42" entity_name="user_mention"></mention-component></p>' +
+      '<image-component src="7" status="uploaded"></image-component>'
+    const screen = await render(withIntl(<PageEditor editorRef={ref} initialValue={html} />))
+    await expect.poll(() => ref.current).not.toBeNull()
+    const nodes = () => JSON.stringify(ref.current?.getDocument().json)
+    await expect.poll(() => nodes()).toContain('"src":"7"')
+    expect(nodes()).toContain('"entity_identifier":"42"')
+    // The stand-in cannot serve the <img> request, so the image falls back to the uploader; record every src.
+    const sources = new Set<string>()
+    const record = () =>
+      screen.container.querySelectorAll('img').forEach(img => sources.add(img.getAttribute('src') ?? ''))
+    const observer = new MutationObserver(record)
+    observer.observe(screen.container, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] })
+    record()
+    await expect.poll(() => sources).toContain(`${ASSETS}/7?disposition=inline`)
     observer.disconnect()
   })
 

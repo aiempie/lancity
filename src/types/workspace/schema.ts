@@ -238,7 +238,14 @@ export const restrictedWorkspaceSlugs = new Set([
   'license',
   'licenses',
   'instances',
-  'instance'
+  'instance',
+  // Lancity: top-level routes of the web app, which a workspace page at `/:workspaceSlug` would collide with.
+  'login',
+  'register',
+  'account',
+  'assets',
+  '_next',
+  '_vinext'
 ])
 const workspaceNameInput = z
   .string()
@@ -279,7 +286,6 @@ export const workspaceMemberIdSchema = z.coerce.number().int().positive().safe()
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceInputSchema>
 export type UpdateWorkspaceInput = z.infer<typeof updateWorkspaceInputSchema>
 export type WorkspaceRole = 5 | 15 | 20
-export type WorkspaceActionState = { error?: string; success?: boolean }
 
 export const createWorkspaceInvitationSchema = z
   .object({
@@ -524,3 +530,17 @@ export const workspaceUserActivityQuerySchema = z.object({
 })
 export const monthQuerySchema = z.object({ month: z.coerce.number().int().min(1).max(12).default(1) })
 export const workspaceFieldsQuerySchema = z.object({ fields: z.string().max(300).optional() })
+
+/** Workspace, project and user as the web app sidebar shows them. */
+export type SidebarWorkspace = { id: number; name: string; slug: string }
+export type SidebarProject = {
+  id: number
+  name: string
+  identifier: string
+  logoProps: unknown
+  isFavorite: boolean
+  memberRole: number | null
+  /** Plane's project features that add a sidebar entry. */
+  features: { cycles: boolean; modules: boolean; views: boolean; intake: boolean; pages: boolean }
+}
+export type SidebarUser = { name: string; email: string; image: string | null }

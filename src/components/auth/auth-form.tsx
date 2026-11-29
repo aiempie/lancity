@@ -1,9 +1,12 @@
 'use client'
 
+import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react'
 import { useState, type FormEvent } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/custom/link'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { getErrorMessage } from '@/data/i18n/config'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
@@ -13,9 +16,9 @@ import type { MessageError } from '@/types/i18n/schema'
 import { MagicCodeForm, ProviderButtons } from './auth-extras'
 import { authMessages } from './auth-messages'
 
-const inputClass =
-  'w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline focus-visible:outline-ring'
+const fieldClass = 'h-10 px-3 text-base md:text-sm'
 
+/** Sign-in and sign-up laid out like Plane's auth screen: a centred column of 22.5rem under the top bar. */
 export function AuthForm({
   mode,
   googleEnabled,
@@ -36,9 +39,11 @@ export function AuthForm({
   const tErrors = useTranslations('errors')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const registering = mode === 'register'
   const title = t(`auth.${mode}`)
   const activeError = error || oauthError
+  const hasOAuth = googleEnabled || providers.length > 0
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -71,7 +76,7 @@ export function AuthForm({
         return
       }
 
-      router.replace(linkto.account)
+      router.replace(linkto.home)
       router.refresh({ showProgress: false })
     } catch {
       setError('connectionFailed')
@@ -86,7 +91,7 @@ export function AuthForm({
     try {
       const result = await authClient.signIn.social({
         provider: 'google',
-        callbackURL: linkto.account,
+        callbackURL: linkto.home,
         errorCallbackURL: linkto.login
       })
       if (result.error) setError('googleLoginFailed')
@@ -98,58 +103,120 @@ export function AuthForm({
   }
 
   return (
-    <main className='mx-auto w-full max-w-md space-y-5 px-5 py-12'>
-      <h1 className='font-serif text-3xl font-semibold'>{title}</h1>
+    <main className='mx-auto flex w-full max-w-[22.5rem] flex-1 flex-col justify-center gap-6 px-5 py-10'>
+      <hgroup className='space-y-1'>
+        <h1 className='text-2xl font-semibold tracking-tight'>{t(`auth.entry.${mode}Title`)}</h1>
+        <p className='text-2xl font-semibold tracking-tight text-muted-foreground'>{t(`auth.entry.${mode}Subtitle`)}</p>
+      </hgroup>
+
+      {hasOAuth && (
+        <div className='space-y-2'>
+          {googleEnabled && (
+            <Button
+              className='h-10 w-full'
+              type='button'
+              variant='outline'
+              disabled={pending}
+              onClick={signInWithGoogle}
+            >
+              {t('auth.continueWithGoogle')}
+            </Button>
+          )}
+          {providers.length > 0 && <ProviderButtons providers={providers} />}
+          <div className='flex items-center gap-3 pt-2 text-xs text-muted-foreground'>
+            <hr className='flex-1 border-border' />
+            {t('auth.entry.or')}
+            <hr className='flex-1 border-border' />
+          </div>
+        </div>
+      )}
+
       <form className='space-y-4' method='post' onSubmit={submit} noValidate>
         <fieldset disabled={pending} className='space-y-4'>
           {registering ? (
             <>
-              <label className='block space-y-1'>
-                <span>{t('auth.name')}</span>
-                <input className={inputClass} name='name' autoComplete='name' maxLength={100} required />
-              </label>
-              <label className='block space-y-1'>
-                <span>{t('auth.username')}</span>
-                <input
-                  className={inputClass}
+              <div className='space-y-1.5'>
+                <Label htmlFor='auth-name'>{t('auth.name')}</Label>
+                <Input id='auth-name' className={fieldClass} name='name' autoComplete='name' maxLength={100} required />
+              </div>
+              <div className='space-y-1.5'>
+                <Label htmlFor='auth-username'>{t('auth.username')}</Label>
+                <Input
+                  id='auth-username'
+                  className={fieldClass}
                   name='username'
                   autoComplete='username'
                   minLength={3}
                   maxLength={30}
                   required
                 />
-              </label>
-              <label className='block space-y-1'>
-                <span>{t('auth.email')}</span>
-                <input className={inputClass} name='email' type='email' autoComplete='email' required />
-              </label>
+              </div>
+              <div className='space-y-1.5'>
+                <Label htmlFor='auth-email'>{t('auth.email')}</Label>
+                <Input
+                  id='auth-email'
+                  className={fieldClass}
+                  name='email'
+                  type='email'
+                  autoComplete='email'
+                  placeholder='name@company.com'
+                  required
+                />
+              </div>
             </>
           ) : (
-            <label className='block space-y-1'>
-              <span>{t('auth.identifier')}</span>
-              <input className={inputClass} name='identifier' autoComplete='username' required />
-            </label>
+            <div className='space-y-1.5'>
+              <Label htmlFor='auth-identifier'>{t('auth.identifier')}</Label>
+              <Input
+                id='auth-identifier'
+                className={fieldClass}
+                name='identifier'
+                autoComplete='username'
+                autoFocus
+                required
+              />
+            </div>
           )}
-          <label className='block space-y-1'>
-            <span>{t('auth.password')}</span>
-            <input
-              className={inputClass}
-              name='password'
-              type='password'
-              autoComplete={registering ? 'new-password' : 'current-password'}
-              minLength={registering ? 8 : undefined}
-              maxLength={128}
-              required
-            />
-          </label>
-          <Button className='w-full' type='submit'>
+          <div className='space-y-1.5'>
+            <Label htmlFor='auth-password'>{t('auth.password')}</Label>
+            <div className='relative'>
+              <Input
+                id='auth-password'
+                className={`${fieldClass} pr-10`}
+                name='password'
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={registering ? 'new-password' : 'current-password'}
+                minLength={registering ? 8 : undefined}
+                maxLength={128}
+                aria-describedby={registering ? 'auth-password-hint' : undefined}
+                required
+              />
+              <button
+                type='button'
+                aria-label={t(showPassword ? 'auth.entry.hidePassword' : 'auth.entry.showPassword')}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword(value => !value)}
+                className='absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground'
+              >
+                {showPassword ? <EyeSlashIcon className='size-4' /> : <EyeIcon className='size-4' />}
+              </button>
+            </div>
+            {registering ? (
+              <p id='auth-password-hint' className='text-xs text-muted-foreground'>
+                {t('auth.entry.passwordHint')}
+              </p>
+            ) : (
+              <Link
+                className='inline-block text-xs font-medium text-primary hover:underline'
+                href={`${linkto.login}?forgot=1`}
+              >
+                {authMessages[locale].forgotPassword}
+              </Link>
+            )}
+          </div>
+          <Button className='h-10 w-full' type='submit'>
             {title}
           </Button>
-          {googleEnabled && (
-            <Button className='w-full' type='button' variant='outline' onClick={signInWithGoogle}>
-              {t('auth.continueWithGoogle')}
-            </Button>
-          )}
         </fieldset>
         {activeError && (
           <p role='alert' className='text-sm text-destructive'>
@@ -157,21 +224,8 @@ export function AuthForm({
           </p>
         )}
       </form>
-      {providers.length > 0 && <ProviderButtons providers={providers} />}
+
       {magicEnabled && !registering && <MagicCodeForm />}
-      {!registering && (
-        <p className='text-sm'>
-          <Link className='text-primary underline' href={`${linkto.login}?forgot=1`}>
-            {authMessages[locale].forgotPassword}
-          </Link>
-        </p>
-      )}
-      <p className='text-sm'>
-        {t(registering ? 'auth.alreadyHaveAccount' : 'auth.needAccount')}{' '}
-        <Link className='text-primary underline' href={registering ? linkto.login : linkto.register}>
-          {t(registering ? 'auth.login' : 'auth.register')}
-        </Link>
-      </p>
     </main>
   )
 }

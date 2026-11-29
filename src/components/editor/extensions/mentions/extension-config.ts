@@ -18,10 +18,13 @@ export const CustomMentionExtensionConfig = Mention.extend<TMentionExtensionOpti
   addAttributes() {
     return {
       [EMentionComponentAttributeNames.ID]: {
-        default: null
+        default: null,
+        parseHTML: (element: HTMLElement) => element.getAttribute(EMentionComponentAttributeNames.ID)
       },
+      // Lancity: user ids are numbers like "12"; keep them as strings instead of TipTap's numeric parsing.
       [EMentionComponentAttributeNames.ENTITY_IDENTIFIER]: {
-        default: null
+        default: null,
+        parseHTML: (element: HTMLElement) => element.getAttribute(EMentionComponentAttributeNames.ENTITY_IDENTIFIER)
       },
       [EMentionComponentAttributeNames.ENTITY_NAME]: {
         default: null

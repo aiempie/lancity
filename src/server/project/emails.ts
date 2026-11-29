@@ -2,7 +2,7 @@ import { linkto } from '@/data/linkto'
 import { renderEmail, type MailContent } from '@/server/common/mail-templates'
 
 /** Path of the page that lets an invited user accept or decline a project invitation. */
-export const PROJECT_INVITATION_PATH = linkto.projectInvitations
+export const PROJECT_INVITATION_PATH = linkto.invitations
 
 /** Plane `project_invitation` task: the email carries a link to the invitation page. */
 export function projectInvitationEmail(input: {

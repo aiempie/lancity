@@ -132,3 +132,18 @@ export const updatePageInputSchema = z
 export type CreatePageInput = z.infer<typeof createPageInputSchema>
 export type UpdatePageInput = z.infer<typeof updatePageInputSchema>
 export type ContentWorkerEnv = { ASSET_BUCKET?: R2Bucket }
+
+/** A page as the page list and page screen of the web app show it. Timestamps are ISO strings. */
+export type PageListItem = {
+  id: number
+  name: string
+  /** 0 public, 1 private, as in Plane. */
+  access: 0 | 1
+  ownedById: number
+  isLocked: boolean
+  isFavorite: boolean
+  archivedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+export type PageTab = 'public' | 'private' | 'archived'

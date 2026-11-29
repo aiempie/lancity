@@ -3,14 +3,15 @@
 import { useState, type FormEvent } from 'react'
 import { useLocale } from 'next-intl'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Link } from '@/components/ui/custom/link'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
 import { authClient } from '@/lib/auth/auth-client'
 import { authMessages, type AuthMessageKey } from './auth-messages'
 
-const inputClass =
-  'w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline focus-visible:outline-ring'
+/** Field size of the auth pages, on top of the shared `Input`. */
+const inputClass = 'h-10 px-3'
 
 function useCopy() {
   const locale = useLocale()
@@ -24,7 +25,7 @@ export function ProviderButtons({ providers }: { providers: string[] }) {
   const [error, setError] = useState('')
   async function start(provider: string) {
     setError('')
-    const options = { callbackURL: linkto.account, errorCallbackURL: linkto.login }
+    const options = { callbackURL: linkto.home, errorCallbackURL: linkto.login }
     if (provider === 'gitea') {
       // Gitea uses the server-side generic OAuth route, which has no typed client plugin.
       const result = await authClient.$fetch<{ url?: string }>('/sign-in/oauth2', {
@@ -73,7 +74,9 @@ export function MagicCodeForm() {
     setError('')
     try {
       if (step === 'email') {
-        const value = String(data.get('email') ?? '').trim().toLowerCase()
+        const value = String(data.get('email') ?? '')
+          .trim()
+          .toLowerCase()
         const result = await authClient.emailOtp.sendVerificationOtp({ email: value, type: 'sign-in' })
         if (result.error) return setError(copy('codeUnavailable'))
         setEmail(value)
@@ -83,7 +86,7 @@ export function MagicCodeForm() {
       }
       const result = await authClient.signIn.emailOtp({ email, otp: String(data.get('code') ?? '').trim() })
       if (result.error) return setError(copy('codeFailed'))
-      router.replace(linkto.account)
+      router.replace(linkto.home)
       router.refresh({ showProgress: false })
     } finally {
       setPending(false)
@@ -94,9 +97,17 @@ export function MagicCodeForm() {
     <form className='space-y-3' onSubmit={submit} noValidate>
       <fieldset disabled={pending} className='space-y-3'>
         {step === 'email' ? (
-          <input className={inputClass} name='email' type='email' autoComplete='email' required />
+          <Input className={inputClass} name='email' type='email' autoComplete='email' required />
         ) : (
-          <input className={inputClass} name='code' inputMode='numeric' autoComplete='one-time-code' maxLength={8} required placeholder={copy('code')} />
+          <Input
+            className={inputClass}
+            name='code'
+            inputMode='numeric'
+            autoComplete='one-time-code'
+            maxLength={8}
+            required
+            placeholder={copy('code')}
+          />
         )}
         <Button className='w-full' type='submit' variant='outline'>
           {copy(step === 'email' ? 'sendCode' : 'verifyCode')}
@@ -128,12 +139,22 @@ export function PasswordResetForm({ token }: { token?: string }) {
     try {
       if (token) {
         const result = await authClient.resetPassword({ newPassword: String(data.get('password') ?? ''), token })
-        if (result.error) return setError(copy(result.error.status === 400 && /weak|PASSWORD/i.test(result.error.message ?? '') ? 'weakPassword' : 'resetInvalid'))
+        if (result.error)
+          return setError(
+            copy(
+              result.error.status === 400 && /weak|PASSWORD/i.test(result.error.message ?? '')
+                ? 'weakPassword'
+                : 'resetInvalid'
+            )
+          )
         setMessage(copy('resetDone'))
         router.replace(linkto.login)
         return
       }
-      const result = await authClient.requestPasswordReset({ email: String(data.get('email') ?? '').trim(), redirectTo: `${window.location.origin}${linkto.login}` })
+      const result = await authClient.requestPasswordReset({
+        email: String(data.get('email') ?? '').trim(),
+        redirectTo: `${window.location.origin}${linkto.login}`
+      })
       if (result.error) return setError(copy('resetFailed'))
       setMessage(copy('resetSent'))
     } finally {
@@ -145,9 +166,18 @@ export function PasswordResetForm({ token }: { token?: string }) {
     <form className='space-y-3' onSubmit={submit} noValidate>
       <fieldset disabled={pending} className='space-y-3'>
         {token ? (
-          <input className={inputClass} name='password' type='password' autoComplete='new-password' minLength={8} maxLength={128} required placeholder={copy('newPassword')} />
+          <Input
+            className={inputClass}
+            name='password'
+            type='password'
+            autoComplete='new-password'
+            minLength={8}
+            maxLength={128}
+            required
+            placeholder={copy('newPassword')}
+          />
         ) : (
-          <input className={inputClass} name='email' type='email' autoComplete='email' required />
+          <Input className={inputClass} name='email' type='email' autoComplete='email' required />
         )}
         <Button className='w-full' type='submit'>
           {copy(token ? 'resetPassword' : 'sendReset')}

@@ -40,6 +40,10 @@ export const CustomImageExtensionConfig: CustomImageExtensionType = BaseImageExt
           acc[value] = {
             default: DEFAULT_CUSTOM_IMAGE_ATTRIBUTES[value]
           }
+          // Lancity: asset ids are numbers like "12". TipTap parses numeric attribute strings into numbers, which
+          // breaks every `src.startsWith` check, so the source is always read back as a string.
+          if (value === ECustomImageAttributeNames.SOURCE)
+            Object.assign(acc[value], { parseHTML: (element: HTMLElement) => element.getAttribute('src') })
           return acc
         },
         {} as Record<ECustomImageAttributeNames, { default: TCustomImageAttributes[ECustomImageAttributeNames] }>

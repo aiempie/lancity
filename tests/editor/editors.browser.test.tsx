@@ -144,3 +144,14 @@ describe('images', () => {
     await expect.element(screen.getByRole('group', { name: 'Điều khiển ảnh' })).toBeInTheDocument()
   })
 })
+
+describe('code blocks', () => {
+  it('highlights code once the lazily loaded grammars arrive', async () => {
+    const { content } = await renderRichText(
+      '<pre><code class="language-typescript">const answer: number = 42</code></pre>'
+    )
+    // Before the grammars load there are no decorations; afterwards keywords get hljs classes.
+    await expect.poll(() => content.querySelector('pre .hljs-keyword')?.textContent).toBe('const')
+    expect(content.querySelector('pre .hljs-number')?.textContent).toBe('42')
+  })
+})

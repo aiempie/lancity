@@ -33,22 +33,6 @@ async function signup(suffix) {
   }
 }
 
-async function submitProjectAction(cookie, values) {
-  const page = await request('/projects', { cookie })
-  assert.equal(page.status, 200)
-  // Pick the create-project form (it holds the identifier field), not e.g. the favorite toggle forms.
-  const form = [...(await page.text()).matchAll(/<form\b[^>]*>(?:(?!<\/form>)[\s\S])*?<\/form>/g)]
-    .map(match => match[0])
-    .find(html => html.includes('name="$ACTION_') && html.includes('name="identifier"'))
-  assert.ok(form)
-  const body = new FormData()
-  for (const [, name, value = ''] of form.matchAll(/<input[^>]+name="(\$ACTION_[^"]+)"(?: value="([^"]*)")?/g)) {
-    body.append(name, value.replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&amp;', '&'))
-  }
-  for (const [key, value] of Object.entries(values)) body.append(key, value)
-  return fetch(new URL('/projects', base), { method: 'POST', headers: { cookie, origin: base.origin }, body })
-}
-
 test('project membership, workspace isolation, state defaults and failed creation rollback', async () => {
   const db = new DatabaseSync(process.env.LANCITY_TEST_D1, { timeout: 5_000 })
   try {
@@ -78,9 +62,9 @@ test('project membership, workspace isolation, state defaults and failed creatio
       1
     )
     assert.equal((await request(`${path}/${project.id}`, { ...outsider })).status, 404)
-    const action = await submitProjectAction(owner.cookie, { workspace: slug, name: `Web ${runId}`, identifier: 'WEB' })
-    assert.equal(action.status, 200)
-    assert.match(await action.text(), /Project created/)
+    // The web app's Server Action calls the same service; its old form page is gone, so this goes through the API.
+    const action = await request(path, { ...owner, method: 'POST', body: { name: `Web ${runId}`, identifier: 'WEB' } })
+    assert.equal(action.status, 201)
     const webProject = db
       .prepare('select id from projects where workspace_id = ? and identifier = ?')
       .get(workspaceId, 'WEB')

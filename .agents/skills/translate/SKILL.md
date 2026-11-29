@@ -62,18 +62,32 @@ Chỉ ghi các thuật ngữ đã dùng trong giao diện. Khi xuất hiện thu
 | Link (hyperlink) | Liên kết | リンク | Trong editor. Remove link: Xóa liên kết / リンクを削除 |
 | Editor | Trình soạn thảo | エディター | |
 | Page | Trang | ページ | Trang tài liệu của project, như Plane |
-| Work item | Công việc | 作業項目 | Lancity gọi bảng và API là `issue`. Plane vi dùng "Mục công việc", Lancity chọn "Công việc" cho ngắn. Nhật theo Plane |
+| Work item | Công việc | 作業項目 | Lancity gọi bảng và API là `issue`. Plane vi dùng "Mục công việc", Lancity chọn "Công việc" cho ngắn (đã chốt). Nhật theo Plane |
 | Heading | Tiêu đề | 見出し | "Tiêu đề 1" như Google Docs. Nhật viết liền số: 見出し1 |
 | Untitled (page title) | Chưa có tiêu đề | 無題 | Placeholder ô tiêu đề trang |
 | Block | Khối | ブロック | Đoạn, danh sách, bảng… trong editor |
 | Callout | Khung chú thích | コールアウト | |
-| Mention | Nhắc đến | メンション | Chưa có nhãn riêng. Dùng khi thêm chuỗi về mention |
+| Mention | Nhắc đến | メンション | Đã chốt. "Gõ @ để nhắc đến thành viên" |
 | Embed | Nhúng | 埋め込み | "Nhúng một công việc" |
 | Duplicate | Nhân bản | 複製 | Chép tài nguyên (ảnh) khi nhân bản dùng "sao chép" / コピー |
 | Upload | Tải lên | アップロード | Download: Tải xuống / ダウンロード |
 | Emoji | Emoji | 絵文字 | |
+| Project | Dự án | プロジェクト | Nhãn và tiêu đề trong khung workspace |
+| Identifier (project) | Mã dự án | 識別子 | Phần đứng trước số công việc, ví dụ WEB-12 |
+| State / State group | Trạng thái / Nhóm trạng thái | 状態 / 状態グループ | Nhóm: Tồn đọng, Chưa bắt đầu, Đang làm, Hoàn thành, Đã hủy |
+| Priority | Mức ưu tiên | 優先度 | Khẩn cấp, Cao, Trung bình, Thấp, Không có |
+| Assignee | Người phụ trách | 担当者 | |
+| Label | Nhãn | ラベル | |
+| Sub-work item / Parent | Công việc con / Công việc cha | サブ作業項目 / 親作業項目 | |
+| Board (layout) | Kanban | ボード | Tên bố cục, theo Plane vi |
+| Timeline (layout) | Dòng thời gian | タイムライン | Bố cục gantt |
+| Estimate | Ước lượng | 見積もり | Kiểu: Điểm (Points) / Hạng mục (Categories) |
+| Cycle | Chu kỳ | サイクル | Theo Plane vi. Trạng thái: Hiện tại, Sắp tới, Đã xong, Nháp |
+| Module | Mô-đun | モジュール | Theo Plane vi |
+| View | Chế độ xem | ビュー | Theo Plane vi |
+| Intake | Thu thập | インテーク | Theo Plane vi |
 
-Các thực thể nghiệp vụ như Project, Cycle, Module chưa có chuỗi giao diện. Khi cần dịch lần đầu, chọn một cách dịch, ghi vào bảng trên, rồi dùng nhất quán. Tránh tự đặt từ hiếm. Nếu tiếng Việt đã quen dùng từ gốc (ví dụ "Issue"), có thể giữ nguyên và ghi rõ quyết định đó vào bảng.
+Khi cần dịch một thực thể nghiệp vụ lần đầu, chọn một cách dịch, ghi vào bảng trên, rồi dùng nhất quán. Tránh tự đặt từ hiếm. Nếu tiếng Việt đã quen dùng từ gốc (ví dụ "Issue"), có thể giữ nguyên và ghi rõ quyết định đó vào bảng.
 
 Một khái niệm chỉ dùng một cách gọi. Không đổi qua lại giữa "đăng ký" và "tạo tài khoản", hay "đăng nhập" và "đăng nhập vào" trong cùng luồng.
 

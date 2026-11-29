@@ -53,12 +53,14 @@ export const issueDescriptionVersionJobSchema = z.object({
   issueId: id,
   userId: id,
   isCreating: z.boolean().default(false),
-  snapshot: z.object({
-    descriptionHtml: z.string(),
-    descriptionStripped: z.string().nullable(),
-    descriptionJson: z.unknown(),
-    descriptionBinaryHex: z.string()
-  }).optional()
+  snapshot: z
+    .object({
+      descriptionHtml: z.string(),
+      descriptionStripped: z.string().nullable(),
+      descriptionJson: z.unknown(),
+      descriptionBinaryHex: z.string()
+    })
+    .optional()
 })
 export type IssueDescriptionVersionJob = z.input<typeof issueDescriptionVersionJobSchema>
 

@@ -5,6 +5,7 @@ import type { Node as ProsemirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import highlight from 'highlight.js/lib/core'
+import { areLowlightLanguagesLoaded, loadLowlightLanguages } from './lazy-lowlight'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Plane typing of lowlight / ProseMirror internals kept
 function parseNodes(nodes: any[], className: string[] = []): { text: string; classes: string[] }[] {
@@ -45,6 +46,8 @@ function getDecorations({
   defaultLanguage: string | null | undefined
 }) {
   const decorations: Decoration[] = []
+  // Lancity: nothing to highlight until the grammars arrive; the plugin view asks for them.
+  if (!areLowlightLanguagesLoaded()) return DecorationSet.empty
 
   findChildren(doc, node => node.type.name === name).forEach(block => {
     let from = block.pos + 1
@@ -93,8 +96,24 @@ export function LowlightPlugin({
     throw Error('You should provide an instance of lowlight to use the code-block-lowlight extension')
   }
 
+  const key = new PluginKey('lowlight')
+  const hasCodeBlock = (doc: ProsemirrorNode) => findChildren(doc, node => node.type.name === name).length > 0
   const lowlightPlugin: Plugin = new Plugin({
-    key: new PluginKey('lowlight'),
+    key,
+
+    // Lancity: load the grammars the first time a code block is shown, then re-highlight every code block.
+    view(view) {
+      let requested = false
+      const request = (doc: ProsemirrorNode) => {
+        if (requested || areLowlightLanguagesLoaded() || !hasCodeBlock(doc)) return
+        requested = true
+        void loadLowlightLanguages().then(() => {
+          if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, 'loaded'))
+        })
+      }
+      request(view.state.doc)
+      return { update: updated => request(updated.state.doc) }
+    },
 
     state: {
       init: (_, { doc }) =>
@@ -110,6 +129,8 @@ export function LowlightPlugin({
         const oldNodes = findChildren(oldState.doc, node => node.type.name === name)
         const newNodes = findChildren(newState.doc, node => node.type.name === name)
 
+        if (transaction.getMeta(key) === 'loaded')
+          return getDecorations({ doc: transaction.doc, name, lowlight, defaultLanguage })
         if (
           transaction.docChanged &&
           // Apply decorations if:

@@ -161,4 +161,19 @@ export type UpdateProjectMemberInput = z.infer<typeof updateProjectMemberSchema>
 export type ProjectUserViewsInput = z.infer<typeof projectUserViewsSchema>
 export type CreateProjectInvitationsInput = z.infer<typeof createProjectInvitationsSchema>
 export type ProjectRole = 5 | 15 | 20
-export type ProjectActionState = { error?: string; success?: boolean }
+
+/** A project as the project list of the web app shows it. Dates are ISO strings. */
+export type ProjectCardData = {
+  id: number
+  name: string
+  identifier: string
+  description: string
+  network: number
+  logoProps: unknown
+  coverImageUrl: string | null
+  isFavorite: boolean
+  memberRole: number | null
+  totalMembers: number
+  createdAt: string
+  archivedAt: string | null
+}

@@ -6,7 +6,7 @@ import { languages, localeCookie } from '@/data/i18n/config'
 import { useRouter } from '@/hooks/use-router'
 import type { Locale } from '@/types/i18n/schema'
 
-function saveLocale(locale: Locale) {
+export function saveLocale(locale: Locale) {
   const secure = window.location.protocol === 'https:' ? '; Secure' : ''
   document.cookie = `${localeCookie}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
 }

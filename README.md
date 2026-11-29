@@ -42,7 +42,7 @@ Hợp đồng đầy đủ nằm ở comment đầu `src/server/api/v1/routes/li
 - Tin nhắn đầu tiên là auth message của Hocuspocus cho document `<pageId>`, token chứa `id` người dùng. Từ chối được trả bằng message `PermissionDenied` rồi đóng kết nối, không trả lỗi HTTP ở bước nâng cấp.
 - `POST /api/v1/live/convert-document` và `POST /api/v1/live/force-close` chỉ dùng giữa server, cần header `live-server-secret-key` khớp `LIVE_SERVER_SECRET_KEY`.
 
-API mobile dùng JSON ở `/api/v1`. Các form web tạo workspace, project, issue và page dùng Server Actions gọi cùng service với API. R2 local dùng bucket mô phỏng `lancity-assets`. Nếu triển khai tính năng upload ảnh, đặt `CLOUDFLARE_R2_BUCKET` thành tên bucket R2 đã tạo.
+API mobile dùng JSON ở `/api/v1`. Giao diện web (xem [Giao diện web](#giao-diện-web)) dùng Server Actions trong `src/server/web/actions/` gọi cùng service với API. R2 local dùng bucket mô phỏng `lancity-assets`. Nếu triển khai tính năng upload ảnh, đặt `CLOUDFLARE_R2_BUCKET` thành tên bucket R2 đã tạo.
 
 ## Kiểm thử chuyển backend
 
@@ -83,6 +83,44 @@ Các job nền (`page.transaction`, `page.version`) chạy qua Queue với `maxB
 Đối chiếu các PD và phần đang chờ trong [checklist chuyển backend](./docs/plane-demo-porting.md).
 
 Checklist hiện có **2.268/2.348 mục đã tick**. Trong 80 mục còn trống, 75 mục được ghi là ngoài phạm vi. Cập nhật hàng loạt bằng `pnpm exec tsx scripts/checklist/extract-handoffs.ts` rồi `pnpm exec tsx scripts/checklist/apply-handoffs.ts`. Chi tiết trạng thái, phạm vi kiểm thử và quyết định hạ tầng nằm trong [checklist](./docs/plane-demo-porting.md), [review-fixes.md](./docs/plane-demo-porting/handoff/review-fixes.md) và [infrastructure.md](./docs/plane-demo-porting/infrastructure.md).
+
+## Giao diện web
+
+Giao diện theo bố cục Plane, dùng màu và font của Lancity. Mã giao diện viết lại theo kiểu Lancity, không chép mã `apps/web` của Plane.
+
+| URL | Màn hình |
+| --- | --- |
+| `/` | Chuyển tới workspace dùng gần nhất, `/invitations` hoặc `/create-workspace` |
+| `/invitations` | Lời mời vào workspace, và lời mời vào project từ link email |
+| `/:slug` | Trang chủ: lời chào, liên kết nhanh, xem gần đây, ghi chú |
+| `/:slug/notifications` | Hộp thư: thông báo và nhắc đến, đọc, lưu trữ, hẹn lại, lọc |
+| `/:slug/projects`, `/:slug/projects/archives` | Danh sách project |
+| `/:slug/projects/:projectId/issues` | Công việc: list, kanban (có nhóm con), spreadsheet, calendar, gantt. `?peekId=` mở xem nhanh |
+| `/:slug/browse/PROJ-12` | Chi tiết công việc: quan hệ, liên kết, tệp đính kèm, reaction, theo dõi |
+| `/:slug/projects/:projectId/cycles`, `…/cycles/:cycleId` | Chu kỳ |
+| `/:slug/projects/:projectId/modules`, `…/modules/:moduleId` | Mô-đun |
+| `/:slug/projects/:projectId/views`, `…/views/:viewId` | Chế độ xem của project (lưu bộ lọc và cách hiển thị) |
+| `/:slug/projects/:projectId/intake?currentTab=open\|closed&inboxIssueId=` | Thu thập: gửi, chấp nhận, từ chối, hẹn lại, đánh dấu trùng |
+| `/:slug/projects/:projectId/pages`, `…/pages/:pageId` | Danh sách page và editor cộng tác (Live, ảnh R2) |
+| `/:slug/projects/:projectId/analytics` | Phân tích của project |
+| `/:slug/workspace-views/:view` | Chế độ xem của workspace: `all-issues`, `assigned`, `created`, `subscribed` hoặc id đã lưu |
+| `/:slug/analytics/{overview,work-items}` | Phân tích của workspace, bộ lọc trong query string |
+| `/:slug/settings`, `/:slug/settings/{members,api-tokens,webhooks,exports}` | Cài đặt workspace. Webhook chỉ cho admin |
+| `/:slug/settings/projects/:projectId/{members,states,labels,estimates}` | Cài đặt project, kèm bật tắt tính năng (chu kỳ, mô-đun, chế độ xem, page, thu thập) |
+
+- Dữ liệu đọc trong Server Component qua `src/server/web/context.ts` (cache theo request). Lỗi quyền hoặc id sai ra trang 404. Server Action nằm ở `src/server/web/actions/` và gọi cùng service với API.
+- Id từ URL và form đi qua `idParamSchema` (`src/types/common/schema.ts`) trước khi gọi service.
+- Cài đặt hiển thị công việc lưu ở `project_user_properties` với key của Plane, hoặc ở user properties của chu kỳ, mô-đun, và ở chính chế độ xem (chỉ người tạo được lưu). Lọc, nhóm và sắp xếp chạy ở client (`src/lib/issue/view.ts`).
+- Component client chỉ import type từ module không kéo drizzle, ví dụ `@/types/issue/view-schema`. Import `@/types/issue/schema` từ client sẽ đưa drizzle và schema database vào bundle trình duyệt.
+- Biểu đồ phân tích vẽ bằng CSS, không dùng thư viện biểu đồ (`src/components/analytics/analytics-screen.tsx`).
+- Kích thước JS tải về (gzip, `vite preview`): màn hình không có editor 470–510 kB (màn hình dùng layout công việc khoảng 510 kB), màn hình có editor khoảng 1,1 MB.
+
+Khác với service, giao diện bù một số chỗ:
+
+- Lượt xem công việc và project được ghi bằng `createRecentVisit` khi mở trang (service chỉ tự ghi page, module, view).
+- Biểu đồ "tạo và hoàn thành" của phân tích được lấy không kèm `date_filter` rồi cắt theo tháng (`monthsInDuration`). Với `date_filter`, service bắt đầu chu kỳ ở ngày không phải mùng 1 nên không khớp tháng nào.
+- Hộp thư tách thông báo theo `snoozedTill` so với hiện tại: `snoozed=false` của service vẫn trả mục đang hẹn lại.
+- Danh sách thành viên của workspace (cài đặt, chế độ xem, ứng viên khi thêm thành viên project) bỏ người đã gỡ (`isActive: false`).
 
 ## Editor
 
@@ -131,13 +169,12 @@ Kích thước tối đa mặc định là 5 MB. Giá trị này phải khớp `
 
 **Kích thước bundle** (`pnpm build`)
 
-- Chưa trang nào import editor, nên bundle client và Worker không chứa JS của editor. Khi `/dev/editor` còn tồn tại, chunk editor client là 2.412 kB raw / 620 kB gzip, chỉ tải trên trang gọi `import()` qua `next/dynamic`. Môi trường SSR cũng đóng gói chunk đó (2,6 MB raw) dù có `ssr: false`. Giới hạn kích thước Worker là 64 MiB.
-- CSS editor nằm trong `globals.css`, nên mọi trang tải thêm khoảng 15 kB gzip (CSS client 33 kB → 141 kB raw).
-- Code block nạp sẵn bộ ngôn ngữ `common` của lowlight trong chunk editor, giống Plane.
+- Chunk editor client là khoảng 2.355 kB raw / 605 kB gzip. Chỉ trang chi tiết công việc, trang page và chi tiết mục thu thập tải nó qua `next/dynamic`. Môi trường SSR cũng đóng gói chunk đó dù có `ssr: false`. Giới hạn kích thước Worker là 64 MiB.
+- CSS editor nằm trong `globals.css`, nên mọi trang tải thêm khoảng 15 kB gzip. CSS client hiện là 217 kB raw / 32 kB gzip, gồm cả các màn hình web.
+- Lancity: code block chỉ tải bộ ngôn ngữ `common` của lowlight (khoảng 143 kB raw, chunk riêng) khi tài liệu có code block đầu tiên (`extensions/code/lazy-lowlight.ts`).
 
 **Giới hạn đã biết**
 
-- Editor chưa được gắn vào màn hình nào. Màn hình page hiện vẫn dùng ô `textarea`.
 - `is-emoji-supported` ghi cảnh báo Canvas2D trong console, giống Plane.
 
 ### Test của editor
