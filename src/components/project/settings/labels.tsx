@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/custom/confirm-dialog'
 import { SelectField } from '@/components/ui/custom/select-field'
 import { Input } from '@/components/ui/input'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { useServerAction } from '@/hooks/use-server-action'
 import { createLabelAction, deleteLabelAction, updateLabelAction } from '@/server/web/actions/project'
 import type { LabelOption } from '@/types/issue/view-schema'
@@ -46,9 +47,9 @@ export function ProjectLabels({
           </Button>
         )}
       </div>
-      <ul className='divide-y rounded-lg border'>
+      <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
         {adding && (
-          <li className='p-2'>
+          <Item render={<li />} variant='row' className='block p-2'>
             <LabelForm
               labels={labels}
               initial={{ name: '', color: LABEL_COLORS[labels.length % LABEL_COLORS.length], parentId: null }}
@@ -60,15 +61,17 @@ export function ProjectLabels({
                 )
               }
             />
-          </li>
+          </Item>
         )}
         {roots.map(label => (
           <LabelRow key={label.id} scope={scope} label={label} labels={labels} canEdit={canEdit} depth={0} />
         ))}
         {!labels.length && !adding && (
-          <li className='p-6 text-center text-sm text-muted-foreground'>{t('noLabels')}</li>
+          <Item render={<li />} variant='row' className='block p-6 text-center text-sm text-muted-foreground'>
+            {t('noLabels')}
+          </Item>
         )}
-      </ul>
+      </ItemGroup>
     </div>
   )
 }
@@ -97,7 +100,12 @@ function LabelRow({
 
   return (
     <>
-      <li className='group flex items-center gap-3 px-3 py-2' style={{ paddingLeft: `${0.75 + depth * 1.5}rem` }}>
+      <Item
+        render={<li />}
+        variant='row'
+        className='group gap-3 py-2 flex-nowrap'
+        style={{ paddingLeft: `${0.75 + depth * 1.5}rem` }}
+      >
         {editing ? (
           <LabelForm
             labels={labels.filter(item => item.id !== label.id)}
@@ -144,7 +152,7 @@ function LabelRow({
             )
           }
         />
-      </li>
+      </Item>
       {children.map(child => (
         <LabelRow key={child.id} scope={scope} label={child} labels={labels} canEdit={canEdit} depth={depth + 1} />
       ))}

@@ -5,6 +5,8 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Link } from '@/components/ui/custom/link'
+import { Label } from '@/components/ui/label'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { WorkspaceLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
@@ -38,9 +40,9 @@ export function WorkspaceInvitations({ invitations }: { invitations: WorkspaceIn
 
   return (
     <div className='space-y-4'>
-      <ul className='divide-y rounded-lg border'>
+      <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
         {invitations.map(item => (
-          <li key={item.id} className='flex items-center gap-3 px-3 py-2'>
+          <Item render={<li />} variant='row' key={item.id} className='gap-3 py-2 flex-nowrap'>
             <Checkbox
               id={`invitation-${item.id}`}
               checked={chosen.has(item.id)}
@@ -53,13 +55,13 @@ export function WorkspaceInvitations({ invitations }: { invitations: WorkspaceIn
                 })
               }
             />
-            <label htmlFor={`invitation-${item.id}`} className='flex min-w-0 flex-1 items-center gap-2'>
+            <Label htmlFor={`invitation-${item.id}`} className='min-w-0 flex-1 font-normal leading-normal'>
               <WorkspaceLogo name={item.workspaceName} />
               <span className='min-w-0'>
                 <span className='block truncate text-sm font-medium'>{item.workspaceName}</span>
                 <span className='block text-xs text-muted-foreground'>{roleName(item.role)}</span>
               </span>
-            </label>
+            </Label>
             <Button
               size='sm'
               variant='destructive'
@@ -68,9 +70,9 @@ export function WorkspaceInvitations({ invitations }: { invitations: WorkspaceIn
             >
               {t('decline')}
             </Button>
-          </li>
+          </Item>
         ))}
-      </ul>
+      </ItemGroup>
       <Button
         disabled={pending || !chosen.size}
         onClick={() =>

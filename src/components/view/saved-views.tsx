@@ -26,6 +26,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { useRouter } from '@/hooks/use-router'
 import { useServerAction } from '@/hooks/use-server-action'
@@ -72,11 +73,11 @@ export function SavedViewList({
       {views.length === 0 ? (
         <p className='rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground'>{t('empty')}</p>
       ) : (
-        <ul className='divide-y rounded-lg border'>
+        <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
           {views.map(view => {
             const owner = members.find(member => member.id === view.ownedById)
             return (
-              <li key={view.id} className='flex items-center gap-3 px-3 py-2.5'>
+              <Item render={<li />} variant='row' key={view.id} className='gap-3 flex-nowrap'>
                 <StackIcon className='size-4 shrink-0 text-muted-foreground' />
                 <div className='min-w-0 flex-1'>
                   <Link href={`${basePath}/${view.id}`} className='block truncate font-medium hover:underline'>
@@ -96,10 +97,10 @@ export function SavedViewList({
                 {view.ownedById === currentUserId && (
                   <ViewMenu scope={scope} view={view} onEdit={() => setEditing(view)} />
                 )}
-              </li>
+              </Item>
             )
           })}
-        </ul>
+        </ItemGroup>
       )}
       {editing && (
         <ViewDialog

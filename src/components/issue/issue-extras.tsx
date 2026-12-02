@@ -16,11 +16,13 @@ import {
 import { useFormatter, useTranslations } from 'next-intl'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/custom/confirm-dialog'
 import { Link } from '@/components/ui/custom/link'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Toggle } from '@/components/ui/toggle'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { getErrorMessage } from '@/data/i18n/config'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
@@ -33,7 +35,6 @@ import {
   formatFileSize,
   groupReactions
 } from '@/lib/issue/collab'
-import { cn } from '@/lib/utils'
 import {
   addRelationAction,
   createLinkAction,
@@ -122,47 +123,48 @@ export function ReactionBar({
         const mine = group.actorIds.includes(currentUserId)
         const who = group.actorIds.map(nameOf).join(', ')
         return (
-          <button
+          <Toggle
             key={group.code}
-            type='button'
+            variant='outline'
+            size='xs'
+            className='rounded-full aria-pressed:border-primary aria-pressed:bg-primary/10'
             disabled={disabled}
-            aria-pressed={mine}
+            pressed={mine}
+            onPressedChange={() => void toggle(group.code)}
             aria-label={t('reactedWith', { emoji: emojiFromCode(group.code), names: who })}
             title={who}
-            onClick={() => void toggle(group.code)}
-            className={cn(
-              'flex h-6 items-center gap-1 rounded-full border px-2 text-xs',
-              mine ? 'border-primary bg-primary/10' : 'hover:bg-muted'
-            )}
           >
             <span aria-hidden>{emojiFromCode(group.code)}</span>
             {group.actorIds.length}
-          </button>
+          </Toggle>
         )
       })}
       {!disabled && (
         <Popover>
           <PopoverTrigger
-            aria-label={t('addReaction')}
-            title={t('addReaction')}
-            className='flex size-6 items-center justify-center rounded-full border text-muted-foreground hover:bg-muted'
+            render={
+              <Button
+                variant='outline'
+                size='icon-xs'
+                className='rounded-full text-muted-foreground'
+                aria-label={t('addReaction')}
+                title={t('addReaction')}
+              />
+            }
           >
             <SmileyIcon className='size-3.5' />
           </PopoverTrigger>
           <PopoverContent className='w-auto flex-row gap-1 p-1.5' align='start'>
             {REACTION_CODES.map(code => (
-              <button
+              <Toggle
                 key={code}
-                type='button'
+                className='px-0 text-lg aria-pressed:bg-primary/10'
+                pressed={shown.some(item => item.code === code && item.actorId === currentUserId)}
+                onPressedChange={() => void toggle(code)}
                 aria-label={emojiFromCode(code)}
-                onClick={() => void toggle(code)}
-                className={cn(
-                  'flex size-8 items-center justify-center rounded text-lg hover:bg-muted',
-                  shown.some(item => item.code === code && item.actorId === currentUserId) && 'bg-primary/10'
-                )}
               >
                 {emojiFromCode(code)}
-              </button>
+              </Toggle>
             ))}
           </PopoverContent>
         </Popover>
@@ -246,12 +248,17 @@ export function RelationsSection({
             return (
               <div key={kind} className='space-y-1'>
                 <p className='text-xs font-medium text-muted-foreground'>{kindLabel(kind)}</p>
-                <ul className='divide-y rounded-lg border'>
+                <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
                   {items.map(({ issue }) => {
                     const state = states.find(item => item.id === issue.stateId)
                     const identifier = `${issue.projectIdentifier}-${issue.sequenceId}`
                     return (
-                      <li key={`${kind}-${issue.id}`} className='group flex items-center gap-2 px-3 py-1.5 text-sm'>
+                      <Item
+                        render={<li />}
+                        variant='row'
+                        key={`${kind}-${issue.id}`}
+                        className='group gap-2 py-1.5 flex-nowrap'
+                      >
                         {state && <StateGroupIcon group={state.group} color={state.color} />}
                         <span className='w-16 shrink-0 font-mono text-xs text-muted-foreground'>{identifier}</span>
                         <Link
@@ -272,10 +279,10 @@ export function RelationsSection({
                             <XIcon />
                           </Button>
                         )}
-                      </li>
+                      </Item>
                     )
                   })}
-                </ul>
+                </ItemGroup>
               </div>
             )
           })}
@@ -339,9 +346,9 @@ export function LinksSection({
         />
       )}
       {links.length > 0 && (
-        <ul className='divide-y rounded-lg border'>
+        <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
           {links.map(link => (
-            <li key={link.id} className='group flex items-center gap-2 px-3 py-1.5 text-sm'>
+            <Item render={<li />} variant='row' key={link.id} className='group gap-2 py-1.5 flex-nowrap'>
               <LinkSimpleIcon className='shrink-0 text-muted-foreground' />
               <a
                 href={link.url}
@@ -372,9 +379,9 @@ export function LinksSection({
                   </Button>
                 </div>
               )}
-            </li>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       )}
     </section>
   )
@@ -549,15 +556,15 @@ export function AttachmentsSection({
                     {format.dateTime(new Date(asset.createdAt), { dateStyle: 'medium' })}
                   </p>
                 </div>
-                <Button
-                  size='icon-xs'
-                  variant='ghost'
+                {/* A real link: Base UI's Button adds role='button' to non-native elements. */}
+                <a
+                  href={attachmentApiPath(scope.slug, scope.projectId, issueId, asset.id)}
+                  download
                   aria-label={t('download', { name: asset.name })}
-                  nativeButton={false}
-                  render={<a href={attachmentApiPath(scope.slug, scope.projectId, issueId, asset.id)} download />}
+                  className={buttonVariants({ size: 'icon-xs', variant: 'ghost' })}
                 >
                   <DownloadSimpleIcon />
-                </Button>
+                </a>
                 {canDelete && (
                   <Button
                     size='icon-xs'

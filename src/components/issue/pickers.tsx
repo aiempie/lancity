@@ -16,6 +16,7 @@ import { PriorityIcon, StateGroupIcon } from '@/components/issue/icons'
 import { Calendar } from '@/components/ui/calendar'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Button } from '@/components/ui/button'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { cn } from '@/lib/utils'
 import {
@@ -385,17 +386,20 @@ export function DatePicker({
           }}
         />
         {value && (
-          <button
-            type='button'
-            className='flex w-full items-center justify-center gap-1 border-t py-2 text-xs text-muted-foreground hover:bg-muted'
-            onClick={() => {
-              setOpen(false)
-              onChange(null)
-            }}
-          >
-            <XIcon />
-            {t('clearDate')}
-          </button>
+          <div className='border-t p-1'>
+            <Button
+              variant='ghost'
+              size='sm'
+              className='w-full text-muted-foreground'
+              onClick={() => {
+                setOpen(false)
+                onChange(null)
+              }}
+            >
+              <XIcon />
+              {t('clearDate')}
+            </Button>
+          </div>
         )}
       </PopoverContent>
     </Popover>

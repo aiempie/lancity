@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { useLocale } from 'next-intl'
 import { changePasswordAction, deactivateAccountAction, setPasswordAction } from '@/app/(auth)/account/actions'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/custom/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
@@ -20,6 +21,7 @@ export function PasswordSettings({ passwordAutoset }: { passwordAutoset: boolean
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [confirming, setConfirming] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -47,10 +49,10 @@ export function PasswordSettings({ passwordAutoset }: { passwordAutoset: boolean
   }
 
   async function deactivate() {
-    if (!window.confirm(copy.deactivateConfirm)) return
     setPending(true)
     const result = await deactivateAccountAction()
     setPending(false)
+    setConfirming(false)
     if (!result.ok) return setError(copy.deactivateFailed)
     router.replace(linkto.login)
     router.refresh({ showProgress: false })
@@ -91,9 +93,18 @@ export function PasswordSettings({ passwordAutoset }: { passwordAutoset: boolean
           </p>
         )}
       </form>
-      <Button variant='destructive' disabled={pending} onClick={deactivate}>
+      <Button variant='destructive' disabled={pending} onClick={() => setConfirming(true)}>
         {copy.deactivate}
       </Button>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={copy.deactivate}
+        description={copy.deactivateConfirm}
+        confirmLabel={copy.deactivate}
+        pending={pending}
+        onConfirm={() => void deactivate()}
+      />
     </div>
   )
 }

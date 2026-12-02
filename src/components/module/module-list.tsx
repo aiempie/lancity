@@ -28,6 +28,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Badge } from '@/components/ui/badge'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
@@ -105,7 +107,7 @@ export function ModuleList({
           {archived ? t('noArchived') : t('empty')}
         </p>
       ) : (
-        <ul className='divide-y rounded-lg border'>
+        <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
           {modules.map(module => (
             <ModuleRow
               key={module.id}
@@ -116,7 +118,7 @@ export function ModuleList({
               onEdit={() => setEditing(module)}
             />
           ))}
-        </ul>
+        </ItemGroup>
       )}
       {editing && (
         <ModuleDialog
@@ -152,7 +154,7 @@ function ModuleRow({
   const archived = Boolean(module.archivedAt)
   const closed = module.status === 'completed' || module.status === 'cancelled'
   return (
-    <li className='flex flex-wrap items-center gap-3 px-3 py-2.5'>
+    <Item render={<li />} variant='row' className='gap-3'>
       <div className='min-w-0 flex-1'>
         <Link
           href={linkto.projectModule(scope.slug, scope.projectId, module.id)}
@@ -167,7 +169,9 @@ function ModuleRow({
         </p>
       </div>
       <Progress module={module} />
-      <span className='rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium'>{t(`status.${module.status}`)}</span>
+      <Badge variant='secondary' className='rounded-md px-1.5'>
+        {t(`status.${module.status}`)}
+      </Badge>
       {lead && <MemberAvatar name={lead.name} image={lead.image} />}
       {canEdit && !archived && (
         <Button
@@ -230,7 +234,7 @@ function ModuleRow({
           )
         }
       />
-    </li>
+    </Item>
   )
 }
 
@@ -369,7 +373,9 @@ export function ModuleSummary({ module }: { module: ModuleView }) {
   const candidates = issues.filter(issue => issue.id > 0 && !issue.moduleIds.includes(module.id))
   return (
     <div className='flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-sm'>
-      <span className='rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium'>{t(`status.${module.status}`)}</span>
+      <Badge variant='secondary' className='rounded-md px-1.5'>
+        {t(`status.${module.status}`)}
+      </Badge>
       <span className='text-muted-foreground'>
         {module.startDate || module.targetDate
           ? `${module.startDate ? day(module.startDate, true) : '…'} – ${module.targetDate ? day(module.targetDate, true) : '…'}`

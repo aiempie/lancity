@@ -4,6 +4,8 @@ import { CaretRightIcon, PlusIcon } from '@phosphor-icons/react'
 import { useTranslations } from 'next-intl'
 import { useCallback, useRef, useState } from 'react'
 import { Link } from '@/components/ui/custom/link'
+import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { groupDefaults, groupIssues, issueGroupKeys, type IssueGroup } from '@/lib/issue/view'
 import { cn } from '@/lib/utils'
 import type { IssueGroupBy, IssueRow } from '@/types/issue/view-schema'
@@ -81,36 +83,29 @@ function Swimlane({
   const { title, icon } = useGroupTitle(subGroupBy, options)(lane.key)
   const [open, setOpen] = useState(true)
   return (
-    <section aria-label={title} className='mb-3'>
-      <button
-        type='button'
-        aria-expanded={open}
-        onClick={() => setOpen(value => !value)}
-        className='sticky left-0 mb-1.5 flex items-center gap-2 text-sm font-medium'
-      >
+    <Collapsible render={<section aria-label={title} className='mb-3' />} open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className='sticky left-0 mb-1.5 flex items-center gap-2 rounded-sm text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50'>
         <CaretRightIcon className={cn('size-3 transition-transform', open && 'rotate-90')} />
         <span className='flex size-4 items-center justify-center [&_svg]:size-3.5'>{icon}</span>
         {title}
         <span className='text-xs text-muted-foreground'>{lane.issues.length}</span>
-      </button>
-      {open && (
-        <div className='flex gap-3 pl-6'>
-          {columnKeys.map(key => (
-            <Column
-              key={key}
-              group={{
-                key,
-                issues: lane.issues.filter(issue => issueGroupKeys(issue, groupBy, options).includes(key))
-              }}
-              groupBy={groupBy}
-              subGroupBy={subGroupBy}
-              laneKey={lane.key}
-              compactHeader
-            />
-          ))}
-        </div>
-      )}
-    </section>
+      </CollapsibleTrigger>
+      <CollapsibleContent className='flex gap-3 pl-6'>
+        {columnKeys.map(key => (
+          <Column
+            key={key}
+            group={{
+              key,
+              issues: lane.issues.filter(issue => issueGroupKeys(issue, groupBy, options).includes(key))
+            }}
+            groupBy={groupBy}
+            subGroupBy={subGroupBy}
+            laneKey={lane.key}
+            compactHeader
+          />
+        ))}
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -134,15 +129,16 @@ function ColumnHeader({
       <span className='truncate'>{title}</span>
       <span className='text-xs text-muted-foreground'>{count}</span>
       {canEdit && (
-        <button
-          type='button'
+        <Button
+          variant='ghost'
+          size='icon-xs'
           aria-label={t('addTo', { group: title })}
           title={t('addTo', { group: title })}
           onClick={() => openCreate({ ...laneDefaults, ...groupDefaults(groupBy, groupKey) })}
-          className='ml-auto rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground'
+          className='ml-auto text-muted-foreground hover:bg-background'
         >
           <PlusIcon className='size-3.5' />
-        </button>
+        </Button>
       )}
     </header>
   )

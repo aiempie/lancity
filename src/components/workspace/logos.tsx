@@ -1,3 +1,4 @@
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 
 /** Square badge with the first letter of a workspace, like Plane's workspace logo fallback. */
@@ -56,19 +57,12 @@ export function ProjectLogo({
 /** Round avatar with an image or the initial of the name. */
 export function MemberAvatar({ name, image, className }: { name: string; image?: string | null; className?: string }) {
   return (
-    <span
-      title={name}
-      className={cn(
-        'flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary text-[10px] font-medium text-secondary-foreground uppercase ring-1 ring-background',
-        className
-      )}
-    >
-      {image ? (
-        // eslint-disable-next-line @next/next/no-img-element -- user avatar of unknown size from the asset API
-        <img src={image} alt='' className='size-full object-cover' />
-      ) : (
-        name.trim().charAt(0) || '?'
-      )}
-    </span>
+    <Avatar title={name} className={cn('size-5 text-[10px] ring-1 ring-background after:hidden', className)}>
+      {image && <AvatarImage src={image} alt='' />}
+      {/* Also shown while the image loads or when it fails. */}
+      <AvatarFallback className='bg-secondary text-[length:inherit] font-medium text-secondary-foreground uppercase'>
+        {name.trim().charAt(0) || '?'}
+      </AvatarFallback>
+    </Avatar>
   )
 }

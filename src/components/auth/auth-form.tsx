@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/custom/link'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
+import { Separator } from '@/components/ui/separator'
 import { getErrorMessage } from '@/data/i18n/config'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
@@ -124,9 +126,9 @@ export function AuthForm({
           )}
           {providers.length > 0 && <ProviderButtons providers={providers} />}
           <div className='flex items-center gap-3 pt-2 text-xs text-muted-foreground'>
-            <hr className='flex-1 border-border' />
+            <Separator className='flex-1' />
             {t('auth.entry.or')}
-            <hr className='flex-1 border-border' />
+            <Separator className='flex-1' />
           </div>
         </div>
       )}
@@ -179,10 +181,10 @@ export function AuthForm({
           )}
           <div className='space-y-1.5'>
             <Label htmlFor='auth-password'>{t('auth.password')}</Label>
-            <div className='relative'>
-              <Input
+            <InputGroup className='h-10'>
+              <InputGroupInput
                 id='auth-password'
-                className={`${fieldClass} pr-10`}
+                className={fieldClass}
                 name='password'
                 type={showPassword ? 'text' : 'password'}
                 autoComplete={registering ? 'new-password' : 'current-password'}
@@ -191,16 +193,17 @@ export function AuthForm({
                 aria-describedby={registering ? 'auth-password-hint' : undefined}
                 required
               />
-              <button
-                type='button'
-                aria-label={t(showPassword ? 'auth.entry.hidePassword' : 'auth.entry.showPassword')}
-                aria-pressed={showPassword}
-                onClick={() => setShowPassword(value => !value)}
-                className='absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground'
-              >
-                {showPassword ? <EyeSlashIcon className='size-4' /> : <EyeIcon className='size-4' />}
-              </button>
-            </div>
+              <InputGroupAddon align='inline-end'>
+                <InputGroupButton
+                  size='icon-sm'
+                  aria-label={t(showPassword ? 'auth.entry.hidePassword' : 'auth.entry.showPassword')}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword(value => !value)}
+                >
+                  {showPassword ? <EyeSlashIcon className='size-4' /> : <EyeIcon className='size-4' />}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
             {registering ? (
               <p id='auth-password-hint' className='text-xs text-muted-foreground'>
                 {t('auth.entry.passwordHint')}

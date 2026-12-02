@@ -10,6 +10,7 @@ import { SelectField } from '@/components/ui/custom/select-field'
 import { TableLayout } from '@/components/ui/custom/table-layout'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Label } from '@/components/ui/label'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { useServerAction } from '@/hooks/use-server-action'
 import {
@@ -235,10 +236,13 @@ function AddMembersDialog({
                     })
                   }
                 />
-                <label htmlFor={`candidate-${candidate.memberId}`} className='min-w-0 flex-1'>
+                <Label
+                  htmlFor={`candidate-${candidate.memberId}`}
+                  className='min-w-0 flex-1 flex-col items-stretch gap-0 font-normal leading-normal'
+                >
                   <span className='block truncate text-sm font-medium'>{candidate.name}</span>
                   <span className='block truncate text-xs text-muted-foreground'>{candidate.email}</span>
-                </label>
+                </Label>
                 {checked && (
                   <SelectField
                     aria-label={t('roleOf', { name: candidate.name })}

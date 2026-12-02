@@ -10,6 +10,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Link } from '@/components/ui/custom/link'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
 import { useServerAction } from '@/hooks/use-server-action'
@@ -202,9 +204,7 @@ function SavedFilters({
           <Button size='sm' variant='secondary' disabled={pending}>
             <FunnelSimpleIcon />
             {ti('filters.label')}
-            {active > 0 && (
-              <span className='rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground'>{active}</span>
-            )}
+            {active > 0 && <Badge className='h-4 min-w-4 px-1 text-[10px]'>{active}</Badge>}
           </Button>
         }
       />
@@ -212,17 +212,14 @@ function SavedFilters({
         <fieldset className='space-y-0.5'>
           <legend className='px-1 pb-1 text-xs font-medium text-muted-foreground'>{ti('filters.priority')}</legend>
           {ISSUE_PRIORITIES.map(value => (
-            <label
-              key={value}
-              className='flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted'
-            >
+            <Label key={value} className='cursor-pointer rounded px-1 py-1 font-normal hover:bg-muted'>
               <Checkbox
                 checked={filters.priority?.includes(value) ?? false}
                 onCheckedChange={() => toggle('priority', value)}
               />
               <PriorityIcon priority={value} />
               {ti(`priority.${value}`)}
-            </label>
+            </Label>
           ))}
         </fieldset>
         <fieldset className='space-y-0.5'>
@@ -230,17 +227,14 @@ function SavedFilters({
             {ti('filters.state_group')}
           </legend>
           {STATE_GROUPS.map(value => (
-            <label
-              key={value}
-              className='flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted'
-            >
+            <Label key={value} className='cursor-pointer rounded px-1 py-1 font-normal hover:bg-muted'>
               <Checkbox
                 checked={filters.state_group?.includes(value) ?? false}
                 onCheckedChange={() => toggle('state_group', value)}
               />
               <StateGroupIcon group={value} color='currentColor' />
               {ti(`stateGroup.${value}`)}
-            </label>
+            </Label>
           ))}
         </fieldset>
       </PopoverContent>

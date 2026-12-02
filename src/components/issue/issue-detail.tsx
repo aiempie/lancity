@@ -20,6 +20,8 @@ import { ConfirmDialog } from '@/components/ui/custom/confirm-dialog'
 import { Link } from '@/components/ui/custom/link'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Item, ItemGroup } from '@/components/ui/item'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -680,9 +682,9 @@ function SubIssues({ slug, project, options, canEdit, data, projectIssues }: Iss
           </div>
         )}
       </div>
-      <ul className='divide-y rounded-lg border empty:hidden'>
+      <ItemGroup render={<ul />} className='gap-0 rounded-lg border empty:hidden'>
         {data.subIssues.map(item => (
-          <li key={item.id} className='group flex items-center gap-2 px-3 py-1.5'>
+          <Item render={<li />} variant='row' key={item.id} className='group gap-2 py-1.5 flex-nowrap'>
             <span className='w-16 shrink-0 font-mono text-xs text-muted-foreground'>
               {project.identifier}-{item.sequenceId}
             </span>
@@ -716,9 +718,9 @@ function SubIssues({ slug, project, options, canEdit, data, projectIssues }: Iss
                 <XIcon />
               </Button>
             )}
-          </li>
+          </Item>
         ))}
-      </ul>
+      </ItemGroup>
       {adding && (
         <form
           className='flex items-center gap-2 rounded-lg border px-3 py-1.5'
@@ -772,22 +774,21 @@ function Activity(props: IssueDetailProps) {
         <h2 id={`activity-${data.issue.id}`} className='text-sm font-semibold'>
           {t('detail.activity')}
         </h2>
-        <div role='group' aria-label={t('detail.activityFilter')} className='ml-auto flex rounded-md border p-0.5'>
+        <ToggleGroup
+          aria-label={t('detail.activityFilter')}
+          variant='outline'
+          size='xs'
+          spacing={0}
+          className='ml-auto'
+          value={[filter]}
+          onValueChange={([next]) => next && setFilter(next)}
+        >
           {(['all', 'comments', 'updates'] as const).map(value => (
-            <button
-              key={value}
-              type='button'
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
-              className={cn(
-                'rounded px-2 py-0.5 text-xs',
-                filter === value ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
+            <ToggleGroupItem key={value} value={value}>
               {t(`detail.filter.${value}`)}
-            </button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
       </div>
       <ol className='space-y-3'>
         {timeline.map(item =>

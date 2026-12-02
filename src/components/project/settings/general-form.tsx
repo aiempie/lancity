@@ -10,6 +10,7 @@ import { SelectField } from '@/components/ui/custom/select-field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
 import { useServerAction } from '@/hooks/use-server-action'
@@ -151,9 +152,9 @@ export function ProjectGeneralForm({
         <h2 id='project-features' className='text-lg font-semibold'>
           {t('features')}
         </h2>
-        <ul className='divide-y rounded-lg border'>
+        <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
           {FEATURES.map(key => (
-            <li key={key} className='flex items-center gap-3 px-3 py-2.5'>
+            <Item render={<li />} variant='row' key={key} className='gap-3 flex-nowrap'>
               <div className='min-w-0 flex-1'>
                 <p className='text-sm font-medium'>{t(`feature.${key}.title`)}</p>
                 <p className='text-xs text-muted-foreground'>{t(`feature.${key}.description`)}</p>
@@ -164,9 +165,9 @@ export function ProjectGeneralForm({
                 disabled={!canEdit || pending}
                 onCheckedChange={checked => run(() => updateProjectAction(scope, { [key]: Boolean(checked) }))}
               />
-            </li>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       </section>
       {canEdit && (
         <section className='space-y-3 rounded-lg border border-destructive/30 p-4'>

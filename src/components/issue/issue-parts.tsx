@@ -247,18 +247,20 @@ export function QuickAdd({
 
   if (!open)
     return (
-      <button
-        type='button'
+      <Button
+        variant='ghost'
         onClick={() => setOpen(true)}
         className={cn(
-          'flex w-full items-center gap-1.5 px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground',
+          'h-auto w-full justify-start rounded-none border-0 px-3 py-1.5 font-normal text-muted-foreground',
           compact && 'px-1.5 py-1 text-xs',
-          className
+          className,
+          // Button sets a transparent border; callers pass dividers such as `border-b`.
+          'border-border'
         )}
       >
         <PlusIcon className='size-3.5' />
         {compact ? t('add') : t('newWorkItem')}
-      </button>
+      </Button>
     )
 
   return (

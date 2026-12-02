@@ -4,6 +4,8 @@ import { CaretRightIcon, PlusIcon } from '@phosphor-icons/react'
 import { useTranslations } from 'next-intl'
 import { useCallback, useRef, useState } from 'react'
 import { Link } from '@/components/ui/custom/link'
+import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ALL_GROUP, groupDefaults, groupIssues, issueGroupKeys, type IssueGroup } from '@/lib/issue/view'
 import { cn } from '@/lib/utils'
 import type { IssueGroupBy, IssueRow } from '@/types/issue/view-schema'
@@ -39,47 +41,46 @@ export function ListLayout() {
         const isCollapsed = collapsed.has(group.key)
         const defaults = groupDefaults(groupBy, group.key)
         return (
-          <section key={group.key} aria-label={name}>
+          <Collapsible
+            key={group.key}
+            render={<section aria-label={name} />}
+            open={!isCollapsed}
+            onOpenChange={open =>
+              setCollapsed(previous => {
+                const next = new Set(previous)
+                if (open) next.delete(group.key)
+                else next.add(group.key)
+                return next
+              })
+            }
+          >
             {groupBy && (
               <header className='sticky top-0 z-10 flex items-center gap-2 border-b bg-muted/60 px-3 py-1.5 backdrop-blur'>
-                <button
-                  type='button'
-                  aria-expanded={!isCollapsed}
-                  onClick={() =>
-                    setCollapsed(previous => {
-                      const next = new Set(previous)
-                      if (next.has(group.key)) next.delete(group.key)
-                      else next.add(group.key)
-                      return next
-                    })
-                  }
-                  className='flex min-w-0 items-center gap-2 text-sm font-medium'
-                >
+                <CollapsibleTrigger className='flex min-w-0 items-center gap-2 rounded-sm text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50'>
                   <CaretRightIcon className={cn('size-3 transition-transform', !isCollapsed && 'rotate-90')} />
                   <span className='flex size-4 items-center justify-center [&_svg]:size-3.5'>{icon}</span>
                   <span className='truncate'>{name}</span>
                   <span className='text-xs text-muted-foreground'>{group.issues.length}</span>
-                </button>
+                </CollapsibleTrigger>
                 {canEdit && (
-                  <button
-                    type='button'
+                  <Button
+                    variant='ghost'
+                    size='icon-xs'
                     aria-label={t('addTo', { group: name })}
                     title={t('addTo', { group: name })}
                     onClick={() => openCreate(defaults)}
-                    className='ml-auto rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground'
+                    className='ml-auto text-muted-foreground hover:bg-background'
                   >
                     <PlusIcon className='size-3.5' />
-                  </button>
+                  </Button>
                 )}
               </header>
             )}
-            {!isCollapsed && (
-              <>
-                <GroupRows group={group} groupBy={groupBy} />
-                <QuickAdd defaults={defaults} className='border-b' />
-              </>
-            )}
-          </section>
+            <CollapsibleContent>
+              <GroupRows group={group} groupBy={groupBy} />
+              <QuickAdd defaults={defaults} className='border-b' />
+            </CollapsibleContent>
+          </Collapsible>
         )
       })}
     </div>

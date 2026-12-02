@@ -18,6 +18,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/custom/link'
 import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import type { IssueRow } from '@/types/issue/view-schema'
 import { StateGroupIcon } from '../icons'
@@ -93,22 +94,21 @@ export function CalendarLayout() {
           <Button size='icon-sm' variant='ghost' aria-label={t('calendar.next')} onClick={() => move(1)}>
             <CaretRightIcon />
           </Button>
-          <div role='group' aria-label={t('calendar.range')} className='ml-2 flex rounded-md border p-0.5'>
+          <ToggleGroup
+            aria-label={t('calendar.range')}
+            variant='outline'
+            size='xs'
+            spacing={0}
+            className='ml-2'
+            value={[mode]}
+            onValueChange={([next]) => next && updateSettings({ displayFilters: { calendar: { layout: next } } })}
+          >
             {(['month', 'week'] as const).map(value => (
-              <button
-                key={value}
-                type='button'
-                aria-pressed={mode === value}
-                onClick={() => updateSettings({ displayFilters: { calendar: { layout: value } } })}
-                className={cn(
-                  'rounded px-2 py-0.5 text-xs',
-                  mode === value ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
+              <ToggleGroupItem key={value} value={value}>
                 {t(`calendar.${value}`)}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </div>
       </div>
       <div className='grid grid-cols-7 border-b text-xs text-muted-foreground'>
@@ -194,14 +194,15 @@ function DayCell({
           {label}
         </span>
         {canEdit && (
-          <button
-            type='button'
+          <Button
+            variant='ghost'
+            size='icon-xs'
             aria-label={t('calendar.addOn', { day })}
             onClick={() => setAdding(true)}
-            className='rounded p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted focus-visible:opacity-100'
+            className='text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
           >
             <PlusIcon className='size-3.5' />
-          </button>
+          </Button>
         )}
       </div>
       <div className='flex min-h-0 flex-col gap-1 overflow-y-auto'>

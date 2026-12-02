@@ -34,12 +34,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { getErrorMessage } from '@/data/i18n/config'
 import { linkto } from '@/data/linkto'
 import { useServerAction } from '@/hooks/use-server-action'
 import { htmlToText, textToHtml } from '@/lib/text/html'
-import { cn } from '@/lib/utils'
 import {
   createQuickLinkAction,
   createStickyAction,
@@ -317,13 +318,13 @@ function Recents({ slug, items }: { slug: string; items: RecentVisitItem[] }) {
       {shown.length === 0 ? (
         <p className='text-sm text-muted-foreground'>{t('noRecents')}</p>
       ) : (
-        <ul className='divide-y rounded-lg border'>
+        <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
           {shown.map(item => (
-            <li key={item.id}>
+            <Item render={<li />} variant='row' className='block p-0' key={item.id}>
               <RecentRow slug={slug} item={item} />
-            </li>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       )}
     </section>
   )
@@ -460,26 +461,29 @@ function StickyCard({ slug, sticky }: { slug: string; sticky: StickyItem }) {
             }
           />
           <PopoverContent align='end' className='w-auto p-2'>
-            <div role='radiogroup' aria-label={t('stickyColor')} className='grid grid-cols-4 gap-1.5'>
+            <ToggleGroup
+              aria-label={t('stickyColor')}
+              className='grid grid-cols-4 gap-1.5'
+              value={[color]}
+              onValueChange={([next]) => {
+                if (!next) return
+                setColor(next)
+                void updateStickyAction(slug, sticky.id, { background_color: next }).then(result => {
+                  if (!result.ok) toast.error(getErrorMessage(te, result.error))
+                })
+              }}
+            >
               {STICKY_COLORS.map(key => (
-                <button
+                <ToggleGroupItem
                   key={key}
-                  type='button'
-                  role='radio'
-                  aria-checked={key === color}
+                  value={key}
                   aria-label={t(`color.${key}`)}
                   title={t(`color.${key}`)}
-                  onClick={() => {
-                    setColor(key)
-                    void updateStickyAction(slug, sticky.id, { background_color: key }).then(result => {
-                      if (!result.ok) toast.error(getErrorMessage(te, result.error))
-                    })
-                  }}
-                  className={cn('size-7 rounded-md border', key === color && 'ring-2 ring-primary')}
+                  className='size-7 border aria-pressed:ring-2 aria-pressed:ring-primary'
                   style={{ background: stickyBackground(key) }}
                 />
               ))}
-            </div>
+            </ToggleGroup>
           </PopoverContent>
         </Popover>
         <Button size='icon-sm' variant='ghost' aria-label={t('deleteSticky')} onClick={() => setDeleting(true)}>

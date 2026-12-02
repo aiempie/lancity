@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/custom/confirm-dialog'
 import { Input } from '@/components/ui/input'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { useServerAction } from '@/hooks/use-server-action'
 import {
   createStateAction,
@@ -62,9 +63,9 @@ export function ProjectStates({
                 </Button>
               )}
             </header>
-            <ul className='divide-y'>
+            <ItemGroup render={<ul />} className='gap-0'>
               {adding === group && (
-                <li className='p-2'>
+                <Item render={<li />} variant='row' className='block p-2'>
                   <StateForm
                     initial={{ name: '', color: GROUP_COLORS[group], description: '' }}
                     onCancel={() => setAdding(null)}
@@ -75,12 +76,12 @@ export function ProjectStates({
                       )
                     }
                   />
-                </li>
+                </Item>
               )}
               {items.map(state => (
                 <StateRow key={state.id} scope={scope} state={state} canEdit={canEdit} isOnly={items.length === 1} />
               ))}
-            </ul>
+            </ItemGroup>
           </section>
         )
       })}
@@ -110,7 +111,7 @@ function StateRow({
 
   if (editing)
     return (
-      <li className='p-2'>
+      <Item render={<li />} variant='row' className='block p-2'>
         <StateForm
           initial={{ name: state.name, color: state.color, description: state.description ?? '' }}
           onCancel={() => setEditing(false)}
@@ -121,11 +122,11 @@ function StateRow({
             )
           }
         />
-      </li>
+      </Item>
     )
 
   return (
-    <li className='group flex items-center gap-3 px-3 py-2'>
+    <Item render={<li />} variant='row' className='group gap-3 py-2 flex-nowrap'>
       <span aria-hidden className='size-3 shrink-0 rounded-full' style={{ backgroundColor: state.color }} />
       <div className='min-w-0 flex-1'>
         <p className='flex items-center gap-2 text-sm font-medium'>
@@ -171,7 +172,7 @@ function StateRow({
           )
         }
       />
-    </li>
+    </Item>
   )
 }
 

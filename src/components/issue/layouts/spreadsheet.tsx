@@ -3,6 +3,7 @@
 import { useFormatter, useTranslations } from 'next-intl'
 import type { ReactNode } from 'react'
 import { Link } from '@/components/ui/custom/link'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import type { IssueDisplayProperty, IssueRow } from '@/types/issue/view-schema'
 import { IssueMenu, QuickAdd } from '../issue-parts'
@@ -159,29 +160,27 @@ export function SpreadsheetLayout() {
 
   return (
     <div className='min-h-0 flex-1 overflow-auto'>
-      <table className='w-max min-w-full border-separate border-spacing-0 text-sm'>
-        <thead className='sticky top-0 z-20 bg-background'>
-          <tr>
-            <th className='sticky left-0 z-10 w-96 border-r border-b bg-background px-3 py-2 text-left text-xs font-medium text-muted-foreground'>
+      {/* The outer div scrolls, so the table container stays visible and the sticky header and first column follow it. */}
+      <Table containerClassName='overflow-visible' className='w-max min-w-full border-separate border-spacing-0'>
+        <TableHeader className='sticky top-0 z-20 bg-background'>
+          <TableRow className='hover:bg-transparent'>
+            <TableHead className='sticky left-0 z-10 h-auto w-96 border-r border-b bg-background px-3 py-2 text-xs text-muted-foreground'>
               {t('properties.workItems')}
-            </th>
+            </TableHead>
             {shown.map(column => (
-              <th
+              <TableHead
                 key={column.key}
-                className={cn(
-                  'border-r border-b px-2 py-2 text-left text-xs font-medium text-muted-foreground',
-                  column.width
-                )}
+                className={cn('h-auto border-r border-b py-2 text-xs text-muted-foreground', column.width)}
               >
                 {column.title}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {visible.map(issue => (
-            <tr key={issue.id} className={cn('group', issue.id < 0 && 'opacity-60')}>
-              <td className='sticky left-0 z-10 w-96 max-w-96 border-r border-b bg-background px-3 py-1 group-hover:bg-muted'>
+            <TableRow key={issue.id} className={cn('group hover:bg-transparent', issue.id < 0 && 'opacity-60')}>
+              <TableCell className='sticky left-0 z-10 w-96 max-w-96 border-r border-b bg-background px-3 py-1 group-hover:bg-muted'>
                 <div className='flex items-center gap-2'>
                   {show.key && (
                     <span className='w-16 shrink-0 font-mono text-xs text-muted-foreground'>
@@ -200,16 +199,16 @@ export function SpreadsheetLayout() {
                     className='opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'
                   />
                 </div>
-              </td>
+              </TableCell>
               {shown.map(column => (
-                <td key={column.key} className={cn('border-r border-b p-0 align-middle', column.width)}>
+                <TableCell key={column.key} className={cn('border-r border-b p-0', column.width)}>
                   {column.cell(issue)}
-                </td>
+                </TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       <QuickAdd defaults={{}} className='sticky left-0 w-96 border-r' />
     </div>
   )

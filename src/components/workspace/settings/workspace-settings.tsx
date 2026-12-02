@@ -22,6 +22,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
@@ -411,9 +412,9 @@ export function WorkspaceMembers({
         {invitations.length === 0 ? (
           <p className='text-sm text-muted-foreground'>{t('noInvitations')}</p>
         ) : (
-          <ul className='divide-y rounded-lg border'>
+          <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
             {invitations.map(invite => (
-              <li key={invite.id} className='flex flex-wrap items-center gap-3 px-3 py-2'>
+              <Item render={<li />} variant='row' key={invite.id} className='gap-3 py-2'>
                 <span className='min-w-0 flex-1 truncate text-sm'>{invite.email}</span>
                 <span className='text-xs text-muted-foreground'>
                   {format.dateTime(new Date(invite.createdAt), { dateStyle: 'medium' })}
@@ -435,9 +436,9 @@ export function WorkspaceMembers({
                 >
                   <XIcon />
                 </Button>
-              </li>
+              </Item>
             ))}
-          </ul>
+          </ItemGroup>
         )}
       </section>
 

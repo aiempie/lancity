@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { useIssueView } from '@/components/issue/view-context'
 import { OptionPicker, useDayLabel } from '@/components/issue/pickers'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { useServerAction } from '@/hooks/use-server-action'
 import { addCycleIssuesAction } from '@/server/web/actions/cycle'
 import type { CycleView } from '@/types/issue/view-schema'
@@ -32,7 +33,9 @@ export function CycleSummary({ cycle }: { cycle: CycleView }) {
           ? `${day(cycle.startDate, true)} – ${day(cycle.endDate, true)}`
           : t('noDates')}
       </span>
-      <span className='rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium'>{t(`status.${cycle.status}`)}</span>
+      <Badge variant='secondary' className='rounded-md px-1.5'>
+        {t(`status.${cycle.status}`)}
+      </Badge>
       <div className='flex items-center gap-2' title={t('progress', { done, total: cycle.totalIssues })}>
         <div className='h-1.5 w-32 overflow-hidden rounded-full bg-muted'>
           <div className='h-full rounded-full bg-primary' style={{ width: `${percent}%` }} />

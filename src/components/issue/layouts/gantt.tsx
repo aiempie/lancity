@@ -4,6 +4,8 @@ import { addDays, differenceInCalendarDays, eachDayOfInterval, max, min, startOf
 import { useFormatter, useTranslations } from 'next-intl'
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link } from '@/components/ui/custom/link'
+import { Button } from '@/components/ui/button'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import type { IssueRow } from '@/types/issue/view-schema'
 import { QuickAdd } from '../issue-parts'
@@ -68,25 +70,23 @@ export function GanttLayout() {
   return (
     <div className='flex min-h-0 flex-1 flex-col'>
       <div className='flex items-center gap-2 border-b px-3 py-2'>
-        <div role='group' aria-label={t('gantt.zoom')} className='flex rounded-md border p-0.5'>
+        <ToggleGroup
+          aria-label={t('gantt.zoom')}
+          variant='outline'
+          size='xs'
+          spacing={0}
+          value={[zoom]}
+          onValueChange={([next]) => next && setZoom(next)}
+        >
           {(Object.keys(ZOOMS) as Zoom[]).map(value => (
-            <button
-              key={value}
-              type='button'
-              aria-pressed={zoom === value}
-              onClick={() => setZoom(value)}
-              className={cn(
-                'rounded px-2 py-0.5 text-xs',
-                zoom === value ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
+            <ToggleGroupItem key={value} value={value}>
               {t(`gantt.${value}`)}
-            </button>
+            </ToggleGroupItem>
           ))}
-        </div>
-        <button
-          type='button'
-          className='rounded-md border px-2 py-0.5 text-xs hover:bg-muted'
+        </ToggleGroup>
+        <Button
+          variant='outline'
+          size='xs'
           onClick={() => {
             if (scroller.current)
               scroller.current.scrollTo({
@@ -96,7 +96,7 @@ export function GanttLayout() {
           }}
         >
           {t('calendar.today')}
-        </button>
+        </Button>
         {canEdit && <span className='ml-auto text-xs text-muted-foreground'>{t('gantt.hint')}</span>}
       </div>
       <div ref={scroller} className='relative min-h-0 flex-1 overflow-auto'>

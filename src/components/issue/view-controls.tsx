@@ -19,9 +19,12 @@ import { SelectField } from '@/components/ui/custom/select-field'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Toggle } from '@/components/ui/toggle'
+import { Badge } from '@/components/ui/badge'
+import { Label } from '@/components/ui/label'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { NONE_GROUP, parseDateFilter } from '@/lib/issue/view'
-import { cn } from '@/lib/utils'
 import {
   ISSUE_DATE_FILTER_KEYS,
   ISSUE_DISPLAY_PROPERTIES,
@@ -78,29 +81,28 @@ export function IssueViewControls() {
   const layout = settings.displayFilters.layout
   return (
     <>
-      <div role='group' aria-label={t('layout.label')} className='hidden items-center rounded-md border p-0.5 sm:flex'>
+      <ToggleGroup
+        aria-label={t('layout.label')}
+        variant='outline'
+        size='sm'
+        spacing={0}
+        className='hidden sm:flex'
+        value={[layout]}
+        onValueChange={([next]) => next && updateSettings({ displayFilters: { layout: next } })}
+      >
         {ISSUE_LAYOUTS.map(value => (
           <Tooltip key={value}>
             <TooltipTrigger
               render={
-                <button
-                  type='button'
-                  aria-label={t(`layout.${value}`)}
-                  aria-pressed={layout === value}
-                  onClick={() => updateSettings({ displayFilters: { layout: value } })}
-                  className={cn(
-                    'flex size-7 items-center justify-center rounded [&_svg]:size-4',
-                    layout === value ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
+                <ToggleGroupItem value={value} aria-label={t(`layout.${value}`)} className='px-0'>
                   {LAYOUT_ICONS[value]}
-                </button>
+                </ToggleGroupItem>
               }
             />
             <TooltipContent>{t(`layout.${value}`)}</TooltipContent>
           </Tooltip>
         ))}
-      </div>
+      </ToggleGroup>
       <SelectField
         aria-label={t('layout.label')}
         className='w-32 sm:hidden'
@@ -201,9 +203,7 @@ function FiltersMenu() {
           <Button size='sm' variant='secondary'>
             <FunnelSimpleIcon />
             <span className='hidden md:inline'>{t('filters.label')}</span>
-            {active > 0 && (
-              <span className='rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground'>{active}</span>
-            )}
+            {active > 0 && <Badge className='h-4 min-w-4 px-1 text-[10px]'>{active}</Badge>}
           </Button>
         }
       />
@@ -227,10 +227,10 @@ function FiltersMenu() {
               {items.map(item => {
                 const id = `filter-${section.key}-${item.value}`
                 return (
-                  <label
+                  <Label
                     key={item.value}
                     htmlFor={id}
-                    className='flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted'
+                    className='cursor-pointer rounded px-1 py-1 font-normal hover:bg-muted'
                   >
                     <Checkbox
                       id={id}
@@ -239,7 +239,7 @@ function FiltersMenu() {
                     />
                     {item.icon}
                     <span className='truncate'>{item.label}</span>
-                  </label>
+                  </Label>
                 )
               })}
             </fieldset>
@@ -272,23 +272,19 @@ function DateFilterSection({ filterKey }: { filterKey: IssueDateFilterKey }) {
       {RELATIVE_DATE_FILTERS.map(value => {
         const id = `filter-${filterKey}-${value}`
         return (
-          <label
-            key={value}
-            htmlFor={id}
-            className='flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted'
-          >
+          <Label key={value} htmlFor={id} className='cursor-pointer rounded px-1 py-1 font-normal hover:bg-muted'>
             <Checkbox
               id={id}
               checked={values.includes(value)}
               onCheckedChange={checked => set(checked ? [...values, value] : values.filter(item => item !== value))}
             />
             {t(`filters.relative.${value.split(';').slice(0, 2).join('_') as RelativeKey}`)}
-          </label>
+          </Label>
         )
       })}
       <div className='grid grid-cols-2 gap-1.5 px-1 pt-1'>
         {(['after', 'before'] as const).map(type => (
-          <label key={type} className='space-y-0.5 text-xs text-muted-foreground'>
+          <Label key={type} className='flex-col items-stretch gap-0.5 text-xs font-normal text-muted-foreground'>
             {t(`filters.${type}`)}
             <Input
               type='date'
@@ -296,7 +292,7 @@ function DateFilterSection({ filterKey }: { filterKey: IssueDateFilterKey }) {
               value={custom(type)?.split(';')[0] ?? ''}
               onChange={event => setCustom(type, event.target.value)}
             />
-          </label>
+          </Label>
         ))}
       </div>
     </fieldset>
@@ -373,21 +369,21 @@ function DisplayMenu() {
           />
         </div>
         <div className='space-y-1.5'>
-          <label className='flex items-center gap-2 text-sm'>
+          <Label className='font-normal'>
             <Checkbox
               checked={display.sub_issue}
               onCheckedChange={checked => updateSettings({ displayFilters: { sub_issue: Boolean(checked) } })}
             />
             {t('display.showSubIssues')}
-          </label>
+          </Label>
           {grouped && (
-            <label className='flex items-center gap-2 text-sm'>
+            <Label className='font-normal'>
               <Checkbox
                 checked={display.show_empty_groups}
                 onCheckedChange={checked => updateSettings({ displayFilters: { show_empty_groups: Boolean(checked) } })}
               />
               {t('display.showEmptyGroups')}
-            </label>
+            </Label>
           )}
         </div>
         <div className='space-y-1.5'>
@@ -396,18 +392,16 @@ function DisplayMenu() {
             {ISSUE_DISPLAY_PROPERTIES.map(key => {
               const on = settings.displayProperties[key]
               return (
-                <button
+                <Toggle
                   key={key}
-                  type='button'
-                  aria-pressed={on}
-                  onClick={() => updateSettings({ displayProperties: { [key]: !on } })}
-                  className={cn(
-                    'rounded-md border px-2 py-0.5 text-xs',
-                    on ? 'border-primary bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-muted'
-                  )}
+                  variant='outline'
+                  size='xs'
+                  className='text-muted-foreground aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-foreground'
+                  pressed={on}
+                  onPressedChange={pressed => updateSettings({ displayProperties: { [key]: pressed } })}
                 >
                   {t(`display.property.${key}`)}
-                </button>
+                </Toggle>
               )
             })}
           </div>
@@ -450,21 +444,23 @@ function AppliedFilters() {
   return (
     <div className='flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5'>
       {chips.map(chip => (
-        <span
+        <Badge
           key={`${chip.key}-${chip.value}`}
-          className='flex items-center gap-1 rounded-md border bg-muted/40 px-1.5 py-0.5 text-xs'
+          variant='outline'
+          className='h-auto rounded-md bg-muted/40 px-1.5 font-normal'
         >
           <span className='text-muted-foreground'>{t(`filters.${chip.key}`)}:</span>
           {chip.label}
-          <button
-            type='button'
+          <Button
+            variant='ghost'
+            size='icon-xs'
+            className='size-4 rounded-sm'
             aria-label={t('filters.remove', { value: chip.label })}
             onClick={() => remove(chip.key, chip.value)}
-            className='rounded hover:bg-muted'
           >
             <XIcon className='size-3' />
-          </button>
-        </span>
+          </Button>
+        </Badge>
       ))}
       <Button
         size='xs'

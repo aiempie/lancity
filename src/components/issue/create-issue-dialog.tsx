@@ -138,10 +138,10 @@ function CreateIssueForm({ defaults, onDone }: { defaults: Partial<IssueRow>; on
         />
       </div>
       <DialogFooter className='items-center sm:justify-between'>
-        <label className='flex items-center gap-2 text-sm'>
+        <Label className='font-normal'>
           <Checkbox checked={more} onCheckedChange={checked => setMore(Boolean(checked))} />
           {t('createMore')}
-        </label>
+        </Label>
         <div className='flex gap-2'>
           <Button type='button' variant='secondary' onClick={onDone}>
             {tc('cancel')}

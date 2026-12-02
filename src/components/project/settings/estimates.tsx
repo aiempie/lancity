@@ -10,6 +10,7 @@ import { SelectField } from '@/components/ui/custom/select-field'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { useServerAction } from '@/hooks/use-server-action'
 import {
   addEstimatePointAction,
@@ -84,9 +85,9 @@ export function ProjectEstimates({
       {others.length > 0 && (
         <section className='space-y-2'>
           <h3 className='text-sm font-medium text-muted-foreground'>{t('others')}</h3>
-          <ul className='divide-y rounded-lg border'>
+          <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
             {others.map(estimate => (
-              <li key={estimate.id} className='flex flex-wrap items-center gap-2 px-3 py-2'>
+              <Item render={<li />} variant='row' key={estimate.id} className='gap-2 py-2'>
                 <span className='font-medium'>{estimate.name}</span>
                 <Badge variant='secondary'>{t(`type.${estimate.type}`)}</Badge>
                 <span className='min-w-0 flex-1 truncate text-sm text-muted-foreground'>
@@ -113,9 +114,9 @@ export function ProjectEstimates({
                     </Button>
                   </>
                 )}
-              </li>
+              </Item>
             ))}
-          </ul>
+          </ItemGroup>
         </section>
       )}
 

@@ -14,7 +14,7 @@ import { toast } from 'sonner'
 import { OptionPicker } from '@/components/issue/pickers'
 import { RelativeTime } from '@/components/issue/issue-detail'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/ui/custom/confirm-dialog'
 import { SelectField } from '@/components/ui/custom/select-field'
@@ -30,6 +30,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { apiV1Routes, linkto } from '@/data/linkto'
 import { useServerAction } from '@/hooks/use-server-action'
@@ -130,9 +131,9 @@ export function ApiTokens({ slug, tokens }: { slug: string; tokens: ApiTokenItem
           {t('tokens.empty')}
         </p>
       ) : (
-        <ul className='divide-y rounded-lg border'>
+        <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
           {tokens.map(token => (
-            <li key={token.id} className='flex flex-wrap items-center gap-3 px-3 py-2.5'>
+            <Item render={<li />} variant='row' key={token.id} className='gap-3'>
               <div className='min-w-0 flex-1'>
                 <p className='flex items-center gap-2 font-medium'>
                   <span className='truncate'>{token.label}</span>
@@ -173,9 +174,9 @@ export function ApiTokens({ slug, tokens }: { slug: string; tokens: ApiTokenItem
               >
                 <TrashIcon />
               </Button>
-            </li>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       )}
       {editing && (
         <TokenDialog
@@ -318,9 +319,9 @@ export function Webhooks({ slug, webhooks }: { slug: string; webhooks: WebhookIt
           {t('webhooks.empty')}
         </p>
       ) : (
-        <ul className='divide-y rounded-lg border'>
+        <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
           {webhooks.map(hook => (
-            <li key={hook.id} className='flex flex-wrap items-center gap-3 px-3 py-2.5'>
+            <Item render={<li />} variant='row' key={hook.id} className='gap-3'>
               <div className='min-w-0 flex-1'>
                 <p className='truncate font-mono text-sm'>{hook.url}</p>
                 <p className='text-xs text-muted-foreground'>
@@ -329,7 +330,7 @@ export function Webhooks({ slug, webhooks }: { slug: string; webhooks: WebhookIt
                     .join(', ') || t('webhooks.noEvents')}
                 </p>
               </div>
-              <label className='flex items-center gap-1.5 text-sm'>
+              <Label className='gap-1.5 font-normal'>
                 <Checkbox
                   aria-label={t('webhooks.enabled', { url: hook.url })}
                   checked={hook.active}
@@ -339,7 +340,7 @@ export function Webhooks({ slug, webhooks }: { slug: string; webhooks: WebhookIt
                   }
                 />
                 {hook.active ? t('webhooks.on') : t('webhooks.off')}
-              </label>
+              </Label>
               <Button
                 size='icon-sm'
                 variant='secondary'
@@ -366,9 +367,9 @@ export function Webhooks({ slug, webhooks }: { slug: string; webhooks: WebhookIt
               >
                 <TrashIcon />
               </Button>
-            </li>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       )}
       {editing && (
         <WebhookDialog
@@ -454,13 +455,13 @@ function WebhookDialog({
           <fieldset className='space-y-2'>
             <legend className='text-sm font-medium'>{t('webhooks.events')}</legend>
             {WEBHOOK_EVENTS.map(name => (
-              <label key={name} className='flex items-center gap-2 text-sm'>
+              <Label key={name} className='font-normal'>
                 <Checkbox
                   checked={events[name]}
                   onCheckedChange={checked => setEvents(now => ({ ...now, [name]: Boolean(checked) }))}
                 />
                 {t(`webhooks.event.${name}`)}
-              </label>
+              </Label>
             ))}
           </fieldset>
           <DialogFooter>
@@ -545,10 +546,10 @@ export function Exports({
             trigger={<span className='truncate'>{projectsLabel}</span>}
           />
         </div>
-        <label className='flex h-8 items-center gap-2 text-sm'>
+        <Label className='h-8 font-normal'>
           <Checkbox checked={multiple} onCheckedChange={checked => setMultiple(Boolean(checked))} />
           {t('exports.multiple')}
-        </label>
+        </Label>
         <Button type='submit' variant='secondary' disabled={pending} className='ml-auto'>
           <DownloadSimpleIcon />
           {t('exports.start')}
@@ -591,7 +592,7 @@ export function Exports({
                       <a
                         href={`${linkto.apiV1}${linkto.workspaces}/${encodeURIComponent(slug)}${apiV1Routes.exportIssueDownload.replace(':exportId', String(item.id))}`}
                         aria-label={t('exports.downloadItem', { id: item.id })}
-                        className='inline-flex size-7 items-center justify-center rounded-md hover:bg-muted'
+                        className={buttonVariants({ size: 'icon-sm', variant: 'secondary' })}
                       >
                         <DownloadSimpleIcon />
                       </a>

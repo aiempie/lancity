@@ -26,6 +26,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Badge } from '@/components/ui/badge'
+import { Item, ItemGroup } from '@/components/ui/item'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
 import { useServerAction } from '@/hooks/use-server-action'
@@ -127,11 +129,11 @@ function CycleRows({
   onEdit: (cycle: CycleView) => void
 }) {
   return (
-    <ul className='divide-y rounded-lg border'>
+    <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
       {cycles.map(cycle => (
         <CycleRow key={cycle.id} scope={scope} cycle={cycle} canEdit={canEdit} onEdit={() => onEdit(cycle)} />
       ))}
-    </ul>
+    </ItemGroup>
   )
 }
 
@@ -157,7 +159,7 @@ function CycleRow({
   const archived = Boolean(cycle.archivedAt)
 
   return (
-    <li className='flex flex-wrap items-center gap-3 px-3 py-2.5'>
+    <Item render={<li />} variant='row' className='gap-3'>
       <div className='min-w-0 flex-1'>
         <Link
           href={linkto.projectCycle(scope.slug, scope.projectId, cycle.id)}
@@ -177,9 +179,9 @@ function CycleRow({
         </div>
         <span className='w-9 text-right text-xs text-muted-foreground'>{percent}%</span>
       </div>
-      <span className={cn('rounded-md px-1.5 py-0.5 text-xs font-medium', STATUS_TONE[cycle.status])}>
+      <Badge variant='secondary' className={cn('rounded-md px-1.5', STATUS_TONE[cycle.status])}>
         {t(`status.${cycle.status}`)}
-      </span>
+      </Badge>
       {canEdit && !archived && (
         <Button
           size='icon-sm'
@@ -246,7 +248,7 @@ function CycleRow({
           )
         }
       />
-    </li>
+    </Item>
   )
 }
 

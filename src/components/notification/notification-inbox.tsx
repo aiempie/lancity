@@ -29,6 +29,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Badge } from '@/components/ui/badge'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
@@ -98,9 +99,7 @@ export function NotificationInbox({
             >
               {tab.label}
               {tab.count > 0 && (
-                <span className='rounded-full bg-primary px-1.5 text-[10px] leading-4 text-primary-foreground'>
-                  {tab.count > 99 ? '99+' : tab.count}
-                </span>
+                <Badge className='h-4 min-w-4 px-1 text-[10px]'>{tab.count > 99 ? '99+' : tab.count}</Badge>
               )}
             </Link>
           ))}
@@ -112,11 +111,7 @@ export function NotificationInbox({
                 <Button size='sm' variant='secondary'>
                   <FunnelSimpleIcon />
                   {t('filters')}
-                  {activeFilters > 0 && (
-                    <span className='rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground'>
-                      {activeFilters}
-                    </span>
-                  )}
+                  {activeFilters > 0 && <Badge className='h-4 min-w-4 px-1 text-[10px]'>{activeFilters}</Badge>}
                 </Button>
               }
             />
