@@ -1,0 +1,116 @@
+/*
+ * Syntax colors of code blocks (highlight.js classes set by `extensions/code/lowlight-plugin.ts`).
+ *
+ * The palettes come from Atom One Light (light themes) and One Dark / One Dark Pro (dark themes); Dracula uses its own.
+ * The light palette is the Atom One Light hue with its lightness lowered until every token reaches a 4.5:1 contrast on
+ * the code block background (`--bg-layer-3`), which is darker than Atom's own #fafafa. Comments use One Dark Pro's
+ * #7f848e, which is the lightest that still reads as a comment.
+ */
+
+:where(.ProseMirror) pre code.hljs {
+  display: block;
+  overflow-x: auto;
+  padding: 1em;
+}
+:where(.ProseMirror) code.hljs {
+  padding: 3px 5px;
+}
+
+/* Atom One Light: Light, Atom One Light and Notebook. */
+:root {
+  --code-keyword: #a626a4;
+  --code-tag: #ab4037;
+  --code-literal: #016a96;
+  --code-string: #376f37;
+  --code-builtin: #855b01;
+  --code-number: #845a01;
+  --code-function: #335fbf;
+  --code-comment: #626266;
+}
+
+/* One Dark: Dark, One Dark Pro and Notebook dark. */
+.dark,
+.one-dark-pro,
+.notebook-dark {
+  --code-keyword: #c678dd;
+  --code-tag: #e06c75;
+  --code-literal: #56b6c2;
+  --code-string: #98c379;
+  --code-builtin: #e6c07b;
+  --code-number: #d19a66;
+  --code-function: #61afef;
+  --code-comment: #7f848e;
+}
+
+.dracula {
+  --code-keyword: #ff79c6;
+  --code-tag: #ff79c6;
+  --code-literal: #bd93f9;
+  --code-string: #f1fa8c;
+  --code-builtin: #8be9fd;
+  --code-number: #ffb86c;
+  --code-function: #50fa7b;
+  --code-comment: #7b87b8;
+}
+
+.hljs-doctag,
+.hljs-keyword,
+.hljs-formula {
+  color: var(--code-keyword);
+}
+.hljs-section,
+.hljs-name,
+.hljs-selector-tag,
+.hljs-deletion,
+.hljs-subst {
+  color: var(--code-tag);
+}
+.hljs-literal {
+  color: var(--code-literal);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attribute,
+.hljs-meta .hljs-string {
+  color: var(--code-string);
+}
+.hljs-built_in,
+.hljs-title.class_,
+.hljs-class .hljs-title {
+  color: var(--code-builtin);
+}
+.hljs-attr,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-type,
+.hljs-selector-class,
+.hljs-selector-attr,
+.hljs-selector-pseudo,
+.hljs-number {
+  color: var(--code-number);
+}
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link,
+.hljs-meta,
+.hljs-selector-id,
+.hljs-title,
+.hljs-title.function_ {
+  color: var(--code-function);
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--code-comment);
+  font-style: italic;
+}
+.hljs-section,
+.hljs-strong {
+  font-weight: 700;
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-link {
+  text-decoration: underline;
+}

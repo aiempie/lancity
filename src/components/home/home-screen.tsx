@@ -1,0 +1,393 @@
+'use client'
+
+import {
+  CopyIcon,
+  DotsThreeIcon,
+  FileTextIcon,
+  GearSixIcon,
+  LinkSimpleIcon,
+  PencilSimpleIcon,
+  PlusIcon,
+  TrashIcon
+} from '@phosphor-icons/react'
+import { useTranslations } from 'next-intl'
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { PriorityIcon } from '@/components/issue/icons'
+import { RelativeTime } from '@/components/issue/issue-detail'
+import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/custom/confirm-dialog'
+import { Link } from '@/components/ui/custom/link'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { StickyCard } from '@/components/sticky/sticky-card'
+import { Item, ItemGroup } from '@/components/ui/item'
+import { ProjectLogo } from '@/components/workspace/logos'
+import { linkto } from '@/data/linkto'
+import { useServerAction } from '@/hooks/use-server-action'
+import {
+  createQuickLinkAction,
+  createStickyAction,
+  deleteQuickLinkAction,
+  setHomeWidgetAction,
+  updateQuickLinkAction
+} from '@/server/web/actions/home'
+import {
+  type HomeWidget,
+  type HomeWidgetPreference,
+  type QuickLinkItem,
+  type RecentVisitItem,
+  type StickyItem
+} from '@/types/issue/view-schema'
+
+/** Workspace home below the greeting: the enabled widgets in the user's order. */
+export function HomeScreen({
+  slug,
+  widgets,
+  quickLinks,
+  recents,
+  stickies
+}: {
+  slug: string
+  widgets: HomeWidgetPreference[]
+  quickLinks: QuickLinkItem[]
+  recents: RecentVisitItem[]
+  stickies: StickyItem[]
+}) {
+  const t = useTranslations('home')
+  const enabled = widgets.filter(widget => widget.enabled)
+  const section: Record<HomeWidget, React.ReactNode> = {
+    quick_links: <QuickLinks slug={slug} links={quickLinks} />,
+    recents: <Recents slug={slug} items={recents} />,
+    my_stickies: <Stickies slug={slug} stickies={stickies} />
+  }
+  return (
+    <div className='flex flex-col gap-8'>
+      {enabled.length === 0 && (
+        <p className='rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground'>
+          {t('noWidgets')}
+        </p>
+      )}
+      {enabled.map(widget => (
+        <div key={widget.key}>{section[widget.key]}</div>
+      ))}
+    </div>
+  )
+}
+
+/** Show or hide home widgets ("Manage widgets"). */
+export function ManageWidgets({ slug, widgets }: { slug: string; widgets: HomeWidgetPreference[] }) {
+  const t = useTranslations('home')
+  const { run } = useServerAction()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button size='sm' variant='secondary'>
+            <GearSixIcon />
+            {t('manageWidgets')}
+          </Button>
+        }
+      />
+      <DropdownMenuContent align='end' className='w-52'>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('manageWidgets')}</DropdownMenuLabel>
+          {widgets.map(widget => (
+            <DropdownMenuCheckboxItem
+              key={widget.key}
+              checked={widget.enabled}
+              onCheckedChange={checked => run(() => setHomeWidgetAction(slug, widget.key, { is_enabled: checked }))}
+            >
+              {t(`widget.${widget.key}`)}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className='mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1'>
+      <h2 className='shrink-0 text-base font-semibold'>{children}</h2>
+      {action}
+    </div>
+  )
+}
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host
+  } catch {
+    return url
+  }
+}
+
+function QuickLinks({ slug, links }: { slug: string; links: QuickLinkItem[] }) {
+  const t = useTranslations('home')
+  const [editing, setEditing] = useState<QuickLinkItem | 'new' | null>(null)
+  return (
+    <section aria-labelledby='home-quick-links'>
+      <SectionTitle
+        action={
+          <Button size='sm' variant='ghost' onClick={() => setEditing('new')}>
+            <PlusIcon />
+            {t('addLink')}
+          </Button>
+        }
+      >
+        <span id='home-quick-links'>{t('widget.quick_links')}</span>
+      </SectionTitle>
+      {links.length === 0 ? (
+        <p className='text-sm text-muted-foreground'>{t('noLinks')}</p>
+      ) : (
+        <ul className='grid gap-2 sm:grid-cols-2 lg:grid-cols-3'>
+          {links.map(link => (
+            <QuickLinkCard key={link.id} slug={slug} link={link} onEdit={() => setEditing(link)} />
+          ))}
+        </ul>
+      )}
+      {editing && (
+        <QuickLinkDialog slug={slug} link={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
+      )}
+    </section>
+  )
+}
+
+function QuickLinkCard({ slug, link, onEdit }: { slug: string; link: QuickLinkItem; onEdit: () => void }) {
+  const t = useTranslations('home')
+  const tc = useTranslations('common')
+  const { pending, run } = useServerAction()
+  const [deleting, setDeleting] = useState(false)
+  const label = link.title || hostOf(link.url)
+  return (
+    <li className='flex items-center gap-2 rounded-lg border bg-card px-3 py-2'>
+      <span className='flex size-8 shrink-0 items-center justify-center rounded-md bg-muted'>
+        <LinkSimpleIcon />
+      </span>
+      <a href={link.url} target='_blank' rel='noopener noreferrer' className='min-w-0 flex-1 hover:underline'>
+        <span className='block truncate text-sm font-medium'>{label}</span>
+        <span className='block truncate text-xs text-muted-foreground'>{hostOf(link.url)}</span>
+      </a>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button size='icon-sm' variant='ghost' aria-label={t('linkActions', { name: label })}>
+              <DotsThreeIcon />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align='end'>
+          <DropdownMenuItem onClick={onEdit}>
+            <PencilSimpleIcon />
+            {tc('edit')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => void navigator.clipboard.writeText(link.url).then(() => toast.success(t('linkCopied')))}
+          >
+            <CopyIcon />
+            {t('copyLink')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant='destructive' onClick={() => setDeleting(true)}>
+            <TrashIcon />
+            {tc('delete')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={t('deleteLinkTitle', { name: label })}
+        confirmLabel={tc('delete')}
+        pending={pending}
+        onConfirm={() =>
+          run(
+            () => deleteQuickLinkAction(slug, link.id),
+            () => setDeleting(false)
+          )
+        }
+      />
+    </li>
+  )
+}
+
+function QuickLinkDialog({ slug, link, onClose }: { slug: string; link: QuickLinkItem | null; onClose: () => void }) {
+  const t = useTranslations('home')
+  const tc = useTranslations('common')
+  const { pending, run } = useServerAction()
+  const [url, setUrl] = useState(link?.url ?? '')
+  const [title, setTitle] = useState(link?.title ?? '')
+  return (
+    <Dialog open onOpenChange={open => !open && onClose()}>
+      <DialogContent className='sm:max-w-md'>
+        <form
+          className='space-y-4'
+          onSubmit={event => {
+            event.preventDefault()
+            const input = { url: url.trim(), title: title.trim() || null }
+            run(
+              () => (link ? updateQuickLinkAction(slug, link.id, input) : createQuickLinkAction(slug, input)),
+              onClose
+            )
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{link ? t('editLink') : t('addLink')}</DialogTitle>
+          </DialogHeader>
+          <div className='space-y-1.5'>
+            <Label htmlFor='quick-link-url'>{t('url')}</Label>
+            <Input
+              id='quick-link-url'
+              required
+              autoFocus
+              maxLength={2048}
+              placeholder='https://'
+              value={url}
+              onChange={e => setUrl(e.target.value)}
+            />
+          </div>
+          <div className='space-y-1.5'>
+            <Label htmlFor='quick-link-title'>{t('linkTitle')}</Label>
+            <Input id='quick-link-title' maxLength={255} value={title} onChange={e => setTitle(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button type='button' variant='secondary' onClick={onClose}>
+              {tc('cancel')}
+            </Button>
+            <Button type='submit' disabled={pending || !url.trim()}>
+              {tc('save')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const RECENT_FILTERS = ['all', 'issue', 'page', 'project'] as const
+
+function Recents({ slug, items }: { slug: string; items: RecentVisitItem[] }) {
+  const t = useTranslations('home')
+  const [filter, setFilter] = useState<(typeof RECENT_FILTERS)[number]>('all')
+  const shown = items.filter(item => filter === 'all' || item.kind === filter)
+  return (
+    <section aria-labelledby='home-recents'>
+      <SectionTitle
+        action={
+          <div role='group' aria-label={t('recentFilter')} className='flex flex-wrap gap-1'>
+            {RECENT_FILTERS.map(key => (
+              <Button
+                key={key}
+                size='sm'
+                variant={filter === key ? 'secondary' : 'ghost'}
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+              >
+                {t(`recentKind.${key}`)}
+              </Button>
+            ))}
+          </div>
+        }
+      >
+        <span id='home-recents'>{t('widget.recents')}</span>
+      </SectionTitle>
+      {shown.length === 0 ? (
+        <p className='text-sm text-muted-foreground'>{t('noRecents')}</p>
+      ) : (
+        <ItemGroup render={<ul />} className='gap-0 rounded-lg border'>
+          {shown.map(item => (
+            <Item render={<li />} variant='row' className='block p-0' key={item.id}>
+              <RecentRow slug={slug} item={item} />
+            </Item>
+          ))}
+        </ItemGroup>
+      )}
+    </section>
+  )
+}
+
+function RecentRow({ slug, item }: { slug: string; item: RecentVisitItem }) {
+  const t = useTranslations('home')
+  const row = 'flex items-center gap-3 px-3 py-2 text-sm hover:bg-muted/60'
+  const time = (
+    <span className='ml-auto shrink-0 text-xs text-muted-foreground'>
+      <RelativeTime at={item.visitedAt} />
+    </span>
+  )
+  if (item.kind === 'issue') {
+    const identifier = `${item.identifier}-${item.sequenceId}`
+    return (
+      <Link href={linkto.workItem(slug, identifier)} className={row}>
+        <PriorityIcon priority={item.priority} />
+        <span className='shrink-0 font-mono text-xs text-muted-foreground'>{identifier}</span>
+        <span className='truncate'>{item.name}</span>
+        {time}
+      </Link>
+    )
+  }
+  if (item.kind === 'page')
+    return (
+      <Link href={linkto.projectPage(slug, item.projectId, item.pageId)} className={row}>
+        <FileTextIcon className='shrink-0 text-muted-foreground' />
+        <span className='truncate'>{item.name || t('untitledPage')}</span>
+        {time}
+      </Link>
+    )
+  return (
+    <Link href={linkto.projectIssues(slug, item.projectId)} className={row}>
+      <ProjectLogo logoProps={item.logoProps} identifier={item.identifier} />
+      <span className='truncate'>{item.name}</span>
+      {time}
+    </Link>
+  )
+}
+
+function Stickies({ slug, stickies }: { slug: string; stickies: StickyItem[] }) {
+  const t = useTranslations('home')
+  const { pending, run } = useServerAction()
+  return (
+    <section aria-labelledby='home-stickies'>
+      <SectionTitle
+        action={
+          <Button
+            size='sm'
+            variant='ghost'
+            disabled={pending}
+            onClick={() =>
+              run(() => createStickyAction(slug, { description_html: '<p></p>', background_color: 'gray' }))
+            }
+          >
+            <PlusIcon />
+            {t('addSticky')}
+          </Button>
+        }
+      >
+        <span id='home-stickies'>{t('widget.my_stickies')}</span>
+      </SectionTitle>
+      {stickies.length === 0 ? (
+        <p className='text-sm text-muted-foreground'>{t('noStickies')}</p>
+      ) : (
+        <ul className='grid gap-3 sm:grid-cols-2 lg:grid-cols-3'>
+          {stickies.map(sticky => (
+            <li key={sticky.id} className='flex'>
+              <StickyCard slug={slug} sticky={sticky} className='min-h-44 flex-1' />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
