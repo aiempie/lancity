@@ -33,6 +33,11 @@ export async function getInstanceWorkspaceAvailabilityCheck(db: LancityDb, actor
  */
 export async function getInstanceWorkspace(db: LancityDb, actor: Actor, query: URLSearchParams) {
   await requireInstanceAdmin(db, actor)
+  return queryInstanceWorkspaces(db, query)
+}
+
+/** `getInstanceWorkspace` without the access check, for callers that have already checked instance admin access. */
+export async function queryInstanceWorkspaces(db: LancityDb, query: URLSearchParams) {
   const search = query.get('search')?.trim()
   const where = and(isNull(workspaces.deletedAt), search ? containsFolded(sql`${workspaces.name}`, search, searchValue('workspaces', 'name', sql`${workspaces.id}`)) : undefined)
   return paginate(query, {

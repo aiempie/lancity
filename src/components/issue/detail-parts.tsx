@@ -2,7 +2,7 @@
 
 import { CaretDownIcon, CaretLeftIcon, CaretRightIcon, ClockCounterClockwiseIcon } from '@phosphor-icons/react'
 import { useTranslations } from 'next-intl'
-import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,7 +21,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Separator } from '@/components/ui/separator'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { getErrorMessage } from '@/data/i18n/config'
 import type { ViewOptions } from '@/lib/issue/view'
@@ -36,8 +35,7 @@ import { RelativeTime } from './relative-time'
 type Scope = { slug: string; projectId: number }
 
 /**
- * Metadata row: state, priority, assignees, start and due date in one row under the title. The dividers
- * hide when the panel is narrower than 52rem and the cells wrap.
+ * Metadata row: state, priority, assignees, start and due date in one row under the title, each in a boxed field.
  */
 export function IssueMetaRow({
   issue,
@@ -53,7 +51,7 @@ export function IssueMetaRow({
   const cells: ReactNode[] = [
     <StatePicker
       key='state'
-      appearance='field'
+      appearance='input'
       states={options.states}
       value={issue.stateId}
       disabled={!canEdit}
@@ -61,14 +59,14 @@ export function IssueMetaRow({
     />,
     <PriorityPicker
       key='priority'
-      appearance='field'
+      appearance='input'
       value={issue.priority}
       disabled={!canEdit}
       onChange={priority => onChange({ priority })}
     />,
     <MembersPicker
       key='assignees'
-      appearance='field'
+      appearance='input'
       members={options.members}
       value={issue.assigneeIds}
       disabled={!canEdit}
@@ -76,7 +74,7 @@ export function IssueMetaRow({
     />,
     <DatePicker
       key='start'
-      appearance='field'
+      appearance='input'
       kind='start'
       value={issue.startDate}
       max={issue.targetDate}
@@ -85,7 +83,7 @@ export function IssueMetaRow({
     />,
     <DatePicker
       key='due'
-      appearance='field'
+      appearance='input'
       kind='due'
       value={issue.targetDate}
       min={issue.startDate}
@@ -94,20 +92,12 @@ export function IssueMetaRow({
     />
   ]
   return (
-    <div className='@container/meta -ml-1'>
-      <div className='flex w-full flex-wrap items-center gap-y-1'>
-        {cells.map((cell, index) => (
-          <Fragment key={index}>
-            {index > 0 && (
-              <Separator
-                orientation='vertical'
-                className='mx-0.5 h-6 data-vertical:self-center @max-[52rem]/meta:hidden'
-              />
-            )}
-            <div className='max-w-full min-w-24 flex-1 px-0.5'>{cell}</div>
-          </Fragment>
-        ))}
-      </div>
+    <div className='flex w-full flex-wrap items-center gap-2'>
+      {cells.map((cell, index) => (
+        <div key={index} className='max-w-full min-w-32 flex-1'>
+          {cell}
+        </div>
+      ))}
     </div>
   )
 }

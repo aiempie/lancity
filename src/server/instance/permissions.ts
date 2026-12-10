@@ -14,9 +14,8 @@ export async function currentInstance(db: LancityDb) {
   return instance
 }
 
-export async function requireInstanceAdmin(db: LancityDb, actor: Actor) {
-  const instance = await currentInstance(db)
-  if (!instance) throw new ServiceError(403, 'FORBIDDEN', 'Instance admin access is required')
+/** The actor's instance admin row on `instance`, or undefined. Same rule as `requireInstanceAdmin`. */
+export async function findInstanceAdmin(db: LancityDb, instance: { id: number }, actor: Actor) {
   const [admin] = await db
     .select()
     .from(instanceAdmins)
@@ -29,6 +28,13 @@ export async function requireInstanceAdmin(db: LancityDb, actor: Actor) {
       )
     )
     .limit(1)
+  return admin
+}
+
+export async function requireInstanceAdmin(db: LancityDb, actor: Actor) {
+  const instance = await currentInstance(db)
+  if (!instance) throw new ServiceError(403, 'FORBIDDEN', 'Instance admin access is required')
+  const admin = await findInstanceAdmin(db, instance, actor)
   if (!admin) throw new ServiceError(403, 'FORBIDDEN', 'Instance admin access is required')
   return { instance, admin }
 }

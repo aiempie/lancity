@@ -1,6 +1,6 @@
 export type MailContent = { subject: string; html: string; text: string }
 
-const escapeHtml = (value: string) =>
+export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch)
 
 /** Wrap a paragraph list and optional call-to-action in the shared email layout. */

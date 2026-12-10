@@ -11,6 +11,19 @@ import type { LancityDb } from '@/types/database/schema'
 import type { UpdateInstanceInput } from '@/types/instance/schema'
 import type { UpdateInstanceDetailsInput } from '@/types/instance/instance-schema'
 
+/**
+ * The instance name shown to people: the auth logo, admin sidebar, sign-in and sign-up greetings and the invitation
+ * and test emails. Whitespace runs, line breaks included, become one space so the name is safe in a mail subject.
+ */
+export async function getInstanceDisplayName(db: LancityDb) {
+  return instanceDisplayName(await currentInstance(db))
+}
+
+/** `getInstanceDisplayName` for an instance row the caller already has. */
+export function instanceDisplayName(instance: { instanceName: string } | undefined) {
+  return instance?.instanceName.replace(/\s+/g, ' ').trim() || 'Lancity'
+}
+
 export async function getInstance(db: LancityDb) {
   const instance = await currentInstance(db)
   return { instanceName: instance?.instanceName ?? 'Lancity', isSetupDone: instance?.isSetupDone ?? false }

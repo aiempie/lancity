@@ -8,6 +8,8 @@ import { getEnv } from '@/server/common/env'
 import { ServiceError } from '@/server/common/errors'
 import { enqueueJob } from '@/server/common/jobs'
 import { sendMail } from '@/server/common/mail'
+import { escapeHtml } from '@/server/common/mail-templates'
+import { getInstanceDisplayName } from '@/server/instance/service'
 import { enqueueIssueDescriptionVersionBackfill, enqueueIssueVersionBackfill } from '@/server/issue/activity/index'
 import { encryptData } from '@/server/instance/encryption'
 import { queueInstanceMetricsPush } from '@/server/instance/jobs'
@@ -148,12 +150,9 @@ maintenanceRoutes.post(paths.copyCommentDescriptions, async c => {
 // test_email: sends through `sendMail` (Gmail SMTP secrets). The stored-settings check is `email-credentials-check`.
 maintenanceRoutes.post(paths.testEmail, async c => {
   const { to } = await readJson(c, testEmailSchema)
-  const result = await sendMail({
-    to,
-    subject: 'Test email from Lancity',
-    text: 'This is a test email from your Lancity instance. Email delivery works.',
-    html: '<p>This is a test email from your Lancity instance. Email delivery works.</p>'
-  })
+  const instanceName = await getInstanceDisplayName(getDb())
+  const message = `This is a test email from your ${instanceName} instance. Email delivery works.`
+  const result = await sendMail({ to, subject: `Test email from ${instanceName}`, text: message, html: `<p>${escapeHtml(message)}</p>` })
   if (!result.sent)
     throw new ServiceError(400, 'EMAIL_NOT_SENT', 'Email could not be delivered. Check GOOGLE_MAIL_USER and GOOGLE_MAIL_PASSWORD.')
   return c.json({ message: 'Email successfully sent' })

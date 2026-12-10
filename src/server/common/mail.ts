@@ -10,7 +10,8 @@ export type MailInput = {
 
 type MailEnv = Pick<InfraEnv, 'GOOGLE_MAIL_USER' | 'GOOGLE_MAIL_PASSWORD' | 'MAIL_FROM'>
 
-const SMTP_HOST = 'smtp.gmail.com'
+/** The only SMTP server `sendMail` talks to; the admin Email page shows it when nothing else is configured. */
+export const SMTP_HOST = 'smtp.gmail.com'
 
 /**
  * An IPv4 address of the SMTP host. nodemailer resolves both address families, but in the Workers runtime

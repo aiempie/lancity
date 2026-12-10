@@ -28,9 +28,12 @@ export function AuthForm({
   googleEnabled,
   oauthError,
   providers = [],
-  magicEnabled = false
+  magicEnabled = false,
+  instanceName
 }: {
   mode: AuthFormMode
+  /** Instance name used in the greeting (`/admin/general`). */
+  instanceName: string
   googleEnabled: boolean
   oauthError?: MessageError
   /** Other enabled OAuth providers (github, gitlab, gitea). */
@@ -209,9 +212,9 @@ export function AuthForm({
       <Card className='w-full max-w-sm gap-6 shadow-sm [--card-spacing:--spacing(6)]'>
         <CardHeader>
           <CardTitle className='text-xl font-semibold tracking-tight'>
-            <h1>{t(`auth.entry.${mode}Title`)}</h1>
+            <h1>{t(`auth.entry.${mode}Title`, { name: instanceName })}</h1>
           </CardTitle>
-          <CardDescription>{t(`auth.entry.${mode}Subtitle`)}</CardDescription>
+          <CardDescription>{t(`auth.entry.${mode}Subtitle`, { name: instanceName })}</CardDescription>
         </CardHeader>
         <CardContent className='space-y-6'>
           {hasOAuth && (

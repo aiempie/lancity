@@ -7,6 +7,15 @@ import { getDb } from '@/db/client'
 import { getActor } from '@/lib/auth/server-session'
 import { ServiceError } from '@/server/common/errors'
 import { getCurrentUser, retrieveUserSettings } from '@/server/identity/service'
+import { loadAdminMe, queryInstanceAdmins } from '@/server/instance/admin'
+import { currentInstance, findInstanceAdmin } from '@/server/instance/permissions'
+import { instanceDisplayName, workspaceCreationDisabled } from '@/server/instance/service'
+import { getConfigurationValue, getEmailConfiguration } from '@/server/instance/instance-value'
+import { toInstanceWorkspaceResponse } from '@/server/instance/presenters'
+import { queryInstanceWorkspaces } from '@/server/instance/workspace'
+import { loadAuthSettings, type OauthProviderSettings } from '@/server/identity/settings'
+import { getConfigurationValues, SUPPORTED_PROVIDERS } from '@/server/integration/llm'
+import { getEnv } from '@/server/common/env'
 import { listProjectMembers } from '@/server/project/member'
 import { projectMemberIds } from '@/server/project/queries'
 import { getProject, listProjects } from '@/server/project/service'
@@ -18,6 +27,18 @@ import { getWorkspace, listWorkspaces } from '@/server/workspace/service'
 import { getStickyCompactType, getWorkspaceUserActivity } from '@/server/workspace/user'
 import { getNoteVault } from '@/server/vault/service'
 import type { PageListItem } from '@/types/content/schema'
+import {
+  adminWorkspaceQuerySchema,
+  type AdminAiSettings,
+  type AdminAuthSettings,
+  type AdminEmailSettings,
+  type AdminGeneralSettings,
+  type AdminImageSettings,
+  type AdminOauthProvider,
+  type AdminProviderPage,
+  type AdminProviderSettings,
+  type AdminWorkspacesPage
+} from '@/types/instance/schema'
 import { idParamSchema } from '@/types/common/schema'
 import { getProjectUserDisplayProperty } from '@/server/issue/properties'
 import { listIssuesPaginated } from '@/server/issue/list'
@@ -134,6 +155,173 @@ export const requireWebActor = cache(async () => {
 })
 
 export const loadCurrentUser = cache(async () => getCurrentUser(await requireWebActor()))
+
+/** The instance row, read once per request and shared by the instance loaders below. */
+export const loadCurrentInstance = cache(async () => currentInstance(getDb()))
+
+/**
+ * Instance admin access of the current session, checked once per request: the actor, instance and admin row, or
+ * `null` when signed out, the instance is missing or the user is not an instance admin.
+ */
+const loadInstanceAdminAccess = cache(async () => {
+  const [actor, instance] = await Promise.all([loadSessionActor(), loadCurrentInstance()])
+  if (!actor || !instance) return null
+  const admin = await findInstanceAdmin(getDb(), instance, actor)
+  return admin ? { actor, instance, admin } : null
+})
+
+/** Instance admin access for console pages; anyone else goes to the admin sign-in page. */
+const requireInstanceAdminAccess = cache(async () => {
+  const access = await loadInstanceAdminAccess()
+  if (!access) redirect(linkto.adminLogin)
+  return access
+})
+
+/** The signed-in instance admin for the admin console sidebar. */
+export const loadInstanceAdmin = cache(async () => {
+  const { actor } = await requireInstanceAdminAccess()
+  return loadAdminMe(getDb(), actor.userId)
+})
+
+/** Instance details for the admin General page. */
+export const loadInstanceGeneral = cache(async (): Promise<AdminGeneralSettings> => {
+  const { instance } = await requireInstanceAdminAccess()
+  const [admin] = await queryInstanceAdmins(getDb(), instance.id)
+  return { instanceName: instance.instanceName, adminEmail: admin?.email ?? '' }
+})
+
+/** Email page: stored SMTP settings (env values as defaults), without the password itself. */
+export const loadAdminEmailSettings = cache(async (): Promise<AdminEmailSettings> => {
+  await requireInstanceAdminAccess()
+  const db = getDb()
+  const env = getEnv() as Record<string, unknown>
+  const [config, [enableSmtp]] = await Promise.all([
+    getEmailConfiguration(db, env),
+    getConfigurationValue(
+      db,
+      [{ key: 'ENABLE_SMTP', default: typeof env.ENABLE_SMTP === 'string' ? env.ENABLE_SMTP : undefined }],
+      env
+    )
+  ])
+  return {
+    enabled: enableSmtp === '1',
+    host: config.host ?? '',
+    port: String(config.port),
+    from: config.from ?? '',
+    user: config.user ?? '',
+    passwordSet: Boolean(config.password),
+    security: config.useSsl ? 'ssl' : config.useTls ? 'tls' : 'none'
+  }
+})
+
+/** Authentication pages: sign-up and sign-in methods as they apply now (stored values, then env). No secrets. */
+export const loadAdminAuthSettings = cache(async (): Promise<AdminAuthSettings> => {
+  await requireInstanceAdminAccess()
+  const settings = await loadAuthSettings(getDb())
+  const provider = (item: OauthProviderSettings, needsHost: boolean): AdminProviderSettings => ({
+    enabled: item.enabled,
+    configured: Boolean(item.clientId && item.clientSecret && (!needsHost || item.host)),
+    clientId: item.clientId ?? '',
+    secretSet: Boolean(item.clientSecret),
+    host: item.host ?? '',
+    organizationId: item.organizationId ?? '',
+    sync: item.sync
+  })
+  return {
+    signupEnabled: settings.signupEnabled,
+    passwordEnabled: settings.emailPasswordEnabled,
+    magicEnabled: settings.magicLinkEnabled,
+    smtpConfigured: settings.smtpConfigured,
+    providers: {
+      google: provider(settings.google, false),
+      github: provider(settings.github, false),
+      gitlab: provider(settings.gitlab, true),
+      gitea: provider(settings.gitea, true)
+    }
+  }
+})
+
+/**
+ * One OAuth provider's page, with the URLs its OAuth app needs. Better Auth serves the callbacks under `/api/auth`:
+ * `/callback/:provider` for the built-in providers and `/oauth2/callback/gitea` for the generic one.
+ */
+export async function loadAdminProviderPage(provider: AdminOauthProvider): Promise<AdminProviderPage> {
+  const settings = await loadAdminAuthSettings()
+  const originUrl = String(getEnv().BETTER_AUTH_URL ?? '').replace(/\/+$/, '')
+  const callbackPath = provider === 'gitea' ? `/oauth2/callback/${provider}` : `/callback/${provider}`
+  return { ...settings.providers[provider], originUrl, callbackUrl: `${originUrl}${linkto.authApi}${callbackPath}` }
+}
+
+/** AI page: the LLM provider, model and whether an API key exists (`getLlmConfig` reads the same keys). */
+export const loadAdminAiSettings = cache(async (): Promise<AdminAiSettings> => {
+  await requireInstanceAdminAccess()
+  const values = await getConfigurationValues(getDb(), getEnv(), ['LLM_API_KEY', 'LLM_PROVIDER', 'LLM_MODEL'] as const)
+  const stored = values.LLM_PROVIDER?.toLowerCase() ?? 'openai'
+  const provider = stored in SUPPORTED_PROVIDERS ? stored : 'openai'
+  return {
+    provider,
+    model: values.LLM_MODEL ?? SUPPORTED_PROVIDERS[provider].defaultModel,
+    apiKeySet: Boolean(values.LLM_API_KEY),
+    providers: Object.entries(SUPPORTED_PROVIDERS).map(([value, item]) => ({
+      value,
+      label: item.name,
+      models: [...item.models],
+      defaultModel: item.defaultModel
+    }))
+  }
+})
+
+/** Images page: whether an Unsplash access key exists. */
+export const loadAdminImageSettings = cache(async (): Promise<AdminImageSettings> => {
+  await requireInstanceAdminAccess()
+  const values = await getConfigurationValues(getDb(), getEnv(), ['UNSPLASH_ACCESS_KEY'] as const)
+  return { accessKeySet: Boolean(values.UNSPLASH_ACCESS_KEY) }
+})
+
+/** Upstream's page size for the instance workspace list. */
+const ADMIN_WORKSPACES_PER_PAGE = 10
+
+/** Workspaces page: one page of every workspace on the instance, and the workspace creation policy. */
+export async function loadAdminWorkspaces(raw: { page?: unknown; search?: unknown }): Promise<AdminWorkspacesPage> {
+  await requireInstanceAdminAccess()
+  const { page, search } = adminWorkspaceQuerySchema.parse(raw)
+  const db = getDb()
+  const query = new URLSearchParams({
+    per_page: String(ADMIN_WORKSPACES_PER_PAGE),
+    cursor: `${ADMIN_WORKSPACES_PER_PAGE}:${page - 1}:0`
+  })
+  if (search) query.set('search', search)
+  const [body, creationDisabled] = await Promise.all([
+    queryInstanceWorkspaces(db, query),
+    workspaceCreationDisabled(db)
+  ])
+  const results = body.results as ReturnType<typeof toInstanceWorkspaceResponse>[]
+  return {
+    rows: results.map(row => ({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      ownerName: row.owner.display_name ?? '',
+      ownerEmail: row.owner.email ?? '',
+      totalProjects: Number(row.total_projects),
+      totalMembers: Number(row.total_members),
+      createdAt: new Date(row.created_at).toISOString()
+    })),
+    total: body.total_results,
+    page,
+    pageCount: Math.max(1, Math.ceil(body.total_results / ADMIN_WORKSPACES_PER_PAGE)),
+    search,
+    creationDisabled
+  }
+}
+
+/** The instance name for the logo and greetings; public, so it works on the sign-in pages. */
+export const loadInstanceName = cache(async () => instanceDisplayName(await loadCurrentInstance()))
+
+/** Whether the current session belongs to an instance admin; the admin sign-in page sends them to the console. */
+export async function hasInstanceAdminSession() {
+  return Boolean(await loadInstanceAdminAccess())
+}
 
 /** Where `/` sends a signed-in user: the last workspace, another workspace, pending invitations or onboarding. */
 export async function resolveHomePath() {

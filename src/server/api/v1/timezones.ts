@@ -1,7 +1,7 @@
 import type { TimezoneEntry } from '@/types/api/schema'
 
 // Friendly names and identifiers from upstream’s timezone endpoint.
-const locations: ReadonlyArray<readonly [string, string]> = [
+export const locations: ReadonlyArray<readonly [string, string]> = [
   [
     "Midway Island",
     "Pacific/Midway"

@@ -8,6 +8,8 @@ export const PROJECT_INVITATION_PATH = linkto.invitations
 export function projectInvitationEmail(input: {
   inviter: string
   projectName: string
+  /** Instance name shown in place of the product name. */
+  instanceName: string
   origin: string
   slug: string
   projectId: number
@@ -23,9 +25,9 @@ export function projectInvitationEmail(input: {
     project_id: String(input.projectId)
   })
   return renderEmail({
-    subject: `${input.inviter} invited you to join ${input.projectName} on Lancity`,
+    subject: `${input.inviter} invited you to join ${input.projectName} on ${input.instanceName}`,
     heading: `Join ${input.projectName}`,
-    paragraphs: [`${input.inviter} invited you to join the project ${input.projectName} on Lancity.`],
+    paragraphs: [`${input.inviter} invited you to join the project ${input.projectName} on ${input.instanceName}.`],
     action: { label: 'View invitation', url: `${input.origin}${PROJECT_INVITATION_PATH}?${query}` }
   })
 }

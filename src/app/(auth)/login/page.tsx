@@ -3,6 +3,7 @@ import { PasswordResetForm } from '@/components/auth/auth-extras'
 import { enabledProviders, isGoogleEnabled } from '@/lib/auth/auth'
 import { getDb } from '@/db/client'
 import { loadAuthPageSettings } from '@/server/identity/settings'
+import { loadInstanceName } from '@/server/web/context'
 
 export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
   const { error, token, forgot } = await searchParams
@@ -24,10 +25,11 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
     )
   }
 
-  const settings = await loadAuthPageSettings(getDb())
+  const [settings, instanceName] = await Promise.all([loadAuthPageSettings(getDb()), loadInstanceName()])
   return (
     <AuthForm
       mode='login'
+      instanceName={instanceName}
       googleEnabled={isGoogleEnabled(settings)}
       oauthError={oauthError}
       providers={enabledProviders(settings).filter(id => id !== 'google')}

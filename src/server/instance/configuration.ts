@@ -4,6 +4,7 @@ import { getEnv } from '@/server/common/env'
 import { ServiceError } from '@/server/common/errors'
 import { logException } from '@/server/common/exception-logger'
 import { sendMail } from '@/server/common/mail'
+import { getInstanceDisplayName } from '@/server/instance/service'
 import { encryptData } from '@/server/instance/encryption'
 import { getEmailConfiguration } from '@/server/instance/instance-value'
 import { requireInstanceAdmin } from '@/server/instance/permissions'
@@ -158,13 +159,14 @@ export async function createEmailCredentialCheck(db: LancityDb, actor: Actor, re
   await requireInstanceAdmin(db, actor)
   const env = getEnv()
   const config = await getEmailConfiguration(db, env)
+  const instanceName = await getInstanceDisplayName(db)
   if (!config.user || !config.password) throw new ServiceError(400, 'SMTP_NOT_CONFIGURED', 'Could not send email. Please check your configuration')
   try {
     const result = await sendMail(
       {
         to: receiverEmail,
-        subject: 'Email Notification from Lancity',
-        text: 'This is a sample email notification sent from the Lancity application.'
+        subject: `Email Notification from ${instanceName}`,
+        text: `This is a sample email notification sent from ${instanceName}.`
       },
       { GOOGLE_MAIL_USER: config.user, GOOGLE_MAIL_PASSWORD: config.password, MAIL_FROM: config.from ?? undefined }
     )

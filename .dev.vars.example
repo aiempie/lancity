@@ -62,6 +62,8 @@ GITEA_CLIENT_SECRET=
 # ---- Uploads and cleanup -------------------------------------------------------------------------
 # FILE_SIZE_LIMIT=5242880
 # UNUPLOADED_ASSET_DELETE_DAYS=7
+# Days a deleted file (editor image, attachment) stays in R2 so undo can bring it back.
+# DELETED_ASSET_PURGE_DAYS=7
 # EMAIL_LOG_RETENTION_DAYS=7
 # API_ACTIVITY_LOG_RETENTION_DAYS=14
 # WEBHOOK_LOG_RETENTION_DAYS=14

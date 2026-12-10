@@ -10,6 +10,12 @@ import type { LancityDb } from '@/types/database/schema'
 /** Service error codes with their own message in the `errors` group. Others fall back to the HTTP status. */
 const knownCodes: Record<string, string> = {
   WORKSPACE_SLUG_EXISTS: 'slugTaken',
+  SLUG_IN_USE: 'slugTaken',
+  LAST_AUTH_METHOD: 'lastAuthMethod',
+  SMTP_NOT_CONFIGURED: 'smtpNotConfigured',
+  EMAIL_CHECK_FAILED: 'testEmailFailed',
+  ENCRYPTION_KEY_MISSING: 'encryptionKeyMissing',
+  ADMIN_PASSWORD_REQUIRED: 'adminPasswordRequired',
   WORKSPACE_CREATION_DISABLED: 'workspaceCreationDisabled',
   PROJECT_EXISTS: 'projectTaken',
   STATE_NAME_EXISTS: 'stateNameTaken',

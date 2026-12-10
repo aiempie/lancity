@@ -1,6 +1,7 @@
 import { and, inArray, isNull } from 'drizzle-orm'
 import { instanceConfigurations } from '@/db/schema/instance'
 import { getEnv } from '@/server/common/env'
+import { SMTP_HOST } from '@/server/common/mail'
 import { decryptData } from '@/server/instance/encryption'
 import type { LancityDb } from '@/types/database/schema'
 
@@ -58,19 +59,24 @@ const str = (value: unknown) => (typeof value === 'string' ? value : undefined)
 /**
  * Upstream `get_email_configuration`: EMAIL_* values from the instance configuration, defaulting to env.
  * Lancity sends through Gmail SMTP (see `sendMail`), so `user`/`password` act as the Gmail account and app password
- * and `host`/`port`/`useTls`/`useSsl` are reported for the admin screen only.
+ * and `host`/`port`/`useTls`/`useSsl` are reported for the admin screen only. Without stored or EMAIL_* values the
+ * defaults are what `sendMail` uses with the Gmail env credentials: smtp.gmail.com, 587 with TLS, and MAIL_FROM or the
+ * Gmail account as the sender.
  */
 export async function getEmailConfiguration(db: LancityDb, env: Record<string, unknown> = getEnv()): Promise<EmailConfiguration> {
   const [host, user, password, port, useTls, useSsl, from] = await getConfigurationValue(
     db,
     [
-      { key: 'EMAIL_HOST', default: str(env.EMAIL_HOST) },
+      { key: 'EMAIL_HOST', default: str(env.EMAIL_HOST) ?? (str(env.GOOGLE_MAIL_USER) ? SMTP_HOST : undefined) },
       { key: 'EMAIL_HOST_USER', default: str(env.EMAIL_HOST_USER) ?? str(env.GOOGLE_MAIL_USER) },
       { key: 'EMAIL_HOST_PASSWORD', default: str(env.EMAIL_HOST_PASSWORD) ?? str(env.GOOGLE_MAIL_PASSWORD) },
       { key: 'EMAIL_PORT', default: str(env.EMAIL_PORT) ?? '587' },
       { key: 'EMAIL_USE_TLS', default: str(env.EMAIL_USE_TLS) ?? '1' },
       { key: 'EMAIL_USE_SSL', default: str(env.EMAIL_USE_SSL) ?? '0' },
-      { key: 'EMAIL_FROM', default: str(env.EMAIL_FROM) ?? str(env.MAIL_FROM) ?? 'Team Lancity <team@lancity.local>' }
+      {
+        key: 'EMAIL_FROM',
+        default: str(env.EMAIL_FROM) ?? str(env.MAIL_FROM) ?? str(env.GOOGLE_MAIL_USER) ?? 'Team Lancity <team@lancity.local>'
+      }
     ],
     env
   )

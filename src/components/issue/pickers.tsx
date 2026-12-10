@@ -11,7 +11,7 @@ import {
 } from '@phosphor-icons/react'
 import { format as formatDate, parseISO } from 'date-fns'
 import { useFormatter, useTranslations } from 'next-intl'
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { PriorityIcon, StateGroupIcon } from '@/components/issue/icons'
 import { Calendar } from '@/components/ui/calendar'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -27,18 +27,42 @@ import {
   type MemberOption,
   type StateOption
 } from '@/types/issue/view-schema'
+import { estimateBadgeStyle, estimatePointColor } from '@/lib/estimate/color'
 import { formatEstimateValue } from '@/lib/estimate/value'
 
 /**
  * How a picker's trigger looks: `chip` is the bordered pill of list and board rows, `cell` fills a spreadsheet cell,
  * `field` is a full-width control in forms and the issue detail sidebar.
  */
-export type PickerAppearance = 'chip' | 'cell' | 'field'
+export type PickerAppearance = 'chip' | 'cell' | 'field' | 'input'
 
 const triggerClass: Record<PickerAppearance, string> = {
   chip: 'h-6 max-w-48 gap-1 rounded-md border px-1.5 text-xs hover:bg-muted',
   cell: 'h-full min-h-9 w-full gap-1.5 px-2 text-xs hover:bg-muted',
-  field: 'h-8 w-full gap-1.5 rounded-md px-2 text-sm hover:bg-muted'
+  field: 'h-8 w-full gap-1.5 rounded-md px-2 text-sm hover:bg-muted',
+  // A visible box like a form input, for the detail panel's properties and meta row.
+  input:
+    'h-8 w-full gap-1.5 rounded-md border border-input bg-background px-2 text-sm shadow-xs transition-colors hover:border-ring/60 hover:bg-accent data-popup-open:border-ring data-popup-open:bg-accent'
+}
+
+/** Words of a search or an item: lower case, without accents, `_` `/` `-` as spaces (`Ho_Chi_Minh` is "ho chi minh"). */
+const searchWords = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[\s_/\-,()]+/)
+    .filter(Boolean)
+
+/**
+ * cmdk's default filter accepts any subsequence of letters, so "hanoi" also finds half of the time zones. This one
+ * needs every word of the search to be the start of a word of the item or to be contained in it.
+ */
+function containsFilter(value: string, search: string, keywords?: string[]) {
+  const words = searchWords(search)
+  if (!words.length) return 1
+  const haystack = searchWords([value, ...(keywords ?? [])].join(' ')).join(' ')
+  return words.every(word => haystack.includes(word)) ? 1 : 0
 }
 
 export type PickerItem = { value: string; label: string; icon?: ReactNode; keywords?: string[] }
@@ -53,7 +77,11 @@ export function OptionPicker({
   label,
   appearance,
   disabled,
-  searchPlaceholder
+  searchPlaceholder,
+  contentClassName,
+  triggerStyle,
+  matching = 'fuzzy',
+  align = 'start'
 }: {
   items: PickerItem[]
   selected: string[]
@@ -64,6 +92,13 @@ export function OptionPicker({
   appearance: PickerAppearance
   disabled?: boolean
   searchPlaceholder: string
+  /** Classes of the popover, for lists with long labels (a wider `w-*` replaces the default width). */
+  contentClassName?: string
+  /** Inline style of the trigger button, for a colored chip. */
+  triggerStyle?: CSSProperties
+  /** `contains` matches whole pieces of the text (`Ho_Chi_Minh`, `hanoi`) instead of cmdk's loose letter order. */
+  matching?: 'fuzzy' | 'contains'
+  align?: 'start' | 'center' | 'end'
 }) {
   const t = useTranslations('common')
   const [open, setOpen] = useState(false)
@@ -73,6 +108,7 @@ export function OptionPicker({
         disabled={disabled}
         aria-label={label}
         title={label}
+        style={triggerStyle}
         onClick={event => event.stopPropagation()}
         className={cn(
           'inline-flex min-w-0 shrink-0 items-center text-left whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-70',
@@ -81,8 +117,12 @@ export function OptionPicker({
       >
         {trigger}
       </PopoverTrigger>
-      <PopoverContent className='w-60 p-0' align='start' onClick={event => event.stopPropagation()}>
-        <Command>
+      <PopoverContent
+        className={cn('w-60 p-0', contentClassName)}
+        align={align}
+        onClick={event => event.stopPropagation()}
+      >
+        <Command filter={matching === 'contains' ? containsFilter : undefined}>
           <CommandInput placeholder={searchPlaceholder} />
           <CommandList>
             <CommandEmpty>{t('noResults')}</CommandEmpty>
@@ -295,7 +335,14 @@ export function LabelsPicker({
         ) : chosen.length <= 2 || appearance !== 'chip' ? (
           <span className='flex min-w-0 items-center gap-1.5'>
             {chosen.slice(0, appearance === 'chip' ? 2 : 3).map(label => (
-              <span key={label.id} className='flex min-w-0 items-center gap-1'>
+              <span
+                key={label.id}
+                className='flex min-w-0 items-center gap-1 rounded px-1'
+                style={{
+                  color: `color-mix(in oklch, ${label.color} 70%, var(--foreground))`,
+                  backgroundColor: `color-mix(in oklch, ${label.color} 15%, transparent)`
+                }}
+              >
                 {dot(label.color)}
                 <span className='truncate'>{label.name}</span>
               </span>
@@ -422,8 +469,13 @@ export function EstimatePicker({
   disabled?: boolean
 }) {
   const t = useTranslations('issue')
-  const point = estimate.points.find(item => item.id === value)
+  const index = estimate.points.findIndex(item => item.id === value)
+  const point = estimate.points[index]
+  const total = estimate.points.length
+  const colorOf = (at: number) => estimatePointColor(at, total)
   const shown = (item: { value: string }) => formatEstimateValue(estimate.type, item.value)
+  const color = point ? colorOf(index) : undefined
+  const text = point ? shown(point) : null
   return (
     <OptionPicker
       appearance={appearance}
@@ -432,17 +484,39 @@ export function EstimatePicker({
       searchPlaceholder={t('searchEstimate')}
       selected={value ? [String(value)] : ['none']}
       onChange={([next]) => onChange(next === 'none' ? null : Number(next))}
+      triggerStyle={color && appearance === 'chip' ? estimateBadgeStyle(color) : undefined}
       items={[
         { value: 'none', label: t('noEstimate') },
-        ...estimate.points.map(item => ({ value: String(item.id), label: shown(item) }))
+        ...estimate.points.map((item, at) => ({
+          value: String(item.id),
+          label: shown(item),
+          icon: <span className='size-2 shrink-0 rounded-full' style={{ backgroundColor: colorOf(at) }} />
+        }))
       ]}
       trigger={
         <>
-          <TriangleIcon className='size-3.5 shrink-0 text-muted-foreground' />
-          {point ? (
-            <span className='truncate'>{shown(point)}</span>
+          {point && appearance === 'cell' ? (
+            <span
+              className='inline-flex h-6 max-w-full items-center gap-1 rounded-md border px-1.5'
+              style={estimateBadgeStyle(color!)}
+            >
+              <TriangleIcon className='size-3.5 shrink-0' />
+              <span className='truncate'>{text}</span>
+            </span>
           ) : (
-            appearance !== 'chip' && <span className='text-muted-foreground'>{t('properties.estimate')}</span>
+            <>
+              <TriangleIcon
+                className={cn('size-3.5 shrink-0', !color && 'text-muted-foreground')}
+                style={color ? { color } : undefined}
+              />
+              {point ? (
+                <span className='truncate' style={appearance === 'field' || appearance === 'input' ? { color } : undefined}>
+                  {text}
+                </span>
+              ) : (
+                appearance !== 'chip' && <span className='text-muted-foreground'>{t('properties.estimate')}</span>
+              )}
+            </>
           )}
         </>
       }

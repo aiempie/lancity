@@ -1,4 +1,5 @@
 import { analyticsSearch } from '@/lib/analytics/chart'
+import type { AdminOauthProvider, AdminSettingsTab } from '@/types/instance/schema'
 import type { AnalyticsFilters, AnalyticsTab, WorkspaceSettingsTab } from '@/types/issue/view-schema'
 import type { MyWorkTab } from '@/types/workspace/schema'
 
@@ -66,6 +67,19 @@ export const linkto = {
     `/${encodeURIComponent(slug)}/settings${tab === 'general' ? '' : `/${tab}`}`,
   projectSettings: (slug: string, projectId: number, tab?: 'members' | 'states' | 'labels' | 'estimates') =>
     `/${encodeURIComponent(slug)}/settings/projects/${projectId}${tab ? `/${tab}` : ''}`,
+  /** Instance admin console (upstream `apps/admin`, served there under `/god-mode`). */
+  admin: '/admin',
+  adminLogin: '/admin/login',
+  adminSettings: (tab: AdminSettingsTab = 'general') => `/admin/${tab}`,
+  adminWorkspaceCreate: '/admin/workspace/create',
+  adminWorkspaces: (search = '', page = 1) => {
+    const query = new URLSearchParams()
+    if (search) query.set('search', search)
+    if (page > 1) query.set('page', String(page))
+    const text = query.toString()
+    return `/admin/workspace${text ? `?${text}` : ''}`
+  },
+  adminAuthProvider: (provider: AdminOauthProvider) => `/admin/authentication/${provider}`,
   users: '/users',
   authApi: '/api/auth',
   apiV1: '/api/v1',
@@ -432,6 +446,7 @@ export const publicPaths = [
   { path: linkto.home },
   { path: linkto.login },
   { path: linkto.register },
+  { path: linkto.adminLogin },
   { path: linkto.authApi, includeSubpaths: true },
   { path: linkto.apiV1, includeSubpaths: true },
   { path: linkto.assets, includeSubpaths: true },

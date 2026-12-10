@@ -94,6 +94,7 @@ Chỉ ghi các thuật ngữ đã dùng trong giao diện. Khi xuất hiện thu
 | Encrypt / Decrypt (sticky) | Mã hóa / Bỏ mã hóa | 暗号化 / 暗号化を解除 | "Giải mã" / 復号 chỉ dùng cho trạng thái đang hiển thị ("Đang giải mã…") |
 | Passkey | Passkey | パスキー | Không dịch trong tiếng Việt |
 | Your work | Công việc của tôi | あなたの作業 | Trang `/my-work`. Tab: Tóm tắt, Được giao, Đã tạo, Đang theo dõi, Hoạt động |
+| Instance admin (console) | Quản trị hệ thống | インスタンス管理 | Khu vực `/admin`. Người: quản trị viên hệ thống / インスタンス管理者. Instance settings: Cài đặt hệ thống / インスタンス設定 |
 
 Khi cần dịch một thực thể nghiệp vụ lần đầu, chọn một cách dịch, ghi vào bảng trên, rồi dùng nhất quán. Tránh tự đặt từ hiếm. Nếu tiếng Việt đã quen dùng từ gốc (ví dụ "Issue"), có thể giữ nguyên và ghi rõ quyết định đó vào bảng.
 

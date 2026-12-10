@@ -7,6 +7,7 @@ import { getEnv, logJson, type InfraEnv } from '@/server/common/env'
 import { enqueueJob, registerJobHandler } from '@/server/common/jobs'
 import { sendMail } from '@/server/common/mail'
 import { linkEmail } from '@/server/common/mail-templates'
+import { getInstanceDisplayName } from '@/server/instance/service'
 import { getInviteLinkWorkspaceMemberInvite } from '@/server/workspace/presenters'
 import { recordRecentVisit } from '@/server/workspace/recent-visit'
 import { MAINTENANCE_WORKSPACE_SEED_JOB, workspaceSeed } from '@/server/maintenance/workspace-seed'
@@ -65,10 +66,11 @@ export async function sendWorkspaceInvitation(payload: InvitationPayload, env: I
     .where(eq(user.id, payload.inviterId))
   const inviterName = inviter?.firstName || inviter?.username || inviter?.name || inviter?.email || 'Someone'
   const url = getInviteLinkWorkspaceMemberInvite(row, row.workspaceSlug, payload.baseUrl)
+  const instanceName = await getInstanceDisplayName(db)
   const mail = linkEmail(
-    `${inviterName} has invited you to join them in ${row.workspaceName} on Lancity`,
+    `${inviterName} has invited you to join them in ${row.workspaceName} on ${instanceName}`,
     `Join ${row.workspaceName}`,
-    `${inviterName} has invited you to join ${row.workspaceName} on Lancity.`,
+    `${inviterName} has invited you to join ${row.workspaceName} on ${instanceName}.`,
     'Accept invitation',
     url
   )

@@ -4,6 +4,7 @@ import { projectMemberInvites, projectMembers, projects, workspaceMembers, works
 import { ServiceError } from '@/server/common/errors'
 import { appOrigin, queueProjectMail } from '@/server/project/events'
 import { projectInvitationEmail } from '@/server/project/emails'
+import { getInstanceDisplayName } from '@/server/instance/service'
 import { getDefaultProps, memberDefaults, userPropertyInsert } from '@/server/project/model-rules'
 import { forbidden, hasPermissionProjectAdminPermission, loadProjectScope } from '@/server/project/permissions'
 import { queryProjectInvitations, queryUserProjectInvitations } from '@/server/project/queries'
@@ -97,6 +98,7 @@ export async function createProjectInvitations(
   }
   const [inviter] = await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, actor.userId))
   const origin = await appOrigin()
+  const instanceName = await getInstanceDisplayName(db)
   for (const [email, role] of emails) {
     const [pending] = await db
       .select({ id: projectMemberInvites.id, token: projectMemberInvites.token })
@@ -136,6 +138,7 @@ export async function createProjectInvitations(
       projectInvitationEmail({
         inviter: inviter?.name || inviter?.email || 'A teammate',
         projectName: project.name,
+        instanceName,
         origin,
         slug,
         projectId,

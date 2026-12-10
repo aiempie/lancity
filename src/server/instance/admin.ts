@@ -18,11 +18,16 @@ import { instanceAdminSignInSchema, instanceAdminSignUpSchema } from '@/types/in
 
 export async function listInstanceAdmins(db: LancityDb, actor: Actor) {
   const { instance } = await requireInstanceAdmin(db, actor)
+  return queryInstanceAdmins(db, instance.id)
+}
+
+/** Admins of an instance, oldest first. Callers check instance admin access first. */
+export function queryInstanceAdmins(db: LancityDb, instanceId: number) {
   return db
     .select({ id: instanceAdmins.id, userId: user.id, name: user.name, email: user.email })
     .from(instanceAdmins)
     .innerJoin(user, eq(user.id, instanceAdmins.userId))
-    .where(and(eq(instanceAdmins.instanceId, instance.id), isNull(instanceAdmins.deletedAt)))
+    .where(and(eq(instanceAdmins.instanceId, instanceId), isNull(instanceAdmins.deletedAt)))
     .orderBy(instanceAdmins.id)
 }
 
@@ -195,7 +200,8 @@ export async function createInstanceAdminSignIn(db: LancityDb, raw: unknown, hea
   return { body: { success: true, redirect_path: '/general/' }, cookies: result.headers.getSetCookie() }
 }
 
-async function loadAdminMe(db: LancityDb, userId: number) {
+/** The admin console's user payload (`InstanceAdminMeSerializer`). Callers check instance admin access first. */
+export async function loadAdminMe(db: LancityDb, userId: number) {
   const [row] = await db
     .select({ person: user, profile: profiles, security: userSecurity })
     .from(user)

@@ -7,17 +7,17 @@ import { Link } from '@/components/ui/custom/link'
 import { linkto } from '@/data/linkto'
 import type { Locale } from '@/types/i18n/schema'
 
-/** Lancity's word mark lockup. */
-export function LancityLockup() {
+/** Word mark lockup: the instance name (`/admin/general`) beside its first letter. */
+export function LancityLockup({ name }: { name: string }) {
   return (
     <span className='flex items-center gap-2 text-base font-semibold'>
       <span
         aria-hidden
         className='flex size-6 items-center justify-center rounded-md bg-primary text-sm text-primary-foreground'
       >
-        L
+        {name.charAt(0).toUpperCase()}
       </span>
-      Lancity
+      {name}
     </span>
   )
 }
@@ -26,7 +26,7 @@ export function LancityLockup() {
  * Auth header: the logo on the left, "New to Lancity? Create an account" (or the reverse) on the right.
  * Other pages of the group (account, invitations, new workspace) keep the narrow header with the language switch.
  */
-export function AuthTopBar({ locale }: { locale: Locale }) {
+export function AuthTopBar({ locale, instanceName }: { locale: Locale; instanceName: string }) {
   const t = useTranslations('auth')
   const pathname = usePathname()
   const entry = pathname === linkto.login ? 'login' : pathname === linkto.register ? 'register' : null
@@ -38,8 +38,8 @@ export function AuthTopBar({ locale }: { locale: Locale }) {
     )
   return (
     <header className='sticky top-0 z-10 flex w-full shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 bg-background/80 px-6 py-4 backdrop-blur sm:px-8'>
-      <Link href={linkto.home} aria-label='Lancity'>
-        <LancityLockup />
+      <Link href={linkto.home} aria-label={instanceName}>
+        <LancityLockup name={instanceName} />
       </Link>
       <div className='flex flex-wrap items-center justify-end gap-x-4 gap-y-2'>
         <p className='text-sm text-muted-foreground'>

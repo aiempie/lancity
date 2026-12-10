@@ -14,7 +14,9 @@ export function proxy(request: NextRequest) {
     return NextResponse.next()
   }
 
-  const response = NextResponse.redirect(new URL(linkto.login, request.url))
+  // Admin console pages send a signed-out visitor to the admin sign-in page instead of the app's.
+  const isAdmin = pathname === linkto.admin || pathname.startsWith(`${linkto.admin}/`)
+  const response = NextResponse.redirect(new URL(isAdmin ? linkto.adminLogin : linkto.login, request.url))
   response.headers.set('Cache-Control', 'private, no-store')
   return response
 }

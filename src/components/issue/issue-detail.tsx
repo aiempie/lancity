@@ -675,7 +675,7 @@ function Properties({
           <TreeStructureIcon />,
           t('properties.parent'),
           <OptionPicker
-            appearance='field'
+            appearance='input'
             disabled={!canEdit}
             label={t('properties.parent')}
             searchPlaceholder={t('detail.searchWorkItems')}
@@ -708,7 +708,7 @@ function Properties({
           <TagIcon />,
           t('properties.labels'),
           <LabelsPicker
-            appearance='field'
+            appearance='input'
             labels={options.labels}
             value={issue.labelIds}
             disabled={!canEdit}
@@ -720,7 +720,7 @@ function Properties({
             <TriangleIcon />,
             t('properties.estimate'),
             <EstimatePicker
-              appearance='field'
+              appearance='input'
               estimate={options.estimate}
               value={issue.estimatePointId}
               disabled={!canEdit}
@@ -737,7 +737,7 @@ function Properties({
                 <ArrowsClockwiseIcon />,
                 t('cycle'),
                 <OptionPicker
-                  appearance='field'
+                  appearance='input'
                   disabled={!canEdit}
                   label={t('cycle')}
                   searchPlaceholder={t('detail.searchWorkItems')}
@@ -768,7 +768,7 @@ function Properties({
                 t('modules'),
                 <OptionPicker
                   multiple
-                  appearance='field'
+                  appearance='input'
                   disabled={!canEdit}
                   label={t('modules')}
                   searchPlaceholder={t('detail.searchWorkItems')}

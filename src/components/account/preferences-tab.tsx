@@ -8,6 +8,8 @@ import { saveLocale } from '@/components/i18n/language-switch'
 import { OptionPicker } from '@/components/issue/pickers'
 import { SelectField } from '@/components/ui/custom/select-field'
 import { getErrorMessage, languages } from '@/data/i18n/config'
+import { listTimeZones } from '@/lib/time-zone'
+import { locations as timeZoneCities } from '@/server/api/v1/timezones'
 import { useRouter } from '@/hooks/use-router'
 import { COMMENT_SUBMIT_KEYS, useCommentSubmitKey } from '@/hooks/use-stored-choice'
 import { updateAccountPreferencesAction } from '@/server/web/actions/account'
@@ -54,18 +56,22 @@ export function PreferencesTab() {
     () => true,
     () => false
   )
-  const zones = useMemo(
-    () =>
-      Intl.supportedValuesOf('timeZone')
-        .map(zone => ({ zone, offset: offsetOf(zone, now) }))
-        .sort((a, b) => a.offset.localeCompare(b.offset) || a.zone.localeCompare(b.zone))
-        .map(({ zone, offset }) => ({
-          value: zone,
-          label: `(${offset}) ${zone.replace(/_/g, ' ')}`,
-          keywords: [zone]
-        })),
-    [now]
-  )
+  const zones = useMemo(() => {
+    // City names of the account time zone list ("Hanoi" for Asia/Ho_Chi_Minh), so people can search by them.
+    const cities: Record<string, string[]> = {}
+    for (const [city, zone] of timeZoneCities) (cities[zone] ??= []).push(city)
+    const supported = Intl.supportedValuesOf('timeZone')
+    // The saved zone must be in the list even when the runtime does not report it.
+    const all = supported.includes(timeZone) ? supported : [...supported, timeZone]
+    return listTimeZones(all, cities)
+      .map(({ zone, names }) => ({ zone, names, offset: offsetOf(zone, now) }))
+      .sort((a, b) => a.offset.localeCompare(b.offset) || a.zone.localeCompare(b.zone))
+      .map(({ zone, names, offset }) => ({
+        value: zone,
+        label: `(${offset}) ${zone.replace(/_/g, ' ')}`,
+        keywords: [zone, ...names]
+      }))
+  }, [now, timeZone])
 
   async function save(patch: { timeZone?: string; language?: Locale }) {
     setSaving(true)
@@ -109,6 +115,9 @@ export function PreferencesTab() {
             disabled={saving}
             label={t('timeZone')}
             searchPlaceholder={t('searchTimeZone')}
+            contentClassName='w-96'
+            matching='contains'
+            align='end'
             selected={[timeZone]}
             items={zones}
             onChange={([next]) => next && next !== timeZone && void save({ timeZone: next })}
