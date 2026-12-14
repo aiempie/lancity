@@ -5,6 +5,8 @@ import { ServiceError } from '@/server/common/errors'
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { sqlRole } from '@/server/common/permissions'
+import { EUserRole } from '@/types/permission/schema'
 
 export const nowMs = sql`cast(unixepoch('subsec') * 1000 as integer)`
 export const lastInsertId = sql<number>`last_insert_rowid()` as unknown as number
@@ -30,7 +32,7 @@ export async function collabIssue(
   issueId: number,
   options: CollabIssueOptions = {}
 ) {
-  const access = await requireProjectAccess(db, actor, slug, projectId, 5)
+  const access = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const [row] = await db
     .select({ issue: issues, stateGroup: states.group, stateIsTriage: states.isTriage })
     .from(issues)
@@ -48,9 +50,11 @@ export async function collabIssue(
     .limit(1)
   if (!row || (options.write && (row.stateGroup === 'triage' || row.stateIsTriage)))
     throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
-  const isAdmin = access.workspaceMembership.role === 20 || access.membership.role === 20
+  const isAdmin = access.workspaceMembership.role === EUserRole.ADMIN || access.membership.role === EUserRole.ADMIN
   const restrictedGuest =
-    access.membership.role === 5 && access.workspaceMembership.role !== 20 && !access.project.guestViewAllFeatures
+    access.membership.role === EUserRole.GUEST &&
+    access.workspaceMembership.role !== EUserRole.ADMIN &&
+    !access.project.guestViewAllFeatures
   if (restrictedGuest && row.issue.createdById !== actor.userId) {
     if (options.hideFromGuest) throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
     throw new ServiceError(403, 'FORBIDDEN', 'You are not allowed to view this issue')
@@ -70,7 +74,7 @@ export function issueGuard(actor: Actor, slug: string, projectId: number, issueI
       and p.deleted_at is null and p.archived_at is null and w.deleted_at is null
       and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null
       and not exists (select 1 from states s where s.id = i.state_id and (s."group" = 'triage' or s.is_triage = 1))
-      and (wm.role = 20 or pm.role >= 15 or p.guest_view_all_features = 1 or i.created_by_id = ${actor.userId}))`
+      and (wm.role = ${sqlRole(EUserRole.ADMIN)} or pm.role >= ${sqlRole(EUserRole.MEMBER)} or p.guest_view_all_features = 1 or i.created_by_id = ${actor.userId}))`
 }
 
 /** SQL form of "project admin or workspace admin" for the acting user. */
@@ -80,7 +84,7 @@ export function adminGuard(actor: Actor, slug: string, projectId: number) {
     join workspace_members wm on wm.workspace_id = w.id and wm.member_id = ${actor.userId}
     join project_members pm on pm.project_id = p.id and pm.workspace_id = w.id and pm.member_id = ${actor.userId}
     where p.id = ${projectId} and w.slug = ${slug} and wm.is_active = 1 and wm.deleted_at is null
-      and pm.is_active = 1 and pm.deleted_at is null and (wm.role = 20 or pm.role = 20))`
+      and pm.is_active = 1 and pm.deleted_at is null and (wm.role = ${sqlRole(EUserRole.ADMIN)} or pm.role = ${sqlRole(EUserRole.ADMIN)}))`
 }
 
 export function parsePage<T extends { id: number }>(rows: T[], perPage: number) {

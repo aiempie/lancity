@@ -1,6 +1,6 @@
 import { and, inArray, isNull } from 'drizzle-orm'
 import { instanceConfigurations } from '@/db/schema/instance'
-import { getEnv } from '@/server/common/env'
+import { getEnv, type InfraEnv } from '@/server/common/env'
 import { SMTP_HOST } from '@/server/common/mail'
 import { decryptData } from '@/server/instance/encryption'
 import type { LancityDb } from '@/types/database/schema'
@@ -31,6 +31,28 @@ export async function getConfigurationValue(
       return row.isEncrypted ? decryptData(row.value, env.INSTANCE_ENCRYPTION_KEY as string | undefined) : row.value
     })
   )
+}
+
+/**
+ * Upstream `get_configuration_value`: a stored instance configuration (decrypted when encrypted) wins over the
+ * environment variable. A blank or undecryptable row falls back to the environment value.
+ */
+export async function getConfigurationValues<K extends string>(
+  db: LancityDb,
+  env: InfraEnv,
+  keys: readonly K[]
+): Promise<Record<K, string | undefined>> {
+  const values = await getConfigurationValue(
+    db,
+    keys.map(key => ({ key, default: undefined })),
+    env as Record<string, unknown>
+  )
+  const result = {} as Record<K, string | undefined>
+  keys.forEach((key, index) => {
+    const fromEnv = env[key]
+    result[key] = values[index]?.trim() || (typeof fromEnv === 'string' && fromEnv.trim() ? fromEnv.trim() : undefined)
+  })
+  return result
 }
 
 /** Read keys whose default is the same-named env var, as a record. */

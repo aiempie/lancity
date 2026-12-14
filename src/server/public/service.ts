@@ -5,10 +5,12 @@ import { issues, labels, states } from '@/db/schema/issue'
 import { cycles, intakes, modules } from '@/db/schema/planning'
 import { projects, workspaces } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { PublicationSettings } from '@/types/content/public-schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 function canManagePublication(actor: Actor, slug: string, projectId: number, allowArchived = false) {
   return sql`exists (select 1 from project_members pm
@@ -18,11 +20,11 @@ function canManagePublication(actor: Actor, slug: string, projectId: number, all
     where p.id = ${projectId} and pm.member_id = ${actor.userId} and w.slug = ${slug}
       and (${allowArchived ? 1 : 0} = 1 or p.archived_at is null) and p.deleted_at is null and w.deleted_at is null
       and pm.is_active = 1 and wm.is_active = 1 and pm.deleted_at is null and wm.deleted_at is null
-      and (pm.role = 20 or wm.role = 20))`
+      and (pm.role = ${sqlRole(EUserRole.ADMIN)} or wm.role = ${sqlRole(EUserRole.ADMIN)}))`
 }
 
 export async function publishProject(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { workspace, project } = await requireProjectAccess(db, actor, slug, projectId, 20)
+  const { workspace, project } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   if (project.archivedAt) throw new ServiceError(409, 'PROJECT_ARCHIVED', 'Archived projects cannot be published')
   const [board] = await db
     .insert(deployBoards)
@@ -40,14 +42,14 @@ export async function publishProject(db: LancityDb, actor: Actor, slug: string, 
     })
     .returning({ anchor: deployBoards.anchor })
   if (!board) {
-    await requireProjectAccess(db, actor, slug, projectId, 20)
+    await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
     throw new ServiceError(409, 'BOARD_CONFLICT', 'Project or publication changed')
   }
   return board
 }
 
 export async function unpublishProject(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 20)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   const [board] = await db
     .update(deployBoards)
     .set({ deletedAt: new Date(), isDisabled: true, updatedById: actor.userId })
@@ -61,7 +63,7 @@ export async function unpublishProject(db: LancityDb, actor: Actor, slug: string
       )
     )
     .returning({ id: deployBoards.id })
-  if (!board) await requireProjectAccess(db, actor, slug, projectId, 20)
+  if (!board) await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
 }
 
 export function visibleBoard(anchor: string) {
@@ -164,7 +166,7 @@ export async function setPublicationComments(
   projectId: number,
   enabled: boolean
 ) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 20)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   const [board] = await db
     .update(deployBoards)
     .set({ isCommentsEnabled: enabled, updatedById: actor.userId })
@@ -195,7 +197,7 @@ export async function setPublicationSettings(
   projectId: number,
   patch: PublicationSettings
 ) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 20)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   if (patch.intake) {
     const [intake] = await db
       .select({ id: intakes.id })

@@ -31,6 +31,7 @@ import {
   updateStateInputSchema
 } from '@/types/issue/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import { addProjectMembersSchema, createProjectSchema, updateProjectSchema } from '@/types/project/schema'
 
 const slugSchema = z.string().min(1).max(48)
@@ -116,7 +117,7 @@ export async function addProjectMembersAction(scope: Scope, input: unknown): Pro
   })
 }
 
-const roleSchema = z.literal([5, 15, 20])
+const roleSchema = z.literal([EUserRole.GUEST, EUserRole.MEMBER, EUserRole.ADMIN])
 
 export async function updateProjectMemberRoleAction(
   scope: Scope,

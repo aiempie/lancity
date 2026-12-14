@@ -1,5 +1,5 @@
 import { analyticsSearch } from '@/lib/analytics/chart'
-import type { AdminOauthProvider, AdminSettingsTab } from '@/types/instance/schema'
+import type { AdminAiTab, AdminOauthProvider, AdminSettingsTab } from '@/types/instance/schema'
 import type { AnalyticsFilters, AnalyticsTab, WorkspaceSettingsTab } from '@/types/issue/view-schema'
 import type { MyWorkTab } from '@/types/workspace/schema'
 
@@ -16,6 +16,9 @@ export const linkto = {
   workspaceMyWork: (slug: string, tab: MyWorkTab = 'summary') => `/${encodeURIComponent(slug)}/my-work/${tab}`,
   /** The user's stickies, shown as notes. */
   workspaceStickies: (slug: string) => `/${encodeURIComponent(slug)}/stickies`,
+  /** AI chat of the member; without `chatId`, a new chat. */
+  workspaceChat: (slug: string, chatId?: number) =>
+    `/${encodeURIComponent(slug)}/chat${chatId === undefined ? '' : `/${chatId}`}`,
   workspaceProjects: (slug: string) => `/${encodeURIComponent(slug)}/projects`,
   workspaceArchivedProjects: (slug: string) => `/${encodeURIComponent(slug)}/projects/archives`,
   projectIssues: (slug: string, projectId: number) => `/${encodeURIComponent(slug)}/projects/${projectId}/issues`,
@@ -63,6 +66,9 @@ export const linkto = {
   projectPagesTab: (slug: string, projectId: number, tab: 'public' | 'private' | 'archived') =>
     `/${encodeURIComponent(slug)}/projects/${projectId}/pages${tab === 'public' ? '' : `?type=${tab}`}`,
   /** Upstream's workspace settings: `/:slug/settings` (general) and `/:slug/settings/<tab>`. */
+  /** A shared chat document (its link); `/artifact` is open to visitors, the page checks who may see it. */
+  sharedDocument: (token: string) => `/artifact/${encodeURIComponent(token)}`,
+  sharedDocuments: '/artifact',
   workspaceSettings: (slug: string, tab: WorkspaceSettingsTab = 'general') =>
     `/${encodeURIComponent(slug)}/settings${tab === 'general' ? '' : `/${tab}`}`,
   projectSettings: (slug: string, projectId: number, tab?: 'members' | 'states' | 'labels' | 'estimates') =>
@@ -80,6 +86,12 @@ export const linkto = {
     return `/admin/workspace${text ? `?${text}` : ''}`
   },
   adminAuthProvider: (provider: AdminOauthProvider) => `/admin/authentication/${provider}`,
+  adminAi: (tab: AdminAiTab, query = '') => `/admin/ai/${tab}${query ? `?${query}` : ''}`,
+  adminAiProvider: (providerId: number) => `/admin/ai/providers/${providerId}`,
+  /** An agent's settings page; `new` creates one. */
+  adminAiAgent: (agentId: number | 'new') => `/admin/ai/agents/${agentId}`,
+  /** An MCP server's settings page; `new` creates one. */
+  adminAiMcpServer: (serverId: number | 'new') => `/admin/ai/mcp/${serverId}`,
   users: '/users',
   authApi: '/api/auth',
   apiV1: '/api/v1',
@@ -233,6 +245,13 @@ export const apiV1Routes = {
   instanceWorkspaceSlugCheck: '/workspace-slug-check',
   aiAssistant: '/ai-assistant',
   projectAiAssistant: '/ai-assistant',
+  /** Lancity AI (not upstream): chat replies, the editor writer and work item summaries, all streamed. */
+  aiChatMessages: '/ai/chats/:chatId/messages',
+  aiChatFiles: '/ai/chats/:chatId/files',
+  aiFile: '/ai/files/:fileId',
+  aiWriter: '/ai/writer',
+  aiIssueSummary: '/issues/:issueId/ai/summary',
+  aiIssueSummaryAsk: '/issues/:issueId/ai/summary/ask',
   unsplash: '/unsplash',
   apiTokens: '/api-tokens',
   apiToken: '/api-tokens/:tokenId',
@@ -450,6 +469,7 @@ export const publicPaths = [
   { path: linkto.authApi, includeSubpaths: true },
   { path: linkto.apiV1, includeSubpaths: true },
   { path: linkto.assets, includeSubpaths: true },
+  { path: linkto.sharedDocuments, includeSubpaths: true },
   { path: linkto.favicon },
   { path: linkto.icon },
   { path: linkto.robots }

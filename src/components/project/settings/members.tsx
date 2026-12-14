@@ -18,6 +18,7 @@ import {
   removeProjectMemberAction,
   updateProjectMemberRoleAction
 } from '@/server/web/actions/project'
+import { EUserRole } from '@/types/permission/schema'
 
 export type ProjectMemberRow = {
   id: number
@@ -55,9 +56,9 @@ export function ProjectMembers({
   const [removing, setRemoving] = useState<ProjectMemberRow | null>(null)
   const scope = { slug, projectId }
   const roles = [
-    { value: '20', label: t('roleAdmin') },
-    { value: '15', label: t('roleMember') },
-    { value: '5', label: t('roleGuest') }
+    { value: String(EUserRole.ADMIN), label: t('roleAdmin') },
+    { value: String(EUserRole.MEMBER), label: t('roleMember') },
+    { value: String(EUserRole.GUEST), label: t('roleGuest') }
   ]
 
   const filtered = useMemo(() => {
@@ -221,7 +222,8 @@ function AddMembersDialog({
           {candidates.map(candidate => {
             const checked = candidate.memberId in chosen
             // A guest of the workspace can only be a guest of the project.
-            const options = candidate.role === 5 ? roles.filter(role => role.value === '5') : roles
+            const options =
+              candidate.role === EUserRole.GUEST ? roles.filter(role => role.value === String(EUserRole.GUEST)) : roles
             return (
               <li key={candidate.memberId} className='flex items-center gap-3 rounded-md px-1 py-1'>
                 <Checkbox
@@ -230,7 +232,9 @@ function AddMembersDialog({
                   onCheckedChange={value =>
                     setChosen(previous => {
                       const next = { ...previous }
-                      if (value) next[candidate.memberId] = candidate.role === 5 ? '5' : '15'
+                      if (value)
+                        next[candidate.memberId] =
+                          candidate.role === EUserRole.GUEST ? String(EUserRole.GUEST) : String(EUserRole.MEMBER)
                       else delete next[candidate.memberId]
                       return next
                     })

@@ -9,8 +9,6 @@ import {
 } from '@/server/issue/properties'
 import type { LancityDb } from '@/types/database/schema'
 
-/** Upstream `ROLE`. */
-export const ROLE = { ADMIN: 20, MEMBER: 15, GUEST: 5 } as const
 /** Upstream `ProjectNetwork`. */
 export const ProjectNetwork = { SECRET: 0, PUBLIC: 2 } as const
 /** Upstream `IntakeIssueStatus.SNOOZED`. */

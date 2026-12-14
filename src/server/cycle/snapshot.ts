@@ -6,6 +6,7 @@ import { annotatedCyclesSql } from '@/server/cycle/queries'
 import type { InfraEnv } from '@/server/common/env'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /**
  * Cron `cycle.snapshot`: upsert today's counts and estimate points of every active cycle (started, not ended, not
@@ -46,7 +47,7 @@ export async function listCycleSnapshots(
   projectId: number,
   cycleId: number
 ) {
-  const { workspace } = await cycleAccess(db, actor, slug, projectId, 5)
+  const { workspace } = await cycleAccess(db, actor, slug, projectId, EUserRole.GUEST)
   await loadCycle(db, workspace.id, projectId, cycleId)
   const rows = await db.all<Record<string, unknown>>(
     sql`select snapshot_date, total_issues, completed_issues, cancelled_issues, started_issues, unstarted_issues,

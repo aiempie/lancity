@@ -4,7 +4,7 @@ import { getDb } from '@/db/client'
 import { authenticate } from '@/server/api/v1/middleware'
 import { parseInput, readJson } from '@/server/api/v1/validation'
 import { getEnv } from '@/server/common/env'
-import { allowPermission, ROLE } from '@/server/common/permissions'
+import { allowPermission } from '@/server/common/permissions'
 import {
   createGptIntegration,
   createWorkspaceGPTIntegration,
@@ -28,6 +28,7 @@ import {
   webhookLogQuerySchema,
   webhookPatchSchema
 } from '@/types/integration/integration-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /**
  * Paths that have no key in `apiV1Routes` yet. Move them there (see the p3-integrations handoff) and import them
@@ -117,7 +118,6 @@ integrationsRoutes.post(p3Paths.aiAssistant, async c =>
     await createWorkspaceGPTIntegration(
       getDb(),
       c.get('actor'),
-      getEnv(),
       c.req.param('slug')!,
       await readJson(c, aiAssistantSchema)
     )
@@ -129,13 +129,12 @@ export const projectIntegrationsRoutes = new Hono<ApiEnv>()
 projectIntegrationsRoutes.post(
   p3Paths.projectAiAssistant,
   authenticate,
-  allowPermission([ROLE.ADMIN, ROLE.MEMBER]),
+  allowPermission([EUserRole.ADMIN, EUserRole.MEMBER]),
   async c =>
     c.json(
       await createGptIntegration(
         getDb(),
         c.get('actor'),
-        getEnv(),
         c.req.param('slug')!,
         Number(c.req.param('projectId')),
         await readJson(c, aiAssistantSchema)

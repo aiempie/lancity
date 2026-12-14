@@ -75,8 +75,5 @@ GITEA_CLIENT_SECRET=
 # WEBHOOK_ALLOWED_HOSTS=
 # WEBHOOK_DISALLOWED_DOMAINS=
 
-# ---- AI assistant and Unsplash (optional) -------------------------------------------------------
-LLM_API_KEY=
-# LLM_PROVIDER=openai
-# LLM_MODEL=
+# ---- Unsplash (optional) ------------------------------------------------------------------------
 UNSPLASH_ACCESS_KEY=

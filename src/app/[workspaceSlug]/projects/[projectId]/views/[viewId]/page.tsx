@@ -16,6 +16,7 @@ import {
   loadProjectView
 } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** A saved view: the project's issue layouts with the view's filters and display settings. */
 export default async function ViewPage({
@@ -49,8 +50,8 @@ export default async function ViewPage({
       }}
       issues={issues}
       settings={settings}
-      canEdit={(project.memberRole ?? 0) >= 15}
-      isAdmin={project.memberRole === 20}
+      canEdit={(project.memberRole ?? 0) >= EUserRole.MEMBER}
+      isAdmin={project.memberRole === EUserRole.ADMIN}
       savedView={{ id: view.id, canSave: isOwner && !view.isLocked }}
       basePath={`${linkto.projectViews(workspaceSlug, project.id)}/${view.id}`}
       currentUserId={actor.userId}

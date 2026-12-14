@@ -44,6 +44,7 @@ import { pageEnvelope, pageWindow } from '@/server/workspace/pagination'
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import {
   projectSummaryFields,
   type CreateDeployBoardInput,
@@ -211,7 +212,7 @@ async function throwIfDuplicate(
  */
 export async function createProject(db: LancityDb, actor: Actor, slug: string, input: CreateProjectInput) {
   const { workspace, membership } = await getWorkspace(db, actor, slug)
-  if (membership.role < 15) throw new ServiceError(403, 'FORBIDDEN', 'Insufficient workspace permissions')
+  if (membership.role < EUserRole.MEMBER) throw new ServiceError(403, 'FORBIDDEN', 'Insufficient workspace permissions')
   await assertProjectUsers(db, workspace.id, input)
   if (input.timezone && !isValidTimezone(input.timezone))
     throw new ServiceError(400, 'INVALID_TIMEZONE', 'Unknown timezone', { field: 'timezone' })
@@ -238,7 +239,7 @@ export async function createProject(db: LancityDb, actor: Actor, slug: string, i
           projectId,
           workspaceId: workspace.id,
           memberId: actor.userId,
-          role: 20,
+          role: EUserRole.ADMIN,
           ...memberDefaults(),
           createdById: actor.userId
         }),
@@ -251,7 +252,7 @@ export async function createProject(db: LancityDb, actor: Actor, slug: string, i
                 projectId,
                 workspaceId: workspace.id,
                 memberId: lead,
-                role: 20,
+                role: EUserRole.ADMIN,
                 ...memberDefaults(),
                 createdById: actor.userId
               })
@@ -307,7 +308,7 @@ export async function updateProject(
   forbidden(
     mode === 'api'
       ? hasPermissionProjectBasePermission(access, 'write')
-      : access.projectRole === 20 || access.workspaceRole === 20,
+      : access.projectRole === EUserRole.ADMIN || access.workspaceRole === EUserRole.ADMIN,
     "You don't have the required permissions."
   )
   if (project.archivedAt) throw new ServiceError(400, 'PROJECT_ARCHIVED', 'Archived projects cannot be updated')
@@ -384,7 +385,7 @@ export async function deleteProject(
   forbidden(
     mode === 'api'
       ? hasPermissionProjectBasePermission(access, 'write')
-      : access.projectRole === 20 || access.workspaceRole === 20,
+      : access.projectRole === EUserRole.ADMIN || access.workspaceRole === EUserRole.ADMIN,
     "You don't have the required permissions."
   )
   const now = new Date()
@@ -436,7 +437,7 @@ export async function deleteProjectArchiveUnarchive(db: LancityDb, actor: Actor,
 /** PD-0744 `ProjectIdentifierEndpoint.get`: does the identifier exist in the workspace. */
 export async function getProjectIdentifier(db: LancityDb, actor: Actor, slug: string, rawName: string) {
   const { workspace, membership } = await getWorkspace(db, actor, slug)
-  forbidden(membership.role >= 15, 'Insufficient workspace permissions')
+  forbidden(membership.role >= EUserRole.MEMBER, 'Insufficient workspace permissions')
   const name = rawName.trim().toUpperCase()
   if (!name) throw new ServiceError(400, 'NAME_REQUIRED', 'Name is required')
   const identifiers = await db
@@ -455,7 +456,7 @@ export async function getProjectIdentifier(db: LancityDb, actor: Actor, slug: st
 /** PD-0745 `ProjectIdentifierEndpoint.delete`: free an identifier that no project uses any more. */
 export async function deleteProjectIdentifier(db: LancityDb, actor: Actor, slug: string, rawName: string) {
   const { workspace, membership } = await getWorkspace(db, actor, slug)
-  forbidden(membership.role >= 15, 'Insufficient workspace permissions')
+  forbidden(membership.role >= EUserRole.MEMBER, 'Insufficient workspace permissions')
   const name = rawName.trim().toUpperCase()
   if (!name) throw new ServiceError(400, 'NAME_REQUIRED', 'Name is required')
   const [project] = await db
@@ -680,7 +681,7 @@ export async function deleteDeployBoard(db: LancityDb, actor: Actor, slug: strin
  */
 export async function getProjectSummary(db: LancityDb, actor: Actor, slug: string, projectId: number, rawFields?: string) {
   const { project, access } = await loadProjectScope(db, actor, slug, projectId)
-  forbidden(access.workspaceRole === 20, 'Insufficient workspace permissions')
+  forbidden(access.workspaceRole === EUserRole.ADMIN, 'Insufficient workspace permissions')
   const wanted = new Set(
     (rawFields ?? '')
       .split(',')

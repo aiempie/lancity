@@ -1,5 +1,6 @@
 import { ProjectEstimates } from '@/components/project/settings/estimates'
 import { loadJoinedProject, loadProjectEstimates } from '@/server/web/context'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function EstimatesSettingsPage({
   params
@@ -13,7 +14,7 @@ export default async function EstimatesSettingsPage({
       projectId={project.id}
       estimates={estimates}
       activeId={active?.id ?? null}
-      canEdit={project.memberRole === 20}
+      canEdit={project.memberRole === EUserRole.ADMIN}
     />
   )
 }

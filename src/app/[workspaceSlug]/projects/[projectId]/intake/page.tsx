@@ -5,6 +5,7 @@ import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
 import { loadIntakeDetail, loadProjectIntake, loadProjectIssues, loadProjectOptions } from '@/server/web/context'
 import { firstParam } from '@/types/common/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function IntakePage({
   params,
@@ -49,7 +50,7 @@ export default async function IntakePage({
             .filter(issue => issue.id !== detail?.issueId)
             .map(issue => ({ id: issue.id, sequenceId: issue.sequenceId, name: issue.name }))}
           currentUserId={actor.userId}
-          isAdmin={(project.memberRole ?? 0) >= 20}
+          isAdmin={(project.memberRole ?? 0) >= EUserRole.ADMIN}
         />
       </PageBody>
     </div>

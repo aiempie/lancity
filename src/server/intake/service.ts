@@ -7,6 +7,7 @@ import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { CreateIntakeInput, UpdateIntakeInput } from '@/types/planning/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export {
   createIntakeIssue,
@@ -23,7 +24,7 @@ export {
 
 /** Every live intake of the project with its pending issue count (`IntakeViewSet.get_queryset`, PD-0544). */
 export async function listIntakes(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const rows = await queryIntake(db, workspace.id, projectId)
   return rows.map(row => ({ ...row.intake, pendingIssueCount: row.pendingIssueCount }))
 }
@@ -32,7 +33,7 @@ export async function getProjectIntake(db: LancityDb, actor: Actor, slug: string
   return (await listIntakes(db, actor, slug, projectId))[0] ?? null
 }
 export async function getIntake(db: LancityDb, actor: Actor, slug: string, projectId: number, intakeId: number) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const [intake] = await db
     .select()
     .from(intakes)
@@ -55,7 +56,7 @@ export async function createIntake(
   projectId: number,
   input: CreateIntakeInput
 ) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const [intake] = await db
     .insert(intakes)
     .values({ ...input, workspaceId: workspace.id, projectId, createdById: actor.userId, updatedById: actor.userId })

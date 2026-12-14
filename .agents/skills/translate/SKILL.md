@@ -95,6 +95,29 @@ Chỉ ghi các thuật ngữ đã dùng trong giao diện. Khi xuất hiện thu
 | Passkey | Passkey | パスキー | Không dịch trong tiếng Việt |
 | Your work | Công việc của tôi | あなたの作業 | Trang `/my-work`. Tab: Tóm tắt, Được giao, Đã tạo, Đang theo dõi, Hoạt động |
 | Instance admin (console) | Quản trị hệ thống | インスタンス管理 | Khu vực `/admin`. Người: quản trị viên hệ thống / インスタンス管理者. Instance settings: Cài đặt hệ thống / インスタンス設定 |
+| AI provider | Nhà cung cấp (AI) | (AI)プロバイダー | Tài khoản tại OpenAI, Anthropic, Google AI hoặc endpoint tương thích OpenAI |
+| Model (AI) | Mô hình | モデル | ID mô hình (`gpt-…`) giữ nguyên, không dịch |
+| Agent (AI) | Agent | エージェント | Không dịch trong tiếng Việt |
+| Budget (AI) | Hạn mức | 予算 | Hạn mức USD mỗi tháng của một agent trong một không gian làm việc. Không giới hạn / 上限なし |
+| Usage (AI) | Mức sử dụng | 使用量 | Token: giữ "token" / トークン |
+| Skill (AI) | Skill | スキル | Hướng dẫn Markdown agent tải khi cần. Không dịch trong tiếng Việt |
+| MCP server / Tool | MCP server / Tool | MCPサーバー / ツール | Giữ "MCP server" và "tool" trong tiếng Việt |
+| Function (AI) | Function | 関数 | Thao tác trong Lancity mà agent được gọi. Không dịch trong tiếng Việt |
+| Field (MCP) | Trường | フィールド | Giá trị cấu hình như API key. Secret: Bí mật / シークレット |
+| Chat (AI) | Chat / Cuộc trò chuyện | チャット | Trang `/chat`. Một chat: "cuộc trò chuyện" / チャット. Approve tool: Cho phép / 許可, Decline: Từ chối / 拒否 |
+| Summary (AI) | Tóm tắt | 要約 | "Tóm tắt bằng AI" / AIで要約 |
+| Context (AI) | Ngữ cảnh | コンテキスト | Context window: Cửa sổ ngữ cảnh / コンテキストウィンドウ |
+| Compact (context) | Nén ngữ cảnh | (コンテキストを)圧縮 | Lệnh `/compact` giữ nguyên. Tự động nén / 自動圧縮 |
+| Attach (file) | Đính kèm | 添付 | "Đính kèm tệp" / ファイルを添付. Tệp: tệp / ファイル |
+| Pasted text (chat) | Văn bản đã dán | 貼り付けたテキスト | Đoạn dán dài được đính kèm thành tệp `pasted-text-N.txt`. "Chèn vào ô nhập" / メッセージ欄に挿入 |
+| Regenerate (answer) | Tạo lại | 再生成 | "Tạo lại câu trả lời" / 回答を再生成. Retry: Thử lại / 再試行 |
+| Web search (AI) | Tìm trên web | ウェブ検索 | Nút bật/tắt trong chat. Source (trang đã dùng): Nguồn / 出典 |
+| Custom instructions (AI) | Hướng dẫn riêng | カスタム指示 | Phần người dùng tự viết cho AI trong tab AI của tài khoản |
+| Pin / Archive (chat) | Ghim / Lưu trữ | ピン留め / アーカイブ | Bỏ ghim / ピン留めを解除, Bỏ lưu trữ / アーカイブを解除 |
+| Temporary chat | Chat tạm thời | 一時チャット | Không lưu vào lịch sử, tự xóa sau 24 giờ |
+| Voice mode / Dictate / Read aloud | Trò chuyện bằng giọng nói / Nói để nhập / Đọc to | 音声モード / 音声で入力 / 読み上げ | Dùng giọng nói của trình duyệt |
+| Document (AI chat) | Tài liệu | ドキュメント | Bảng bên cạnh chat (Artifact). Version: Phiên bản / バージョン. Preview: Xem trước / プレビュー. Save as page: Lưu thành trang / ページとして保存 |
+| Share link (document) | Link chia sẻ | 共有リンク | Ai xem được: Thành viên dự án / Thành viên không gian làm việc / Bất kỳ ai có link. Revoke: Thu hồi / 取り消す. Stop sharing: Ngừng chia sẻ / 共有を停止 |
 
 Khi cần dịch một thực thể nghiệp vụ lần đầu, chọn một cách dịch, ghi vào bảng trên, rồi dùng nhất quán. Tránh tự đặt từ hiếm. Nếu tiếng Việt đã quen dùng từ gốc (ví dụ "Issue"), có thể giữ nguyên và ghi rõ quyết định đó vào bảng.
 

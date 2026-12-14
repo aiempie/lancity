@@ -20,11 +20,11 @@ import { ServiceError } from '@/server/common/errors'
 import { MAX_EXPORT_ISSUES } from '@/server/export/model-rules'
 import type { LancityDb } from '@/types/database/schema'
 import type { IssueExportRecord } from '@/types/reporting/export-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 const PAGE = 500
 /** D1 allows 100 bound parameters per statement. */
 const ID_CHUNK = 80
-const GUEST = 5
 
 export type IssueExportScope = {
   workspaceId: number
@@ -86,7 +86,7 @@ export async function loadIssueExportRecords(db: LancityDb, scope: IssueExportSc
   const records: IssueExportRecord[] = []
   const visible = (await visibleExportProjects(db, scope)).filter(project => onlyProjectId === undefined || project.id === onlyProjectId)
   for (const project of visible) {
-    const ownOnly = project.role <= GUEST && !project.guestViewAllFeatures
+    const ownOnly = project.role <= EUserRole.GUEST && !project.guestViewAllFeatures
     let after = 0
     for (;;) {
       const page = await db

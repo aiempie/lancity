@@ -10,6 +10,8 @@ import { issueListContext, listWhere } from '@/server/issue/list'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import { subIssuesInputSchema, type IssueListQuery, type SubIssuesInput } from '@/types/issue/schema'
+import { sqlRole } from '@/server/common/permissions'
+import { EUserRole } from '@/types/permission/schema'
 
 type Statement = BatchItem<'sqlite'>
 
@@ -72,7 +74,7 @@ export async function createSubIssues(
   raw: SubIssuesInput
 ) {
   const input = parseInput(subIssuesInputSchema, raw)
-  const ctx = await issueListContext(db, actor, slug, projectId, 15)
+  const ctx = await issueListContext(db, actor, slug, projectId, EUserRole.MEMBER)
   const [parent] = await db.all<{ id: number }>(
     sql`select id from issues where id = ${issueId} and project_id = ${projectId} and workspace_id = ${ctx.workspaceId}
       and deleted_at is null and archived_at is null and is_draft = 0`
@@ -112,7 +114,7 @@ export async function createSubIssues(
               sql`exists (select 1 from project_members pm
                 join workspace_members wm on wm.workspace_id = pm.workspace_id and wm.member_id = pm.member_id
                 where pm.project_id = ${projectId} and pm.member_id = ${actor.userId} and pm.is_active = 1 and pm.deleted_at is null
-                  and wm.is_active = 1 and wm.deleted_at is null and (wm.role = 20 or pm.role >= 15))`
+                  and wm.is_active = 1 and wm.deleted_at is null and (wm.role = ${sqlRole(EUserRole.ADMIN)} or pm.role >= ${sqlRole(EUserRole.MEMBER)}))`
             )
           ),
         activityStatement(

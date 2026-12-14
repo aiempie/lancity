@@ -3,6 +3,7 @@ import { labels as labelsTable } from '@/db/schema/issue'
 import { pageLogs, pageVersions, pages, projectPages } from '@/db/schema/content'
 import { userFavorites } from '@/db/schema/notification'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import { decodeBase64, validateBinaryData, validateHtmlContent } from '@/server/page/content-validator'
 import { PAGE_JOB, emitPageJob } from '@/server/page/events'
 import { getViewProps, pageDescriptionStripped } from '@/server/page/model-rules'
@@ -13,6 +14,7 @@ import type { Actor } from '@/types/auth/schema'
 import type { PageCreateBody, PageDescriptionBody, PageUpdateBody } from '@/types/content/page-schema'
 import type { CreatePageInput, UpdatePageInput } from '@/types/content/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 type RichFields = 'descriptionHtml' | 'descriptionJson' | 'color' | 'parent' | 'labels' | 'viewProps' | 'logoProps'
 /** Earlier plain-text input plus the upstream fields (HTML, JSON, binary state, labels, parent, colour, view/logo props). */
@@ -52,9 +54,9 @@ export async function requirePageAccess(
   if (!page) throw new ServiceError(404, 'PAGE_NOT_FOUND', 'Page not found')
   const owner = page.page.ownedById === actor.userId
   const role = access.membership.role
-  if (!owner && (page.page.access === 1 || (role === 5 && !access.project.guestViewAllFeatures)))
+  if (!owner && (page.page.access === 1 || (role === EUserRole.GUEST && !access.project.guestViewAllFeatures)))
     throw new ServiceError(404, 'PAGE_NOT_FOUND', 'Page not found')
-  if (!owner && ((action === 'write' && role < 15) || (action === 'delete' && role < 20)))
+  if (!owner && ((action === 'write' && role < EUserRole.MEMBER) || (action === 'delete' && role < EUserRole.ADMIN)))
     throw new ServiceError(403, 'FORBIDDEN', 'Insufficient page permissions')
   return { ...access, page: page.page }
 }
@@ -199,7 +201,7 @@ export async function createPage(
 ) {
   const access = await requireProjectAccess(db, actor, slug, projectId)
   const { workspace, membership } = access
-  if (membership.role < 15) throw new ServiceError(403, 'FORBIDDEN', 'Insufficient page permissions')
+  if (membership.role < EUserRole.MEMBER) throw new ServiceError(403, 'FORBIDDEN', 'Insufficient page permissions')
   const description = resolveDescription(input) ?? { html: '<p></p>', stripped: '' as string | null }
   const binary = resolveBinary(input.descriptionBinary)
   const labelIds = await assertLabels(db, workspace.id, input.labels ?? [])
@@ -215,7 +217,7 @@ export async function createPage(
         join workspace_members wm on wm.workspace_id = w.id and wm.member_id = ?
         join project_members pm on pm.project_id = p.id and pm.workspace_id = w.id and pm.member_id = ?
         where p.id = ? and w.id = ? and w.slug = ? and p.deleted_at is null and w.deleted_at is null
-          and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null and pm.role >= 15
+          and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null and pm.role >= ${EUserRole.MEMBER}
       ) and (? is null or exists (
         select 1 from pages pg join project_pages ppg on ppg.page_id = pg.id and ppg.project_id = ? and ppg.deleted_at is null
         where pg.id = ? and pg.workspace_id = ? and pg.deleted_at is null
@@ -309,7 +311,7 @@ export async function getPage(
 
 /** Authorization is evaluated by SQLite in the same statement as the mutation. */
 function mutationAccess(actor: Actor, slug: string, projectId: number, action: 'write' | 'delete') {
-  const minimumRole = action === 'write' ? 15 : 20
+  const minimumRole = action === 'write' ? EUserRole.MEMBER : EUserRole.ADMIN
   return sql`exists (
     select 1 from project_pages pp
     join projects p on p.id = pp.project_id and p.workspace_id = pp.workspace_id and p.deleted_at is null
@@ -320,7 +322,7 @@ function mutationAccess(actor: Actor, slug: string, projectId: number, action: '
       and pm.is_active = 1 and pm.deleted_at is null
     where pp.page_id = ${pages.id} and pp.workspace_id = ${pages.workspaceId}
       and pp.project_id = ${projectId} and pp.deleted_at is null and w.slug = ${slug}
-      and (${pages.ownedById} = ${actor.userId} or (${pages.access} = 0 and pm.role >= ${minimumRole}))
+      and (${pages.ownedById} = ${actor.userId} or (${pages.access} = 0 and pm.role >= ${sqlRole(minimumRole)}))
   )`
 }
 
@@ -536,7 +538,7 @@ export async function setPageArchived(
 
 /** PD-0725: favourite a visible page (members and admins only). Repeating the call keeps the existing favourite. */
 export async function createPageFavorite(db: LancityDb, actor: Actor, slug: string, projectId: number, pageId: number) {
-  await requireProjectAccess(db, actor, slug, projectId, 15)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   await requirePageAccess(db, actor, slug, projectId, pageId)
   // Lazy: the workspace service chain imports `cloudflare:workers`, unavailable in Node tests.
   const { createWorkspaceFavorite } = await import('@/server/workspace/favorite')
@@ -549,7 +551,7 @@ export async function createPageFavorite(db: LancityDb, actor: Actor, slug: stri
 
 /** PD-0726: remove the actor's favourite for the page. */
 export async function deletePageFavorite(db: LancityDb, actor: Actor, slug: string, projectId: number, pageId: number) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const deleted = await db
     .delete(userFavorites)
     .where(
@@ -642,7 +644,7 @@ export async function duplicatePage(db: LancityDb, actor: Actor, slug: string, p
           join workspace_members wm on wm.workspace_id = pp.workspace_id and wm.member_id = ? and wm.is_active = 1 and wm.deleted_at is null
           join project_members pm on pm.project_id = pp.project_id and pm.workspace_id = pp.workspace_id and pm.member_id = ?
             and pm.is_active = 1 and pm.deleted_at is null
-          where pp.page_id = pages.id and pp.project_id = ? and pp.deleted_at is null and (pages.owned_by_id = ? or pm.role >= 15)
+          where pp.page_id = pages.id and pp.project_id = ? and pp.deleted_at is null and (pages.owned_by_id = ? or pm.role >= ${EUserRole.MEMBER})
         ) returning id`
       )
       .bind(

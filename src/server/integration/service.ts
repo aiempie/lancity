@@ -2,18 +2,20 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { integrations, workspaceIntegrations } from '@/db/schema/integration'
 import { projects, workspaces } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
+import { logException } from '@/server/common/exception-logger'
 import type { InfraEnv } from '@/server/common/env'
-import { ROLE, requireProjectRole, requireWorkspaceRole } from '@/server/common/permissions'
-import { getConfigurationValues, getLlmConfig, getLlmResponse } from '@/server/integration/llm'
+import { requireProjectRole, requireWorkspaceRole } from '@/server/common/permissions'
+import { generateText } from 'ai'
+import { prepareAgent } from '@/server/ai/member'
+import { getConfigurationValues } from '@/server/instance/instance-value'
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { AiAssistantInput, UnsplashQuery } from '@/types/integration/integration-schema'
-
-export { getConfigLlmProvider, getLlmConfig, getLlmResponse } from '@/server/integration/llm'
+import { EUserRole } from '@/types/permission/schema'
 
 export async function listWorkspaceIntegrations(db: LancityDb, actor: Actor, slug: string) {
-  const { workspace } = await getWorkspace(db, actor, slug, 20)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.ADMIN)
   return db
     .select({
       id: workspaceIntegrations.id,
@@ -37,42 +39,49 @@ export async function listWorkspaceIntegrations(db: LancityDb, actor: Actor, slu
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch)
 
-/** Shared part of both AI endpoints: LLM configuration, task check and the completion. */
-async function completion(db: LancityDb, env: InfraEnv, input: AiAssistantInput, fetcher?: typeof fetch) {
-  const config = await getLlmConfig(db, env)
-  if (!config) throw new ServiceError(400, 'LLM_NOT_CONFIGURED', 'LLM provider API key and model are required')
+/**
+ * Shared part of both AI endpoints. Lancity runs them on the member's `writer` agent (see `src/server/ai`), metered
+ * against the workspace budget, instead of upstream's single instance LLM configuration.
+ */
+async function completion(db: LancityDb, actor: Actor, slug: string, input: AiAssistantInput) {
   if (!input.task) throw new ServiceError(400, 'TASK_REQUIRED', 'Task is required')
-  const { text, error } = await getLlmResponse(input.task, input.prompt ?? '', config, fetcher)
-  if (!text || error) throw new ServiceError(500, 'INTERNAL_ERROR', 'An internal error has occurred.')
+  const agent = await prepareAgent(db, actor, slug, 'writer')
+  let text: string
+  try {
+    ;({ text } = await generateText({
+      model: agent.model,
+      system: agent.system || undefined,
+      temperature: agent.temperature,
+      maxOutputTokens: agent.maxOutputTokens,
+      prompt: `${input.task}\n${input.prompt ?? ''}`,
+      abortSignal: AbortSignal.timeout(60_000)
+    }))
+  } catch (error) {
+    if (error instanceof ServiceError) throw error
+    logException(error, { context: { label: 'ai-assistant' } })
+    throw new ServiceError(502, 'AI_REQUEST_FAILED', 'The AI provider could not answer')
+  }
+  if (!text) throw new ServiceError(502, 'AI_REQUEST_FAILED', 'The AI provider could not answer')
   // Upstream returns the raw text with newlines turned into <br/>. Model output is untrusted, so it is escaped first.
   return { response: text, response_html: escapeHtml(text).replaceAll('\n', '<br/>') }
 }
 
 /** Upstream `WorkspaceGPTIntegrationEndpoint.post` (workspace admins and members). */
-export async function createWorkspaceGPTIntegration(
-  db: LancityDb,
-  actor: Actor,
-  env: InfraEnv,
-  slug: string,
-  input: AiAssistantInput,
-  fetcher?: typeof fetch
-) {
-  await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER])
-  return completion(db, env, input, fetcher)
+export async function createWorkspaceGPTIntegration(db: LancityDb, actor: Actor, slug: string, input: AiAssistantInput) {
+  await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER])
+  return completion(db, actor, slug, input)
 }
 
 /** Upstream `GPTIntegrationEndpoint.post` (project admins and members). Adds the lite project and workspace. */
 export async function createGptIntegration(
   db: LancityDb,
   actor: Actor,
-  env: InfraEnv,
   slug: string,
   projectId: number,
-  input: AiAssistantInput,
-  fetcher?: typeof fetch
+  input: AiAssistantInput
 ) {
-  const { workspaceId } = await requireProjectRole(db, actor, slug, projectId, [ROLE.ADMIN, ROLE.MEMBER])
-  const result = await completion(db, env, input, fetcher)
+  const { workspaceId } = await requireProjectRole(db, actor, slug, projectId, [EUserRole.ADMIN, EUserRole.MEMBER])
+  const result = await completion(db, actor, slug, input)
   const [[project], [workspace]] = await Promise.all([
     db
       .select({

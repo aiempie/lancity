@@ -43,6 +43,7 @@ import {
   setProjectArchivedAction,
   setProjectFavoriteAction
 } from '@/server/web/actions/project'
+import { EUserRole } from '@/types/permission/schema'
 import type { ProjectCardData } from '@/types/project/schema'
 
 type Scope = 'all' | 'joined' | 'favorites' | 'public' | 'private'
@@ -152,7 +153,7 @@ function ProjectCard({ slug, project, archived }: { slug: string; project: Proje
   const [confirm, setConfirm] = useState<'leave' | 'delete' | null>(null)
   const scope = { slug, projectId: project.id }
   const joined = project.memberRole !== null
-  const isAdmin = project.memberRole === 20
+  const isAdmin = project.memberRole === EUserRole.ADMIN
   const href = linkto.projectIssues(slug, project.id)
 
   function copyLink() {

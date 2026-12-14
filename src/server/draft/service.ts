@@ -5,6 +5,7 @@ import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { DraftInput } from '@/types/planning/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export async function listDrafts(db: LancityDb, actor: Actor, slug: string, projectId: number) {
   const { workspace } = await requireProjectAccess(db, actor, slug, projectId)
@@ -38,7 +39,7 @@ export async function getDraft(db: LancityDb, actor: Actor, slug: string, projec
   return draft
 }
 export async function createDraft(db: LancityDb, actor: Actor, slug: string, projectId: number, input: DraftInput) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const [draft] = await db
     .insert(draftIssues)
     .values({
@@ -62,7 +63,7 @@ export async function updateDraft(
   input: DraftInput
 ) {
   await getDraft(db, actor, slug, projectId, draftId)
-  await requireProjectAccess(db, actor, slug, projectId, 15)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const [draft] = await db
     .update(draftIssues)
     .set({

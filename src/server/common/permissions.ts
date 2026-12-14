@@ -7,10 +7,14 @@ import { forbiddenError, ServiceError } from '@/server/common/errors'
 import type { ApiEnv, PermissionContext } from '@/types/api/schema'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
-/** Upstream `ROLE`: numeric roles stored in workspace_members.role and project_members.role. */
-export const ROLE = { ADMIN: 20, MEMBER: 15, GUEST: 5 } as const
-export type Role = (typeof ROLE)[keyof typeof ROLE]
+/** A role as an SQL literal. Unlike `${role}` it is not a bound parameter, so it does not count toward D1's limit. */
+export function sqlRole(role: EUserRole) {
+  // Raw SQL text, so only a known role value may get in.
+  if (typeof role !== 'number' || EUserRole[role] === undefined) throw new Error(`Unknown role: ${String(role)}`)
+  return sql.raw(String(role))
+}
 
 export type PermissionLevel = 'PROJECT' | 'WORKSPACE'
 
@@ -118,7 +122,7 @@ export async function resolvePermission(
   }
   if (!projectLevel) return allowedRoles.includes(workspace.role) ? context : null
   if (project && allowedRoles.includes(project.role)) return context
-  return project && workspace.role === ROLE.ADMIN ? context : null
+  return project && workspace.role === EUserRole.ADMIN ? context : null
 }
 
 /** Boolean form of `resolvePermission`. */
@@ -214,7 +218,7 @@ export async function issueHiddenFromGuest(
         eq(workspaces.slug, slug),
         eq(projectMembers.projectId, projectId),
         eq(projectMembers.memberId, actor.userId),
-        eq(projectMembers.role, ROLE.GUEST),
+        eq(projectMembers.role, EUserRole.GUEST),
         eq(projectMembers.isActive, true),
         isNull(projectMembers.deletedAt),
         eq(projects.guestViewAllFeatures, false)

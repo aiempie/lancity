@@ -18,7 +18,7 @@ import {
 import { copyObject, deleteFiles, objectMetadata, objectResponse, requireBucket } from '@/server/asset/storage'
 import { validImage } from '@/server/asset/service'
 import { forbiddenError, isIntegrityError, ServiceError } from '@/server/common/errors'
-import { ROLE, requireProjectRole, requireWorkspaceRole } from '@/server/common/permissions'
+import { requireProjectRole, requireWorkspaceRole } from '@/server/common/permissions'
 import { getDefaultOnboarding, getDefaultProductTour, getMobileDefaultOnboarding } from '@/server/identity/model-rules'
 import type { Actor } from '@/types/auth/schema'
 import {
@@ -30,11 +30,12 @@ import {
 } from '@/types/content/asset-schema'
 import type { JsonValue, LancityDb } from '@/types/database/schema'
 import { defaultTimeZone } from '@/data/i18n/config'
+import { EUserRole } from '@/types/permission/schema'
 
 export { canBindAsset, canModifyAsset } from '@/server/asset/access'
 export { getEntityIdField as getEntityIdFieldWorkspaceFileAsset } from '@/server/asset/model-rules'
 
-const ALL_ROLES = [ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST]
+const ALL_ROLES = [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST]
 /** Entity types a project endpoint may bind (adds the draft issue description). */
 const projectEntityOptions = { draft: true }
 
@@ -290,7 +291,7 @@ export async function createWorkspaceFileAsset(
 ): Promise<CreatedAsset> {
   const ctx = await requireWorkspaceRole(db, actor, slug, ALL_ROLES)
   const input = parseInput(createAssetInputSchema, raw)
-  if (input.entity_type === 'WORKSPACE_LOGO' && ctx.workspaceRole !== ROLE.ADMIN)
+  if (input.entity_type === 'WORKSPACE_LOGO' && ctx.workspaceRole !== EUserRole.ADMIN)
     throw new ServiceError(403, 'FORBIDDEN', 'Only workspace admins can upload a workspace logo.')
   const binding = getEntityIdField(input.entity_type, input.entity_identifier)
   if (!(await canBindAsset(db, actor.userId, ctx.workspaceId, binding)))

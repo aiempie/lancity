@@ -78,6 +78,7 @@ export const useCollaborativeEditor = (props: UseCollaborativeEditorArgs) => {
       }),
       ...extensions,
       ...DocumentEditorAdditionalExtensions({
+        aiEnabled,
         disabledExtensions,
         extendedEditorProps,
         fileHandler,

@@ -7,13 +7,14 @@ import { presentFileAsset } from '@/server/asset/presenters'
 import { requireBucket } from '@/server/asset/storage'
 import { validImage } from '@/server/asset/service'
 import { forbiddenError, ServiceError } from '@/server/common/errors'
-import { ROLE, requireWorkspaceRole } from '@/server/common/permissions'
+import { requireWorkspaceRole } from '@/server/common/permissions'
 import type { Actor } from '@/types/auth/schema'
 import { assetAttributesSchema, uploadedFileSchema } from '@/types/content/asset-schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Legacy multipart file assets (`/file-assets/`): the file goes through the Worker into R2 in one request. */
-const ALL_ROLES = [ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST]
+const ALL_ROLES = [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST]
 const imageTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 
 async function storeFile(bucket: R2Bucket | undefined, key: string, file: File) {

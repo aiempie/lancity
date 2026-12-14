@@ -16,6 +16,7 @@ import {
   declineWorkspaceInvitationAction,
   respondProjectInvitationAction
 } from '@/server/web/actions/invitation'
+import { EUserRole } from '@/types/permission/schema'
 
 type WorkspaceInvitation = { id: number; workspaceName: string; workspaceSlug: string; role: number }
 
@@ -26,7 +27,8 @@ export function WorkspaceInvitations({ invitations }: { invitations: WorkspaceIn
   const router = useRouter()
   const { pending, run } = useServerAction()
   const [chosen, setChosen] = useState<Set<number>>(() => new Set(invitations.map(item => item.id)))
-  const roleName = (role: number) => (role === 20 ? tp('roleAdmin') : role === 15 ? tp('roleMember') : tp('roleGuest'))
+  const roleName = (role: number) =>
+    role === EUserRole.ADMIN ? tp('roleAdmin') : role === EUserRole.MEMBER ? tp('roleMember') : tp('roleGuest')
 
   if (!invitations.length)
     return (

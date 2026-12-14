@@ -191,6 +191,9 @@ export type ILiteTextEditorProps = IEditorProps & {
 }
 
 export type IRichTextEditorProps = IEditorProps & {
+  /** Lancity: the AI handle in the side menu and the "/AI" command, which open `aiHandler.menu`. Off by default. */
+  aiEnabled?: boolean
+  aiHandler?: TAIHandler
   dragDropEnabled?: boolean
 }
 

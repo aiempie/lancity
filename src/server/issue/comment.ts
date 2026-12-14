@@ -21,6 +21,7 @@ import {
   type ReactionInput,
   type UpdateRichCommentInput
 } from '@/types/issue/collab-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 const actorDetail = { id: user.id, name: user.name, username: user.username, image: user.image }
 
@@ -396,7 +397,7 @@ async function reactionContext(db: LancityDb, actor: Actor, slug: string, projec
     .limit(1)
   if (!comment) {
     // Surface project access errors first so non-members learn nothing about comment ids.
-    await requireProjectAccess(db, actor, slug, projectId, 5)
+    await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
     throw new ServiceError(404, 'COMMENT_NOT_FOUND', 'Comment not found')
   }
   const ctx = await collabIssue(db, actor, slug, projectId, comment.issueId, { includeArchived: true })

@@ -5,6 +5,7 @@ import {
   BellIcon,
   CaretDownIcon,
   ChartBarIcon,
+  ChatsCircleIcon,
   CaretRightIcon,
   CheckIcon,
   CubeIcon,
@@ -79,6 +80,7 @@ export function AppSidebar({
   user,
   canCreateProject,
   canViewAnalytics,
+  aiEnabled,
   unreadNotifications
 }: {
   workspace: SidebarWorkspace
@@ -88,6 +90,8 @@ export function AppSidebar({
   canCreateProject: boolean
   /** Analytics is for workspace admins and members, not guests. */
   canViewAnalytics: boolean
+  /** The workspace has an AI agent: shows the chat. */
+  aiEnabled: boolean
   /** Unread notifications for the Inbox badge. */
   unreadNotifications: number
 }) {
@@ -183,6 +187,18 @@ export function AppSidebar({
                 </SidebarMenuButton>
               </SidebarMenuItem>
             )}
+            {aiEnabled && (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  tooltip={t('chat')}
+                  isActive={pathname.startsWith(linkto.workspaceChat(workspace.slug))}
+                  render={<Link href={linkto.workspaceChat(workspace.slug)} />}
+                >
+                  <ChatsCircleIcon />
+                  <span>{t('chat')}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
           </SidebarMenu>
         </SidebarGroup>
         {favorites.length > 0 && (
@@ -205,7 +221,7 @@ export function AppSidebar({
         />
       </SidebarContent>
       <SidebarFooter>
-        <UserMenu user={user} />
+        <UserMenu user={user} workspaceSlug={workspace.slug} />
       </SidebarFooter>
       <SidebarRail aria-label={t('resizeSidebar')} />
       {canCreateProject && <CreateProjectDialog slug={workspace.slug} open={creating} onOpenChange={setCreating} />}
@@ -369,7 +385,7 @@ function WorkspaceSwitcher({
   )
 }
 
-function UserMenu({ user }: { user: SidebarUser }) {
+function UserMenu({ user, workspaceSlug }: { user: SidebarUser; workspaceSlug: string }) {
   const t = useTranslations()
   const locale = useLocale() as Locale
   const router = useRouter()
@@ -431,7 +447,7 @@ function UserMenu({ user }: { user: SidebarUser }) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <AccountSettingsDialog user={user} tab={settingsTab} onTabChange={setSettingsTab} />
+        <AccountSettingsDialog user={user} tab={settingsTab} onTabChange={setSettingsTab} workspaceSlug={workspaceSlug} />
       </SidebarMenuItem>
     </SidebarMenu>
   )

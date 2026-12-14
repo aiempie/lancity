@@ -2,8 +2,10 @@ import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { user } from '@/db/schema/auth'
 import { profiles } from '@/db/schema/identity'
 import { notifications } from '@/db/schema/notification'
+import { sqlRole } from '@/server/common/permissions'
 import { memberUserFields, toUserLite } from '@/server/workspace/presenters'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /**
  * Upstream `NotificationViewSet.get_queryset` (PD-0700): the receiver's notifications of one workspace, soft
@@ -19,8 +21,8 @@ export function queryNotification(workspaceId: number, userId: number): SQL | un
       where p.id = ${notifications.projectId} and p.workspace_id = ${workspaceId} and p.deleted_at is null
         and membership.workspace_id = ${workspaceId} and membership.member_id = ${userId}
         and membership.is_active = 1 and membership.deleted_at is null
-        and (membership.role > 5 or p.guest_view_all_features = 1 or exists (
-          select 1 from workspace_members wm where wm.workspace_id = ${workspaceId} and wm.member_id = ${userId} and wm.role = 20 and wm.is_active = 1 and wm.deleted_at is null
+        and (membership.role > ${sqlRole(EUserRole.GUEST)} or p.guest_view_all_features = 1 or exists (
+          select 1 from workspace_members wm where wm.workspace_id = ${workspaceId} and wm.member_id = ${userId} and wm.role = ${sqlRole(EUserRole.ADMIN)} and wm.is_active = 1 and wm.deleted_at is null
         ) or exists (
           select 1 from issues i where i.id = ${notifications.entityIdentifier} and i.project_id = p.id and i.workspace_id = ${workspaceId} and i.created_by_id = ${userId} and i.deleted_at is null
         ))

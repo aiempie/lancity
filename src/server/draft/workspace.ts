@@ -19,7 +19,7 @@ import { projectMembers, workspaceMembers, workspaces } from '@/db/schema/worksp
 import { parseInput } from '@/server/api/v1/validation'
 import { forbiddenError, notFoundError, ServiceError } from '@/server/common/errors'
 import { OffsetPaginator, paginate } from '@/server/common/pagination'
-import { requireWorkspaceRole, ROLE } from '@/server/common/permissions'
+import { requireWorkspaceRole } from '@/server/common/permissions'
 import { draftSortOrderSql, saveDraftIssue } from '@/server/draft/model-rules'
 import { toDraftIssueDetailResponse, toDraftIssueResponse } from '@/server/draft/presenters'
 import { draftFilters, findDraft, findDraftRow, queryWorkspaceDraftIssue } from '@/server/draft/queries'
@@ -34,10 +34,11 @@ import {
   updateWorkspaceDraftInputSchema,
   type CreateWorkspaceDraftInput
 } from '@/types/planning/draft-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 type Statement = BatchItem<'sqlite'>
 type Query = Record<string, string | undefined>
-const ALL_ROLES = [ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST]
+const ALL_ROLES = [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST]
 const BATCH_ROWS = 10 // rows per insert: D1 allows 100 bind parameters per statement
 
 /**
@@ -61,7 +62,7 @@ export async function canWriteProject(db: LancityDb, actor: Actor, slug: string,
     )
     .limit(1)
   if (!row) return false
-  if (row.role === ROLE.ADMIN || row.role === ROLE.MEMBER) return true
+  if (row.role === EUserRole.ADMIN || row.role === EUserRole.MEMBER) return true
   const [admin] = await db
     .select({ id: workspaceMembers.id })
     .from(workspaceMembers)
@@ -70,7 +71,7 @@ export async function canWriteProject(db: LancityDb, actor: Actor, slug: string,
       and(
         eq(workspaces.slug, slug),
         eq(workspaceMembers.memberId, actor.userId),
-        eq(workspaceMembers.role, ROLE.ADMIN),
+        eq(workspaceMembers.role, EUserRole.ADMIN),
         eq(workspaceMembers.isActive, true),
         isNull(workspaceMembers.deletedAt)
       )
@@ -170,7 +171,7 @@ async function validateRelations(db: LancityDb, workspaceId: number, projectId: 
                 inArray(projectMembers.memberId, input.assignee_ids),
                 eq(projectMembers.isActive, true),
                 isNull(projectMembers.deletedAt),
-                sql`${projectMembers.role} >= ${ROLE.MEMBER}`
+                sql`${projectMembers.role} >= ${EUserRole.MEMBER}`
               )
             )
         ).flatMap(row => (row.id === null ? [] : [row.id]))
@@ -336,7 +337,7 @@ export async function updateWorkspaceDraftIssue(
 ) {
   const input = parseInput(updateWorkspaceDraftInputSchema, raw)
   // Upstream `partial_update` allows ADMIN and MEMBER only; its creator shortcut checks the wrong model and never matches.
-  const { workspaceId } = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER])
+  const { workspaceId } = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER])
   const draft = await findDraft(db, workspaceId, draftId)
   if (!draft || draft.createdById !== actor.userId) throw notFoundError('Issue not found')
   for (const projectId of new Set(
@@ -397,7 +398,7 @@ export async function deleteWorkspaceDraftIssue(db: LancityDb, actor: Actor, slu
   const { workspaceId, workspaceRole } = await requireWorkspaceRole(db, actor, slug, ALL_ROLES)
   const draft = await findDraft(db, workspaceId, draftId)
   if (!draft) throw notFoundError()
-  if (workspaceRole !== ROLE.ADMIN && draft.createdById !== actor.userId) throw forbiddenError()
+  if (workspaceRole !== EUserRole.ADMIN && draft.createdById !== actor.userId) throw forbiddenError()
   await runBatch(db, [
     db.update(draftIssues).set({ deletedAt: new Date(), updatedById: actor.userId }).where(eq(draftIssues.id, draftId)),
     ...unlinkStatements(db, draftId)
@@ -410,7 +411,7 @@ export async function deleteWorkspaceDraftIssue(db: LancityDb, actor: Actor, slu
  * draft is deleted. The issue itself is created through the issue service, the follow-up writes are one more batch.
  */
 export async function createDraftToIssue(db: LancityDb, actor: Actor, slug: string, draftId: number, raw: unknown) {
-  const { workspaceId } = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER])
+  const { workspaceId } = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER])
   const draft = await findDraft(db, workspaceId, draftId)
   if (!draft || draft.createdById !== actor.userId) throw notFoundError()
   if (!draft.projectId) throw new ServiceError(400, 'PROJECT_REQUIRED', 'Project is required to create an issue.')

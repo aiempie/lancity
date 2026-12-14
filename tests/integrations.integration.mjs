@@ -14,10 +14,9 @@ import {
   listApiTokens,
   updateApiToken
 } from '../src/server/integration/api.ts'
-import { getLlmConfig, getLlmResponse } from '../src/server/integration/llm.ts'
 import { generateLabelToken, generateToken, hashApiToken } from '../src/server/integration/model-rules.ts'
 import { formatGithubRepositorySync, getIsActiveApiTokenRead } from '../src/server/integration/presenters.ts'
-import { createGptIntegration, createWorkspaceGPTIntegration, getUnsplash } from '../src/server/integration/service.ts'
+import { getUnsplash } from '../src/server/integration/service.ts'
 import { register } from '../src/server/webhook/jobs.ts'
 import {
   dispatchIssueActivity,
@@ -455,78 +454,6 @@ test('registered handlers validate payloads and run through dispatchJob', async 
     console.warn = warn
   }
   assert.equal(sent.length, 1)
-})
-
-test('LLM config, completion and the AI assistant endpoints', async () => {
-  const { sqlite, env, db } = createEnv()
-  const warn = console.warn
-  console.warn = () => {}
-  try {
-    assert.equal(await getLlmConfig(db, env), null)
-    assert.equal(await getLlmConfig(db, { ...env, LLM_API_KEY: 'k', LLM_PROVIDER: 'nope' }), null)
-    assert.equal(await getLlmConfig(db, { ...env, LLM_API_KEY: 'k', LLM_MODEL: 'gpt-9' }), null)
-  } finally {
-    console.warn = warn
-  }
-  assert.deepEqual(await getLlmConfig(db, { ...env, LLM_API_KEY: 'k' }), {
-    apiKey: 'k',
-    model: 'gpt-4o-mini',
-    provider: 'openai'
-  })
-  // A plain instance configuration row wins over the environment.
-  sqlite.exec(
-    `INSERT INTO instance_configurations(key,value,category,is_encrypted) VALUES('LLM_PROVIDER','anthropic','ai',0)`
-  )
-  assert.equal((await getLlmConfig(db, { ...env, LLM_API_KEY: 'k' })).model, 'claude-3-sonnet-20240229')
-  sqlite.exec(`UPDATE instance_configurations SET value = 'openai'`)
-
-  const requests = []
-  const fetcher = async (url, init) => {
-    requests.push({ url: String(url), init })
-    return Response.json({ choices: [{ message: { content: 'line 1\n<b>two</b>' } }] })
-  }
-  const llmEnv = { ...env, LLM_API_KEY: 'k' }
-  await assert.rejects(createWorkspaceGPTIntegration(db, owner, env, 'other', { task: 't' }, fetcher), { status: 403 })
-  await assert.rejects(createWorkspaceGPTIntegration(db, member, env, 'ws', { task: 't' }, fetcher), { status: 400 })
-  const answer = await createWorkspaceGPTIntegration(
-    db,
-    member,
-    llmEnv,
-    'ws',
-    { task: 'Summarize', prompt: 'text' },
-    fetcher
-  )
-  assert.equal(answer.response, 'line 1\n<b>two</b>')
-  assert.equal(answer.response_html, 'line 1<br/>&lt;b&gt;two&lt;/b&gt;')
-  assert.equal(requests[0].url, 'https://api.openai.com/v1/chat/completions')
-  assert.equal(JSON.parse(requests[0].init.body).messages[0].content, 'Summarize\ntext')
-  const projectAnswer = await createGptIntegration(db, member, llmEnv, 'ws', 1, { task: 'T' }, fetcher)
-  assert.equal(projectAnswer.project_detail.identifier, 'PRJ')
-  assert.equal(projectAnswer.workspace_detail.slug, 'ws')
-  await assert.rejects(createGptIntegration(db, member, llmEnv, 'ws', 2, { task: 'T' }, fetcher), { status: 403 })
-
-  const config = { apiKey: 'k', model: 'gpt-4o', provider: 'openai' }
-  assert.deepEqual(await getLlmResponse('t', 'p', config, async () => new Response('no', { status: 401 })), {
-    text: null,
-    error: 'Invalid API key for openai'
-  })
-  assert.equal(
-    (await getLlmResponse('t', 'p', config, async () => new Response('no', { status: 429 }))).error,
-    'Rate limit exceeded for openai'
-  )
-  await assert.rejects(
-    createWorkspaceGPTIntegration(
-      db,
-      member,
-      llmEnv,
-      'ws',
-      { task: 'T' },
-      async () => new Response('x', { status: 500 })
-    ),
-    {
-      status: 500
-    }
-  )
 })
 
 test('Unsplash proxy', async () => {

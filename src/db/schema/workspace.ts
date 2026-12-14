@@ -12,11 +12,15 @@ import {
   uniqueIndex
 } from 'drizzle-orm/sqlite-core'
 import type { JsonValue } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import { user } from './auth'
 import { auditTimestamps, auditUsers, timestamp } from './columns'
 import { fileAssets } from './content'
 import { states } from './issue'
 import { estimates } from './planning'
+
+/** The role values a `role` column accepts, inlined in its check constraint. */
+const roleValues = sql.raw([EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST].join(', '))
 
 export const workspaces = sqliteTable(
   'workspaces',
@@ -51,7 +55,7 @@ export const workspaceMembers = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     ...auditTimestamps(),
     ...auditUsers(),
-    role: integer('role').notNull().default(5),
+    role: integer('role').notNull().default(EUserRole.GUEST),
     memberId: integer('member_id')
       .notNull()
       .references((): AnySQLiteColumn => user.id, { onDelete: 'cascade' }),
@@ -72,7 +76,7 @@ export const workspaceMembers = sqliteTable(
     tips: text('tips', { mode: 'json' }).$type<JsonValue>().notNull().default({})
   },
   (table): SQLiteTableExtraConfigValue[] => [
-    check('workspace_members_role_values', sql`${table.role} in (20, 15, 5)`),
+    check('workspace_members_role_values', sql`${table.role} in (${roleValues})`),
     check('workspace_members_view_props_json', sql`json_valid(${table.viewProps})`),
     check('workspace_members_default_props_json', sql`json_valid(${table.defaultProps})`),
     check('workspace_members_issue_props_json', sql`json_valid(${table.issueProps})`),
@@ -106,14 +110,14 @@ export const workspaceMemberInvites = sqliteTable(
     token: text('token', { length: 255 }).notNull(),
     message: text('message'),
     respondedAt: timestamp('responded_at'),
-    role: integer('role').notNull().default(5),
+    role: integer('role').notNull().default(EUserRole.GUEST),
     workspaceId: integer('workspace_id')
       .notNull()
       .references((): AnySQLiteColumn => workspaces.id, { onDelete: 'cascade' }),
     deletedAt: timestamp('deleted_at')
   },
   (table): SQLiteTableExtraConfigValue[] => [
-    check('workspace_member_invites_role_values', sql`${table.role} in (20, 15, 5)`),
+    check('workspace_member_invites_role_values', sql`${table.role} in (${roleValues})`),
     check('workspace_member_invite_role_check', sql`${table.role} >= 0`),
     uniqueIndex('workspace_member_invites_email_workspace_id_deleted_at_unique').on(
       table.email,
@@ -478,7 +482,7 @@ export const projectMembers = sqliteTable(
     ...auditTimestamps(),
     ...auditUsers(),
     comment: text('comment'),
-    role: integer('role').notNull().default(5),
+    role: integer('role').notNull().default(EUserRole.GUEST),
     memberId: integer('member_id').references((): AnySQLiteColumn => user.id, { onDelete: 'cascade' }),
     projectId: integer('project_id')
       .notNull()
@@ -494,7 +498,7 @@ export const projectMembers = sqliteTable(
     deletedAt: timestamp('deleted_at')
   },
   (table): SQLiteTableExtraConfigValue[] => [
-    check('project_members_role_values', sql`${table.role} in (20, 15, 5)`),
+    check('project_members_role_values', sql`${table.role} in (${roleValues})`),
     check('project_members_view_props_json', sql`json_valid(${table.viewProps})`),
     check('project_members_default_props_json', sql`json_valid(${table.defaultProps})`),
     check('project_members_preferences_json', sql`json_valid(${table.preferences})`),
@@ -531,7 +535,7 @@ export const projectMemberInvites = sqliteTable(
     token: text('token', { length: 255 }).notNull(),
     message: text('message'),
     respondedAt: timestamp('responded_at'),
-    role: integer('role').notNull().default(5),
+    role: integer('role').notNull().default(EUserRole.GUEST),
     projectId: integer('project_id')
       .notNull()
       .references((): AnySQLiteColumn => projects.id, { onDelete: 'cascade' }),
@@ -541,7 +545,7 @@ export const projectMemberInvites = sqliteTable(
     deletedAt: timestamp('deleted_at')
   },
   (table): SQLiteTableExtraConfigValue[] => [
-    check('project_member_invites_role_values', sql`${table.role} in (20, 15, 5)`),
+    check('project_member_invites_role_values', sql`${table.role} in (${roleValues})`),
     check('project_member_invite_role_check', sql`${table.role} >= 0`),
     foreignKey({
       name: 'project_member_invites_project_id_workspace_id_fk',

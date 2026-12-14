@@ -12,6 +12,8 @@ import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import { issueRelationCreateExtSchema, type IssueRelationCreateExt } from '@/types/issue/collab-schema'
 import { getActualRelation, getInverseRelation, reversedRelationTypes } from '@/server/issue/issue-relation-mapper'
+import { sqlRole } from '@/server/common/permissions'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Port of `issue_in_project`: the issue must live in the URL workspace and project. */
 export async function issueInProject(
@@ -57,7 +59,7 @@ function readableTarget(actor: Actor, slug: string, workspaceId: number, issueId
       and p.deleted_at is null and p.archived_at is null and w.deleted_at is null
       and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null
       and not exists (select 1 from states s where s.id = i.state_id and (s."group" = 'triage' or s.is_triage = 1))
-      and (wm.role = 20 or pm.role >= 15 or p.guest_view_all_features = 1 or i.created_by_id = ${actor.userId}))`
+      and (wm.role = ${sqlRole(EUserRole.ADMIN)} or pm.role >= ${sqlRole(EUserRole.MEMBER)} or p.guest_view_all_features = 1 or i.created_by_id = ${actor.userId}))`
 }
 
 export async function listIssueRelations(
@@ -153,7 +155,7 @@ export async function createIssueRelations(
   raw: IssueRelationCreateExt
 ) {
   const input = parseInput(issueRelationCreateExtSchema, raw)
-  await requireProjectAccess(db, actor, slug, projectId, 15)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const issue = await getIssue(db, actor, slug, projectId, issueId)
   await visibleIssue(db, actor, slug, issue.workspaceId, issueId)
   for (const id of input.issues) {
@@ -214,7 +216,7 @@ export async function createIssueRelations(
   ])
   const inserted = results.slice(0, statements.length).flatMap((result, index) => (index % 2 === 0 && Array.isArray(result) ? result : []))
   if (!inserted.length) {
-    await requireProjectAccess(db, actor, slug, projectId, 15)
+    await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
     await visibleIssue(db, actor, slug, issue.workspaceId, issueId)
     for (const id of input.issues) await visibleIssue(db, actor, slug, issue.workspaceId, id)
   }
@@ -229,7 +231,7 @@ export async function removeIssueRelation(
   issueId: number,
   relatedId: number
 ) {
-  await requireProjectAccess(db, actor, slug, projectId, 15)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const source = await getIssue(db, actor, slug, projectId, issueId)
   await visibleIssue(db, actor, slug, source.workspaceId, issueId)
   await visibleIssue(db, actor, slug, source.workspaceId, relatedId)

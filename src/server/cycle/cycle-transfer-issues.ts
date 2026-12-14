@@ -7,6 +7,7 @@ import { cycleDistributions } from '@/server/cycle/progress'
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export async function transferCycleIssues(
   db: LancityDb,
@@ -16,7 +17,7 @@ export async function transferCycleIssues(
   cycleId: number,
   destinationId: number
 ) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   if (cycleId === destinationId)
     throw new ServiceError(400, 'INVALID_DESTINATION', 'Choose a different destination cycle')
   const [source] = await db
@@ -98,7 +99,7 @@ export async function transferCycleIssues(
         join project_members pm on pm.project_id = p.id and pm.workspace_id = w.id and pm.member_id = ?
         where p.id = ? and w.id = ? and w.slug = ? and p.deleted_at is null and p.archived_at is null and w.deleted_at is null
           and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null
-          and (pm.role >= 15 or wm.role = 20)) returning id`
+          and (pm.role >= ${EUserRole.MEMBER} or wm.role = ${EUserRole.ADMIN})) returning id`
       )
       .bind(
         cycleId,

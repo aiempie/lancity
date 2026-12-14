@@ -220,14 +220,14 @@ export function jsonToHtml(node: PmNode): string {
     case 'table':
       return `<table${dataId(attrs)}><tbody>${inner}</tbody></table>`
     case 'tableRow':
-      return `<tr${attribute('background', attrs?.background)}${attribute('textcolor', attrs?.textColor)}${colorStyle(attrs?.background, attrs?.textColor)}>${inner}</tr>`
+      return `<tr${attribute('data-background', cssColor(attrs?.background))}${attribute('textcolor', attrs?.textColor)}${colorStyle(attrs?.background, attrs?.textColor)}>${inner}</tr>`
     case 'tableHeader':
     case 'tableCell': {
       const tag = node.type === 'tableHeader' ? 'th' : 'td'
       const colwidth = Array.isArray(attrs?.colwidth) ? attrs.colwidth.join(',') : attrs?.colwidth
       return (
         `<${tag}${attribute('colspan', attrs?.colspan)}${attribute('rowspan', attrs?.rowspan)}${attribute('colwidth', colwidth)}` +
-        `${attribute('background', attrs?.background)}${attribute('textcolor', attrs?.textColor)}` +
+        `${attribute('data-background', cssColor(attrs?.background))}${attribute('textcolor', attrs?.textColor)}` +
         `${colorStyle(attrs?.background, attrs?.textColor)}>${inner}</${tag}>`
       )
     }
@@ -333,7 +333,9 @@ function classify(tag: string, a: Record<string, string>): { node?: PmNode; mark
     case 'table':
       return { node: withAttrs('table', { id }) }
     case 'tr':
-      return { node: withAttrs('tableRow', { background: a.background, textColor: a.textcolor }) }
+      return {
+        node: withAttrs('tableRow', { background: a['data-background'] ?? a.background, textColor: a.textcolor })
+      }
     case 'th':
     case 'td':
       return {
@@ -341,7 +343,7 @@ function classify(tag: string, a: Record<string, string>): { node?: PmNode; mark
           colspan: num(a.colspan, 1),
           rowspan: num(a.rowspan, 1),
           colwidth: a.colwidth ? a.colwidth.split(',').map(Number).filter(Number.isFinite) : undefined,
-          background: a.background,
+          background: a['data-background'] ?? a.background,
           ...(tag === 'td' ? { textColor: a.textcolor } : {})
         })
       }

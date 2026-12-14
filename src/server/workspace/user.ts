@@ -2,6 +2,7 @@ import { and, eq, isNull, sql, type SQL } from 'drizzle-orm'
 import { profiles } from '@/db/schema/identity'
 import { workspaceUserProperties, workspaces } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import { sanitizeCsvRow } from '@/server/export/csv-utils'
 import {
   getDefaultDisplayFilters,
@@ -12,6 +13,7 @@ import { pageEnvelope, pageWindow } from '@/server/workspace/pagination'
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import { STICKY_COMPACT_TYPES, type StickyCompactType } from '@/types/issue/view-schema'
 import type { UpdateWorkspaceUserProperties, WorkspaceUserIssuesQuery } from '@/types/workspace/schema'
 
@@ -42,7 +44,7 @@ export function visibleIssuesQ(userId: number, alias = 'i'): SQL {
   const a = sql.raw(alias)
   return sql`exists (select 1 from project_members vpm join projects vpr on vpr.id = vpm.project_id
     where vpm.project_id = ${a}.project_id and vpm.member_id = ${userId} and vpm.is_active = 1 and vpm.deleted_at is null
-      and (vpm.role > 5 or vpr.guest_view_all_features = 1 or ${a}.created_by_id = ${userId}))`
+      and (vpm.role > ${sqlRole(EUserRole.GUEST)} or vpr.guest_view_all_features = 1 or ${a}.created_by_id = ${userId}))`
 }
 
 const assignedQ = (userId: number, alias = 'i'): SQL =>
@@ -291,9 +293,9 @@ export async function getWorkspaceUserProfile(db: LancityDb, actor: Actor, slug:
       left join profiles pr on pr.user_id = u.id
       where wm.workspace_id = ${workspace.id} and wm.member_id = ${userId} and wm.is_active = 1 and wm.deleted_at is null`)
   if (!target) throw new ServiceError(404, 'MEMBER_NOT_FOUND', 'Workspace member not found')
-  const hideEmail = membership.role <= 5 && userId !== actor.userId
+  const hideEmail = membership.role <= EUserRole.GUEST && userId !== actor.userId
   const projectData =
-    membership.role >= 15
+    membership.role >= EUserRole.MEMBER
       ? await all(
           db,
           sql`select p.id, p.logo_props,
@@ -324,7 +326,7 @@ export async function getWorkspaceUserProfile(db: LancityDb, actor: Actor, slug:
 // Issue count of one project row `p` visible to the caller (_visible_issues_q with the caller's own project role).
 const countIssues = (callerId: number, condition: SQL): SQL =>
   sql`(select count(*) from issues i where i.project_id = p.id and i.archived_at is null and i.is_draft = 0 and i.deleted_at is null
-    and ${condition} and (p.guest_view_all_features = 1 or i.created_by_id = ${callerId} or mine.role > 5))`
+    and ${condition} and (p.guest_view_all_features = 1 or i.created_by_id = ${callerId} or mine.role > ${sqlRole(EUserRole.GUEST)}))`
 
 const HIDDEN_FIELDS = ['comment', 'vote', 'reaction', 'draft']
 function activityWhere(actor: Actor, workspaceId: number, userId: number, extra: SQL[] = []): SQL {
@@ -347,7 +349,7 @@ export async function getWorkspaceUserActivity(
   userId: number,
   query: { cursor?: string; per_page: number; order_by: string; project?: string[] }
 ) {
-  const { workspace } = await getWorkspace(db, actor, slug, 15)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   const projectIds = ints(query.project ?? [])
   const where = activityWhere(actor, workspace.id, userId, [
     sql`exists (select 1 from projects ap where ap.id = a.project_id and ap.archived_at is null)`,
@@ -549,7 +551,7 @@ export async function exportWorkspaceUserActivity(
   userId: number,
   date: string
 ) {
-  const { workspace } = await getWorkspace(db, actor, slug, 15)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   const rows = await all(
     db,
     sql`select coalesce(u.username, u.name) as actor_name, p.identifier, i.sequence_id, p.name as project_name,

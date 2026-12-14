@@ -8,6 +8,14 @@ export function proxy(request: NextRequest) {
   const isPublic = publicPaths.some(
     ({ path, includeSubpaths }) => pathname === path || (includeSubpaths && pathname.startsWith(`${path}/`))
   )
+  // Shared chat documents: kept out of search engines, caches and the Referer of links they open.
+  if (pathname === linkto.sharedDocuments || pathname.startsWith(`${linkto.sharedDocuments}/`)) {
+    const response = NextResponse.next()
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+    response.headers.set('Referrer-Policy', 'no-referrer')
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
+  }
   if (isPublic) return NextResponse.next()
 
   if (getSessionCookie(request, { cookiePrefix: authCookiePrefix })) {

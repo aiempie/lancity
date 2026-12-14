@@ -1,4 +1,5 @@
 import { and, count, eq, isNull } from 'drizzle-orm'
+import { aiAgents } from '@/db/schema/ai'
 import { instances } from '@/db/schema/instance'
 import { workspaces } from '@/db/schema/workspace'
 import { getEnv } from '@/server/common/env'
@@ -87,12 +88,14 @@ export async function getInstanceInfo(db: LancityDb, env: Record<string, unknown
       ENABLE_MAGIC_LINK_LOGIN: text('ENABLE_MAGIC_LINK_LOGIN') ?? '1',
       ENABLE_EMAIL_PASSWORD: text('ENABLE_EMAIL_PASSWORD') ?? '1',
       SLACK_CLIENT_ID: text('SLACK_CLIENT_ID'),
-      UNSPLASH_ACCESS_KEY: text('UNSPLASH_ACCESS_KEY') ?? '',
-      LLM_API_KEY: text('LLM_API_KEY') ?? ''
+      UNSPLASH_ACCESS_KEY: text('UNSPLASH_ACCESS_KEY') ?? ''
     },
     env
   )
-  const [{ total }] = await db.select({ total: count() }).from(workspaces).where(isNull(workspaces.deletedAt))
+  const [[{ total }], [{ agents }]] = await Promise.all([
+    db.select({ total: count() }).from(workspaces).where(isNull(workspaces.deletedAt)),
+    db.select({ agents: count() }).from(aiAgents).where(eq(aiAgents.isActive, true))
+  ])
   const baseUrl = text('BETTER_AUTH_URL') ?? ''
   return {
     config: {
@@ -107,7 +110,8 @@ export async function getInstanceInfo(db: LancityDb, env: Record<string, unknown
       github_app_name: String(values.GITHUB_APP_NAME ?? ''),
       slack_client_id: values.SLACK_CLIENT_ID ?? null,
       has_unsplash_configured: Boolean(values.UNSPLASH_ACCESS_KEY),
-      has_llm_configured: Boolean(values.LLM_API_KEY),
+      // Lancity: AI runs on agents assigned per workspace (src/server/ai); this says whether any agent exists.
+      has_llm_configured: agents > 0,
       file_size_limit: Number(text('FILE_SIZE_LIMIT') ?? 5242880),
       // Mail goes through Gmail SMTP credentials (env) unless the admin stored EMAIL_HOST.
       is_smtp_configured: Boolean(values.EMAIL_HOST),

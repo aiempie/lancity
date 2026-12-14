@@ -5,7 +5,7 @@ import { intakeIssues } from '@/db/schema/planning'
 import { parseInput } from '@/server/api/v1/validation'
 import { ServiceError } from '@/server/common/errors'
 import { OffsetPaginator, paginate } from '@/server/common/pagination'
-import { requirePermission, ROLE } from '@/server/common/permissions'
+import { requirePermission, sqlRole } from '@/server/common/permissions'
 import { pickFields, fieldsFromQuery } from '@/server/common/serializers'
 import { issueEventBody, issueEventStatement, publishIssueEvent } from '@/server/issue/events'
 import { isRestrictedGuest } from '@/server/issue/access'
@@ -52,6 +52,7 @@ import {
   type CreateIntakeIssueInput,
   type UpdateIntakeIssueApiInput
 } from '@/types/planning/intake-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export type IntakeQuery = Record<string, string | undefined>
 type Statement = BatchItem<'sqlite'>
@@ -63,7 +64,7 @@ const NOT_ENABLED = "Intake is not enabled for this project enable it through th
 const ISSUE_MODEL = { table: issues, id: issues.id, createdById: issues.createdById, deletedAt: issues.deletedAt }
 
 async function intakeContext(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const access = await requireProjectAccess(db, actor, slug, projectId, 5)
+  const access = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const intake = await firstProjectIntake(db, access.workspace.id, projectId)
   return { ...access, intake }
 }
@@ -129,7 +130,7 @@ function linkStatements(db: LancityDb, actor: Actor, issueId: SQL<number>, label
     statements.push(
       db.insert(issueAssignees).select(
         sql`select null, ${nowMs}, ${nowMs}, ${actor.userId}, ${actor.userId}, pm.member_id, i.id, i.project_id, i.workspace_id, null
-          from issues i join project_members pm on pm.project_id = i.project_id and pm.is_active = 1 and pm.deleted_at is null and pm.role >= 15
+          from issues i join project_members pm on pm.project_id = i.project_id and pm.is_active = 1 and pm.deleted_at is null and pm.role >= ${sqlRole(EUserRole.MEMBER)}
           where i.id = ${issueId} and pm.member_id in (select value from json_each(${JSON.stringify(assigneeIds)}))`
       )
     )
@@ -226,7 +227,7 @@ async function insertIntakeIssue(
         '$.issueId', ${createdIssueId}, '$.intake', (select id from intake_issues where issue_id = ${createdIssueId} and intake_id = ${intakeId}))`)
     ])
   } catch (error) {
-    await requireProjectAccess(db, actor, slug, projectId, 5)
+    await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
     throw error
   }
   const [row] = results[2] as IntakeIssueRow[]
@@ -502,15 +503,15 @@ export async function updateIntakeIssue(
   const input = parseInput(updateIntakeIssueInputSchema, raw)
   const ctx = await intakeContext(db, actor, slug, projectId)
   const intake = requireIntake(ctx.intake)
-  await requirePermission(db, actor, { slug, projectId, pk: issueId }, [ROLE.ADMIN], {
+  await requirePermission(db, actor, { slug, projectId, pk: issueId }, [EUserRole.ADMIN], {
     creator: true,
     model: ISSUE_MODEL
   })
   const row = await findIntakeIssue(db, intake.id, projectId, issueId)
   if (!row) throw new ServiceError(404, 'INTAKE_ISSUE_NOT_FOUND', 'The required object does not exist.')
   const role = ctx.membership.role
-  const workspaceAdmin = ctx.workspaceMembership.role === ROLE.ADMIN
-  if (role <= ROLE.GUEST && !workspaceAdmin && row.createdById !== actor.userId)
+  const workspaceAdmin = ctx.workspaceMembership.role === EUserRole.ADMIN
+  if (role <= EUserRole.GUEST && !workspaceAdmin && row.createdById !== actor.userId)
     throw new ServiceError(400, 'CANNOT_EDIT_INTAKE', 'You cannot edit intake issues')
   await applyIntakeUpdate(
     db,
@@ -521,8 +522,8 @@ export async function updateIntakeIssue(
       projectId,
       timezone: ctx.project.timezone,
       row,
-      canEditIntake: role > ROLE.MEMBER || workspaceAdmin,
-      guestIssueEdit: role <= ROLE.GUEST
+      canEditIntake: role > EUserRole.MEMBER || workspaceAdmin,
+      guestIssueEdit: role <= EUserRole.GUEST
     },
     // The app serializer writes status, duplicate_to, snoozed_till and source only.
     { ...input, source_email: undefined }
@@ -549,7 +550,7 @@ async function removeIntakeIssue(db: LancityDb, actor: Actor, slug: string, proj
 export async function deleteIntakeIssue(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
   const ctx = await intakeContext(db, actor, slug, projectId)
   const intake = requireIntake(ctx.intake)
-  await requirePermission(db, actor, { slug, projectId, pk: issueId }, [ROLE.ADMIN], {
+  await requirePermission(db, actor, { slug, projectId, pk: issueId }, [EUserRole.ADMIN], {
     creator: true,
     model: ISSUE_MODEL
   })
@@ -658,11 +659,11 @@ export async function updateIntakeIssueApi(
   if (!row) throw new ServiceError(404, 'INTAKE_ISSUE_NOT_FOUND', 'The required object does not exist.')
   const role = ctx.membership.role
   // Guests edit only items they created; members and admins reach the creator / admin rule below.
-  if (role <= ROLE.GUEST && row.createdById !== actor.userId)
+  if (role <= EUserRole.GUEST && row.createdById !== actor.userId)
     throw new ServiceError(400, 'CANNOT_EDIT_INTAKE', 'You cannot edit intake work items')
   const [issue] = await db.select({ createdById: issues.createdById }).from(issues).where(eq(issues.id, issueId))
-  const workspaceAdmin = ctx.workspaceMembership.role === ROLE.ADMIN
-  if (!(role === ROLE.ADMIN || issue?.createdById === actor.userId || workspaceAdmin))
+  const workspaceAdmin = ctx.workspaceMembership.role === EUserRole.ADMIN
+  if (!(role === EUserRole.ADMIN || issue?.createdById === actor.userId || workspaceAdmin))
     throw new ServiceError(403, 'FORBIDDEN', 'Only admin or creator can update the work item')
   await applyIntakeUpdate(
     db,
@@ -673,8 +674,8 @@ export async function updateIntakeIssueApi(
       projectId,
       timezone: ctx.project.timezone,
       row,
-      canEditIntake: role > ROLE.MEMBER,
-      guestIssueEdit: role <= ROLE.GUEST
+      canEditIntake: role > EUserRole.MEMBER,
+      guestIssueEdit: role <= EUserRole.GUEST
     },
     input
   )
@@ -698,7 +699,7 @@ export async function deleteIntakeIssueApi(
   if (row.createdById !== actor.userId && (await isRestrictedGuest(db, actor.userId, projectId, slug)))
     throw new ServiceError(404, 'INTAKE_ISSUE_NOT_FOUND', 'The required object does not exist.')
   const [issue] = await db.select({ createdById: issues.createdById }).from(issues).where(eq(issues.id, issueId))
-  const admin = ctx.membership.role === ROLE.ADMIN || ctx.workspaceMembership.role === ROLE.ADMIN
+  const admin = ctx.membership.role === EUserRole.ADMIN || ctx.workspaceMembership.role === EUserRole.ADMIN
   if (!(issue?.createdById === actor.userId || admin))
     throw new ServiceError(403, 'FORBIDDEN', 'Only admin or creator can delete the work item')
   await removeIntakeIssue(db, actor, slug, projectId, row)

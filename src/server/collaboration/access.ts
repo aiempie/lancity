@@ -5,9 +5,11 @@ import { profiles } from '@/db/schema/identity'
 import { projectMembers, projects, workspaceMembers, workspaces } from '@/db/schema/workspace'
 import { AppError } from '@/server/collaboration/errors'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { PageLiveAction } from '@/types/content/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export async function getPageLiveAccess(
   db: LancityDb,
@@ -17,7 +19,7 @@ export async function getPageLiveAccess(
   action: PageLiveAction
 ) {
   const owner = eq(pages.ownedById, actor.userId)
-  const readOnly = sql<boolean>`not (${owner}) and ${projectMembers.role} = 5`
+  const readOnly = sql<boolean>`not (${owner}) and ${projectMembers.role} = ${sqlRole(EUserRole.GUEST)}`
   const [link] = await db
     .select({ projectId: projects.id, readOnly: readOnly.mapWith(Boolean) })
     .from(projectPages)
@@ -50,7 +52,7 @@ export async function getPageLiveAccess(
         isNull(projectMembers.deletedAt),
         or(
           owner,
-          and(eq(pages.access, 0), or(sql`${projectMembers.role} >= 15`, eq(projects.guestViewAllFeatures, true)))
+          and(eq(pages.access, 0), or(sql`${projectMembers.role} >= ${sqlRole(EUserRole.MEMBER)}`, eq(projects.guestViewAllFeatures, true)))
         ),
         action === 'edit' ? sql`not (${readOnly})` : undefined
       )

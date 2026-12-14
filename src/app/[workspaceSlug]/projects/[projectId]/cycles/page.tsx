@@ -12,6 +12,7 @@ import {
   loadProjectOptions
 } from '@/server/web/context'
 import { firstParam } from '@/types/common/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function CyclesPage({
   params,
@@ -63,7 +64,7 @@ export default async function CyclesPage({
           scope={{ slug: workspaceSlug, projectId: project.id }}
           cycles={cycles}
           archived={archived}
-          canEdit={(project.memberRole ?? 0) >= 15}
+          canEdit={(project.memberRole ?? 0) >= EUserRole.MEMBER}
           active={active}
         />
       </PageBody>

@@ -3,6 +3,7 @@ import { projectMembers, projects, workspaceMembers, workspaces } from '@/db/sch
 import { ServiceError } from '@/server/common/errors'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Project entities require active membership even when project metadata is publicly visible within the workspace. */
 export async function requireProjectAccess(
@@ -10,7 +11,7 @@ export async function requireProjectAccess(
   actor: Actor,
   workspaceSlug: string,
   projectId: number,
-  minimumRole: 5 | 15 | 20 = 5
+  minimumRole: EUserRole = EUserRole.GUEST
 ) {
   const [row] = await db
     .select({
@@ -47,7 +48,7 @@ export async function requireProjectAccess(
     )
     .limit(1)
   if (!row) throw new ServiceError(404, 'PROJECT_NOT_FOUND', 'Project not found')
-  const role = row.workspaceMembership.role === 20 ? 20 : row.membership.role
+  const role = row.workspaceMembership.role === EUserRole.ADMIN ? EUserRole.ADMIN : row.membership.role
   if (role < minimumRole) throw new ServiceError(403, 'FORBIDDEN', 'Insufficient project permissions')
   return row
 }
@@ -96,20 +97,22 @@ export async function loadProjectAccess(
 export function hasPermissionProjectBasePermission(access: ProjectAccess, mode: AccessMode) {
   if (access.workspaceRole === null) return false
   if (mode === 'read') return true
-  if (mode === 'create') return access.workspaceRole >= 15
-  return access.projectRole === 20 || (access.projectRole !== null && access.workspaceRole === 20)
+  if (mode === 'create') return access.workspaceRole >= EUserRole.MEMBER
+  return (
+    access.projectRole === EUserRole.ADMIN || (access.projectRole !== null && access.workspaceRole === EUserRole.ADMIN)
+  )
 }
 
 /** PD-0282 `ProjectArchiveUnarchivePermission`: project admin or member, or any project member who is a workspace admin. */
 export function hasPermissionProjectArchiveUnarchivePermission(access: ProjectAccess) {
   if (access.workspaceRole === null || access.projectRole === null) return false
-  return access.projectRole >= 15 || access.workspaceRole === 20
+  return access.projectRole >= EUserRole.MEMBER || access.workspaceRole === EUserRole.ADMIN
 }
 
 /** PD-0283 / PD-1970 `ProjectMemberPermission`: any member reads, project admins and members write. */
 export function hasPermissionProjectMemberPermission(access: ProjectAccess, mode: AccessMode) {
   if (access.projectRole === null) return false
-  return mode === 'read' || access.projectRole >= 15
+  return mode === 'read' || access.projectRole >= EUserRole.MEMBER
 }
 
 /** PD-0284 / PD-1971 `ProjectEntityPermission`: same rules as the member permission. */
@@ -119,7 +122,9 @@ export function hasPermissionProjectEntityPermission(access: ProjectAccess, mode
 
 /** PD-0285 / PD-1972 `ProjectAdminPermission`. */
 export function hasPermissionProjectAdminPermission(access: ProjectAccess) {
-  return access.projectRole === 20 || (access.projectRole !== null && access.workspaceRole === 20)
+  return (
+    access.projectRole === EUserRole.ADMIN || (access.projectRole !== null && access.workspaceRole === EUserRole.ADMIN)
+  )
 }
 
 /** PD-0286 / PD-1973 `ProjectLitePermission`: any active project member. */

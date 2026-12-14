@@ -5,6 +5,7 @@ import { buildOrderBy, buildSearchCondition } from '@/server/common/filters'
 import type { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 type ProjectAccess = Awaited<ReturnType<typeof requireProjectAccess>>
 
@@ -19,7 +20,7 @@ export const PAGE_ORDER_BY_ALLOWLIST = {
 /** Pages the actor may see: guests without `guest_view_all_features` see only their own, others own or public. */
 export function pageVisibility(actor: Actor, access: ProjectAccess): SQL {
   const owner = eq(pages.ownedById, actor.userId)
-  return access.membership.role === 5 && !access.project.guestViewAllFeatures
+  return access.membership.role === EUserRole.GUEST && !access.project.guestViewAllFeatures
     ? owner
     : (or(owner, eq(pages.access, 0)) as SQL)
 }

@@ -36,7 +36,8 @@ test('the single baseline migration sets up a new database with search folding a
     for (const statement of readFileSync('drizzle/0000_init.sql', 'utf8').split('--> statement-breakpoint'))
       if (statement.trim()) db.exec(statement)
     const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8')).entries.map(entry => entry.tag)
-    assert.deepEqual(journal, ['0000_init'])
+    // Later schema changes add migrations after the baseline (README, "Schema database").
+    assert.equal(journal[0], '0000_init')
     assert.equal(db.prepare('SELECT count(*) AS n FROM search_case_mapping').get().n, 1488)
     assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger'").get().n, 39)
     db.exec(`INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (1, 'Admin', 'a@x.test', 1, 1, 1);

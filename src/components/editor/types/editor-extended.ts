@@ -9,7 +9,8 @@ export type IEditorPropsExtended = {
 
 export type ICollaborativeDocumentEditorPropsExtended = unknown
 
-export type TExtendedEditorCommands = never
+/** Lancity: `ai` opens the AI menu (`/` command, see `aiSlashCommand`). */
+export type TExtendedEditorCommands = 'ai'
 
 export type TExtendedCommandExtraProps = unknown
 

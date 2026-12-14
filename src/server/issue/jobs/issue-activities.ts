@@ -27,6 +27,7 @@ import { enqueueJob } from '@/server/common/jobs'
 import { enqueueOutboxChild } from '@/server/common/outbox'
 import type { LancityDb } from '@/types/database/schema'
 import { issueActivityJobSchema } from '@/types/issue/issue-background-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 type Data = Record<string, unknown>
 type NewActivity = typeof issueActivities.$inferInsert
@@ -276,7 +277,7 @@ export const trackAssignees: Tracker = async (ctx, requested, current) => {
   for (const raw of [...requestedAssignees].filter(x => !currentAssignees.has(x))) {
     const id = toId(raw)
     if (id === null) continue
-    // Same rule as the issue create serializer: active project members with role >= MEMBER (15).
+    // Same rule as the issue create serializer: active project members with role >= `EUserRole.MEMBER`.
     const [assignee] = await ctx.db
       .select({ id: user.id, name: displayName })
       .from(user)
@@ -285,7 +286,7 @@ export const trackAssignees: Tracker = async (ctx, requested, current) => {
         and(
           eq(user.id, id),
           eq(projectMembers.projectId, ctx.projectId),
-          gte(projectMembers.role, 15),
+          gte(projectMembers.role, EUserRole.MEMBER),
           eq(projectMembers.isActive, true),
           isNull(projectMembers.deletedAt)
         )

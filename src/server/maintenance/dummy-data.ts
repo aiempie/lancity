@@ -7,6 +7,7 @@ import { projectIdentifiers, projectMembers, projects, workspaces } from '@/db/s
 import { memberDefaults, userPropertyInsert } from '@/server/project/model-rules'
 import type { LancityDb } from '@/types/database/schema'
 import type { DummyDataInput } from '@/types/instance/maintenance-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Seedable random source so tests are repeatable (upstream uses `random` and Faker). */
 export type Rng = () => number
@@ -101,7 +102,7 @@ export async function createProject(db: LancityDb, ctx: Ctx): Promise<Project> {
       projectId: project.id,
       workspaceId: ctx.workspaceId,
       memberId: ctx.userId,
-      role: 20,
+      role: EUserRole.ADMIN,
       ...memberDefaults(),
       createdById: ctx.userId
     })
@@ -124,7 +125,7 @@ export async function createProjectMembers(db: LancityDb, ctx: Ctx, project: Pro
           projectId: project.id,
           workspaceId: ctx.workspaceId,
           memberId: person.id,
-          role: 20,
+          role: EUserRole.ADMIN,
           ...memberDefaults(),
           sortOrder: randint(ctx.rng, 0, 65535)
         })

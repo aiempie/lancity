@@ -10,6 +10,7 @@ import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { ModuleListQuery } from '@/types/planning/module-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /**
  * PD-0661 `ModuleArchiveUnarchiveEndpoint.get`: the archived modules of the project, or one archived module with its
@@ -51,7 +52,7 @@ export async function setModuleArchived(
   moduleId: number,
   archived: boolean
 ) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const [item] = await db
     .select()
     .from(modules)

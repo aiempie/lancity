@@ -1,9 +1,10 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { pages, projectPages } from '@/db/schema/content'
 import { projectMembers, workspaces } from '@/db/schema/workspace'
-import { ROLE } from '@/server/common/permissions'
+
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /**
  * Port of upstream/app/permissions/page.py `ProjectPagePermission` (and its copy in utils/permissions/page.py).
@@ -15,9 +16,9 @@ const SAFE_METHODS: readonly string[] = ['GET', 'HEAD', 'OPTIONS']
 
 /** PD-0279, PD-1967. */
 export function checkProjectActionAccess(method: string, role: number): boolean {
-  if (method === 'POST' || method === 'PUT' || method === 'PATCH') return role === ROLE.ADMIN || role === ROLE.MEMBER
-  if (SAFE_METHODS.includes(method)) return role === ROLE.ADMIN || role === ROLE.MEMBER || role === ROLE.GUEST
-  if (method === 'DELETE') return role === ROLE.ADMIN
+  if (method === 'POST' || method === 'PUT' || method === 'PATCH') return role === EUserRole.ADMIN || role === EUserRole.MEMBER
+  if (SAFE_METHODS.includes(method)) return role === EUserRole.ADMIN || role === EUserRole.MEMBER || role === EUserRole.GUEST
+  if (method === 'DELETE') return role === EUserRole.ADMIN
   return false
 }
 
@@ -81,7 +82,7 @@ export async function hasPermissionProjectPagePermission(
       .limit(1)
     if (!page) return false
     if (page.ownedById === actor.userId) return true
-    if (role === ROLE.GUEST && !scope.guestViewAllFeatures) return false
+    if (role === EUserRole.GUEST && !scope.guestViewAllFeatures) return false
     if (page.access === 1) return hasPrivatePageActionAccess()
   }
   return hasPublicPageActionAccess(scope.method, role)

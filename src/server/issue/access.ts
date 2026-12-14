@@ -3,9 +3,11 @@ import { projectMembers, workspaceMembers, workspaces } from '@/db/schema/worksp
 import { ServiceError } from '@/server/common/errors'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { sqlRole } from '@/server/common/permissions'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Active workspace membership by slug. Every workspace-wide issue read starts here. */
-export async function requireWorkspaceBySlug(db: LancityDb, actor: Actor, slug: string, minimumRole = 5) {
+export async function requireWorkspaceBySlug(db: LancityDb, actor: Actor, slug: string, minimumRole = EUserRole.GUEST) {
   const [row] = await db
     .select({ workspace: workspaces, membership: workspaceMembers })
     .from(workspaces)
@@ -80,7 +82,7 @@ export async function isProjectOrWorkspaceAdmin(db: LancityDb, userId: number, p
       )
     )
     .limit(1)
-  return Boolean(row && (row.role === 20 || row.workspaceRole === 20))
+  return Boolean(row && (row.role === EUserRole.ADMIN || row.workspaceRole === EUserRole.ADMIN))
 }
 
 /**
@@ -92,7 +94,7 @@ export async function isRestrictedGuest(db: LancityDb, userId: number, projectId
     join projects p on p.id = pm.project_id and p.workspace_id = pm.workspace_id
     join workspaces w on w.id = p.workspace_id
     where w.slug = ${slug} and pm.project_id = ${projectId} and pm.member_id = ${userId}
-      and pm.is_active = 1 and pm.deleted_at is null and pm.role = 5 and p.guest_view_all_features = 0 limit 1`)
+      and pm.is_active = 1 and pm.deleted_at is null and pm.role = ${sqlRole(EUserRole.GUEST)} and p.guest_view_all_features = 0 limit 1`)
   return rows.length > 0
 }
 
@@ -113,5 +115,5 @@ export async function guestCannotViewIssue(
 export function visibleIssueSql(userId: number) {
   return sql`exists (select 1 from project_members vpm join projects vp on vp.id = vpm.project_id
     where vpm.project_id = issues.project_id and vpm.member_id = ${userId} and vpm.is_active = 1 and vpm.deleted_at is null
-      and (vpm.role > 5 or vp.guest_view_all_features = 1 or issues.created_by_id = ${userId}))`
+      and (vpm.role > ${sqlRole(EUserRole.GUEST)} or vp.guest_view_all_features = 1 or issues.created_by_id = ${userId}))`
 }

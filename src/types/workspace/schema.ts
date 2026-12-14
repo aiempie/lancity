@@ -17,6 +17,7 @@ import {
   workspaces
 } from '@/db/schema/workspace'
 import { jsonValueSchema } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export const workspaceSchema = createSelectSchema(workspaces).strict()
 export const workspaceInsertSchema = createInsertSchema(workspaces).omit({ id: true }).strict()
@@ -24,7 +25,7 @@ export type Workspace = z.infer<typeof workspaceSchema>
 export type WorkspaceInsert = z.infer<typeof workspaceInsertSchema>
 
 const workspaceMemberFields = {
-  role: () => z.literal([20, 15, 5]),
+  role: () => z.enum(EUserRole),
   viewProps: () => jsonValueSchema,
   defaultProps: () => jsonValueSchema,
   issueProps: () => jsonValueSchema,
@@ -40,7 +41,7 @@ export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>
 export type WorkspaceMemberInsert = z.infer<typeof workspaceMemberInsertSchema>
 
 const workspaceMemberInviteFields = {
-  role: () => z.literal([20, 15, 5])
+  role: () => z.enum(EUserRole)
 }
 export const workspaceMemberInviteSchema = createSelectSchema(
   workspaceMemberInvites,
@@ -140,7 +141,7 @@ export type ProjectIdentifier = z.infer<typeof projectIdentifierSchema>
 export type ProjectIdentifierInsert = z.infer<typeof projectIdentifierInsertSchema>
 
 const projectMemberFields = {
-  role: () => z.literal([20, 15, 5]),
+  role: () => z.enum(EUserRole),
   viewProps: () => jsonValueSchema,
   defaultProps: () => jsonValueSchema,
   preferences: () => jsonValueSchema
@@ -153,7 +154,7 @@ export type ProjectMember = z.infer<typeof projectMemberSchema>
 export type ProjectMemberInsert = z.infer<typeof projectMemberInsertSchema>
 
 const projectMemberInviteFields = {
-  role: () => z.literal([20, 15, 5])
+  role: () => z.enum(EUserRole)
 }
 export const projectMemberInviteSchema = createSelectSchema(projectMemberInvites, projectMemberInviteFields).strict()
 export const projectMemberInviteInsertSchema = createInsertSchema(projectMemberInvites, projectMemberInviteFields)
@@ -241,6 +242,7 @@ export const restrictedWorkspaceSlugs = new Set([
   'register',
   'account',
   'assets',
+  'artifact',
   '_next',
   '_vinext'
 ])
@@ -278,11 +280,11 @@ export const updateWorkspaceInputSchema = z
   })
   .strict()
   .refine(value => Object.keys(value).length > 0, 'No changes supplied')
-export const updateWorkspaceMemberInputSchema = z.object({ role: z.literal([5, 15, 20]) }).strict()
+export const updateWorkspaceMemberInputSchema = z.object({ role: z.enum(EUserRole) }).strict()
 export const workspaceMemberIdSchema = z.coerce.number().int().positive().safe()
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceInputSchema>
 export type UpdateWorkspaceInput = z.infer<typeof updateWorkspaceInputSchema>
-export type WorkspaceRole = 5 | 15 | 20
+export type WorkspaceRole = EUserRole
 
 export const createWorkspaceInvitationSchema = z
   .object({
@@ -290,11 +292,11 @@ export const createWorkspaceInvitationSchema = z
       .email()
       .max(255)
       .transform(value => value.trim().toLowerCase()),
-    role: z.literal([5, 15, 20]).default(5),
+    role: z.enum(EUserRole).default(EUserRole.GUEST),
     message: z.string().max(2000).nullable().optional()
   })
   .strict()
-export const updateWorkspaceInvitationSchema = z.object({ role: z.literal([5, 15, 20]) }).strict()
+export const updateWorkspaceInvitationSchema = z.object({ role: z.enum(EUserRole) }).strict()
 export const respondWorkspaceInvitationSchema = z.object({ accepted: z.boolean() }).strict()
 export type CreateWorkspaceInvitationInput = z.output<typeof createWorkspaceInvitationSchema>
 
@@ -384,7 +386,7 @@ export type CreateWorkspaceFavorite = z.output<typeof createWorkspaceFavoriteSch
 export type UpdateWorkspaceFavorite = z.output<typeof updateWorkspaceFavoriteSchema>
 
 const positiveId = z.coerce.number().int().positive().safe()
-const roleSchema = z.literal([5, 15, 20])
+const roleSchema = z.enum(EUserRole)
 
 // Workspace list filters (search by name, filter by owner).
 export const workspaceListQuerySchema = z.object({
@@ -401,14 +403,14 @@ export const workspaceInviteApiValidateEmail = z
   .transform(value => value.trim().toLowerCase())
 export const workspaceInviteApiValidateRole = roleSchema
 export const workspaceInviteApiInputSchema = z
-  .object({ email: workspaceInviteApiValidateEmail, role: workspaceInviteApiValidateRole.default(5) })
+  .object({ email: workspaceInviteApiValidateEmail, role: workspaceInviteApiValidateRole.default(EUserRole.GUEST) })
   .strict()
 
 // app/views/workspace/invite.py create(): `emails` is a list of { email, role }.
 export const createWorkspaceInvitationsBulkSchema = z
   .object({
     emails: z
-      .array(z.object({ email: workspaceInviteApiValidateEmail, role: roleSchema.default(5) }).strict())
+      .array(z.object({ email: workspaceInviteApiValidateEmail, role: roleSchema.default(EUserRole.GUEST) }).strict())
       .min(1)
       .max(100)
   })

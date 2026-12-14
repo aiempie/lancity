@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, exists, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { issueViews, userFavorites } from '@/db/schema/notification'
 import { issueFilterSet, ComplexFilterBackend } from '@/server/common/filters'
+import { sqlRole } from '@/server/common/permissions'
 import { LIVE_ISSUES } from '@/server/issue/list'
 import { issueFilters, sanitizeOrderBy } from '@/server/issue/filter'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** `VIEW_ORDER_BY_ALLOWLIST` of `order_queryset.py`. */
 const VIEW_ORDER_COLUMNS = { created_at: issueViews.createdAt, updated_at: issueViews.updatedAt, name: issueViews.name }
@@ -106,9 +108,9 @@ export function getProjectPermissionFiltersWorkspaceViewIssues(userId: number): 
   return sql`exists (select 1 from project_members vpm join projects vp on vp.id = vpm.project_id
     where vpm.project_id = issues.project_id and vpm.member_id = ${userId} and vpm.is_active = 1 and vpm.deleted_at is null
       and vp.deleted_at is null
-      and ((vpm.role = 5 and vp.guest_view_all_features = 1)
-        or (vpm.role = 5 and vp.guest_view_all_features = 0 and issues.created_by_id = ${userId})
-        or vpm.role > 5))`
+      and ((vpm.role = ${sqlRole(EUserRole.GUEST)} and vp.guest_view_all_features = 1)
+        or (vpm.role = ${sqlRole(EUserRole.GUEST)} and vp.guest_view_all_features = 0 and issues.created_by_id = ${userId})
+        or vpm.role > ${sqlRole(EUserRole.GUEST)}))`
 }
 
 /**

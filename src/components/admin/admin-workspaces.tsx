@@ -1,10 +1,11 @@
 'use client'
 
-import { PlusIcon } from '@phosphor-icons/react'
+import { PlusIcon, SparkleIcon } from '@phosphor-icons/react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { SettingRow } from '@/components/admin/admin-fields'
+import { WorkspaceAgentsDialog } from '@/components/admin/ai/workspace-agents-dialog'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/custom/link'
 import { TableLayout } from '@/components/ui/custom/table-layout'
@@ -28,6 +29,7 @@ export function AdminWorkspaces({ data }: { data: AdminWorkspacesPage }) {
   const { pending, run } = useServerAction()
   const [search, setSearch] = useState(data.search)
   const typed = useRef(false)
+  const [agentsFor, setAgentsFor] = useState<{ id: number; name: string } | null>(null)
 
   // Search after a short pause in typing, back on the first page.
   useEffect(() => {
@@ -93,6 +95,9 @@ export function AdminWorkspaces({ data }: { data: AdminWorkspacesPage }) {
                 <TableHead className='w-24 text-right'>{t('projects')}</TableHead>
                 <TableHead className='w-24 text-right'>{t('members')}</TableHead>
                 <TableHead className='w-32'>{t('created')}</TableHead>
+                <TableHead className='w-28'>
+                  <span className='sr-only'>{t('aiAgents')}</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -120,11 +125,21 @@ export function AdminWorkspaces({ data }: { data: AdminWorkspacesPage }) {
                     <TableCell className='text-right tabular-nums'>{row.totalProjects}</TableCell>
                     <TableCell className='text-right tabular-nums'>{row.totalMembers}</TableCell>
                     <TableCell>{format.dateTime(new Date(row.createdAt), { dateStyle: 'medium' })}</TableCell>
+                    <TableCell className='text-right'>
+                      <Button
+                        size='sm'
+                        variant='secondary'
+                        onClick={() => setAgentsFor({ id: row.id, name: row.name })}
+                      >
+                        <SparkleIcon />
+                        {t('aiAgents')}
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={5} className='py-10 text-center text-muted-foreground'>
+                  <TableCell colSpan={6} className='py-10 text-center text-muted-foreground'>
                     {data.search ? t('noResults') : t('empty')}
                   </TableCell>
                 </TableRow>
@@ -133,6 +148,7 @@ export function AdminWorkspaces({ data }: { data: AdminWorkspacesPage }) {
           </Table>
         </TableLayout>
       </div>
+      {agentsFor && <WorkspaceAgentsDialog workspace={agentsFor} onClose={() => setAgentsFor(null)} />}
     </div>
   )
 }

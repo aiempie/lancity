@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { VaultProvider } from '@/components/vault/vault-provider'
+import { AiEnabledProvider } from '@/components/ai/ai-enabled'
 import { AppSidebar } from '@/components/workspace/app-sidebar'
 import {
   loadCurrentUser,
@@ -8,20 +9,23 @@ import {
   loadProjects,
   loadUnreadNotificationCounts,
   loadWorkspace,
+  loadWorkspaceAiEnabled,
   loadWorkspaces
 } from '@/server/web/context'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Shell of every workspace page: sidebar on the left, page content on the right. */
 export default async function WorkspaceLayout({ params, children }: LayoutProps<'/[workspaceSlug]'>) {
   const { workspaceSlug } = await params
   const { workspace, role } = await loadWorkspace(workspaceSlug)
-  const [workspaces, projects, user, unread, cookieStore, vault] = await Promise.all([
+  const [workspaces, projects, user, unread, cookieStore, vault, aiEnabled] = await Promise.all([
     loadWorkspaces(),
     loadProjects(workspaceSlug),
     loadCurrentUser(),
     loadUnreadNotificationCounts(workspaceSlug),
     cookies(),
-    loadNoteVault()
+    loadNoteVault(),
+    loadWorkspaceAiEnabled(workspaceSlug)
   ])
   return (
     <SidebarProvider
@@ -57,13 +61,14 @@ export default async function WorkspaceLayout({ params, children }: LayoutProps<
           firstName: user.first_name,
           lastName: user.last_name
         }}
-        canCreateProject={role >= 15}
-        canViewAnalytics={role >= 15}
+        canCreateProject={role >= EUserRole.MEMBER}
+        canViewAnalytics={role >= EUserRole.MEMBER}
+        aiEnabled={aiEnabled}
         unreadNotifications={unread.all + unread.mentions}
       />
       <SidebarInset className='min-w-0'>
         <VaultProvider user={{ id: user.id, name: user.display_name, email: user.email }} initialRecord={vault}>
-          {children}
+          <AiEnabledProvider enabled={aiEnabled}>{children}</AiEnabledProvider>
         </VaultProvider>
       </SidebarInset>
     </SidebarProvider>

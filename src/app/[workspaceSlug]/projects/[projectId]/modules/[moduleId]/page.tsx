@@ -20,6 +20,7 @@ import {
   loadProjectOptions
 } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** A module: the project's issue layouts limited to the module's work items, with the module's own display settings. */
 export default async function ModulePage({
@@ -54,8 +55,8 @@ export default async function ModulePage({
       }}
       issues={issues}
       settings={settings}
-      canEdit={(project.memberRole ?? 0) >= 15}
-      isAdmin={project.memberRole === 20}
+      canEdit={(project.memberRole ?? 0) >= EUserRole.MEMBER}
+      isAdmin={project.memberRole === EUserRole.ADMIN}
       moduleId={module.id}
       basePath={linkto.projectModule(workspaceSlug, project.id, module.id)}
       currentUserId={actor.userId}

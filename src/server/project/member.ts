@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { user } from '@/db/schema/auth'
 import { projectMembers, projects, workspaceMembers, workspaces } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import { appOrigin, queueProjectMail } from '@/server/project/events'
 import { projectAdditionEmail } from '@/server/project/emails'
 import { memberDefaults, userPropertyInsert } from '@/server/project/model-rules'
@@ -17,6 +18,7 @@ import { notBot, queryProjectMember, queryProjectMemberPreference } from '@/serv
 import { pageEnvelope, pageWindow } from '@/server/workspace/pagination'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import type { ProjectRole, UpdateProjectMemberInput } from '@/types/project/schema'
 
 /** Personal columns of a membership row, only returned to the member who owns it. */
@@ -51,7 +53,7 @@ async function workspaceRoles(db: LancityDb, workspaceId: number, memberIds: num
 /** A project role cannot fall below an admin's workspace role nor exceed a guest's (PD-0033, PD-0034, PD-0770). */
 function assertRoleMatchesWorkspace(workspaceRole: number | undefined, role: number) {
   if (workspaceRole === undefined) throw new ServiceError(400, 'NOT_WORKSPACE_MEMBER', 'User is not an active workspace member')
-  if ((workspaceRole === 5 && role !== 5) || (workspaceRole === 20 && role !== 20))
+  if ((workspaceRole === EUserRole.GUEST && role !== EUserRole.GUEST) || (workspaceRole === EUserRole.ADMIN && role !== EUserRole.ADMIN))
     throw new ServiceError(400, 'INVALID_MEMBER_ROLE', 'Project role conflicts with workspace role')
 }
 
@@ -74,7 +76,7 @@ export async function listProjectMembers(db: LancityDb, actor: Actor, slug: stri
     createdAt: member.createdAt,
     name: member.name,
     image: member.image,
-    email: access.membership.role === 5 && member.memberId !== actor.userId ? null : member.email
+    email: access.membership.role === EUserRole.GUEST && member.memberId !== actor.userId ? null : member.email
   }))
 }
 
@@ -98,9 +100,9 @@ export async function getProjectMember(db: LancityDb, actor: Actor, slug: string
     createdAt: member.createdAt,
     name: member.name,
     image: member.image,
-    email: access.membership.role === 5 && !own ? null : member.email
+    email: access.membership.role === EUserRole.GUEST && !own ? null : member.email
   }
-  if (access.membership.role <= 5) return base
+  if (access.membership.role <= EUserRole.GUEST) return base
   return withoutPersonalFields(
     {
       ...base,
@@ -200,7 +202,7 @@ export async function addProjectMember(
   memberId: number,
   role: ProjectRole
 ) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 20)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   const [existing] = await db
     .select({ id: projectMembers.id })
     .from(projectMembers)
@@ -250,9 +252,9 @@ export async function patchProjectMember(
   id: number,
   input: UpdateProjectMemberInput
 ) {
-  const access = await requireProjectAccess(db, actor, slug, projectId, 20)
-  const isWorkspaceAdmin = access.workspaceMembership.role === 20
-  const requesterRole = isWorkspaceAdmin ? 20 : access.membership.role
+  const access = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
+  const isWorkspaceAdmin = access.workspaceMembership.role === EUserRole.ADMIN
+  const requesterRole = isWorkspaceAdmin ? EUserRole.ADMIN : access.membership.role
   const target = await findMemberRow(db, projectId, id)
   const own = target.memberId === actor.userId
   if (!own && PERSONAL_MEMBER_FIELDS.some(field => input[field] !== undefined))
@@ -303,8 +305,8 @@ export async function patchProjectMember(
  * higher role.
  */
 export async function deleteProjectMember(db: LancityDb, actor: Actor, slug: string, projectId: number, id: number) {
-  const access = await requireProjectAccess(db, actor, slug, projectId, 20)
-  const requesterRole = access.workspaceMembership.role === 20 ? 20 : access.membership.role
+  const access = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
+  const requesterRole = access.workspaceMembership.role === EUserRole.ADMIN ? EUserRole.ADMIN : access.membership.role
   const target = await findMemberRow(db, projectId, id)
   if (target.memberId === actor.userId)
     throw new ServiceError(400, 'CANNOT_REMOVE_SELF', 'You cannot remove yourself from the project. Please use leave project')
@@ -450,7 +452,7 @@ export async function listProjectMembersLiteApi(
         notBot(projectMembers.memberId)
       )
     )
-  const showEmail = (access.workspaceRole ?? 0) > 5
+  const showEmail = (access.workspaceRole ?? 0) > EUserRole.GUEST
   return pageEnvelope(
     rows.map(row => ({ ...userLite({ ...row, id: row.memberId }, showEmail), displayName: row.name })),
     total,
@@ -470,8 +472,8 @@ export async function joinProject(db: LancityDb, actor: Actor, slug: string, pro
       join workspaces w on w.id = p.workspace_id
       join workspace_members wm on wm.workspace_id = w.id and wm.member_id = ?
       where w.slug = ? and p.id = ? and w.deleted_at is null and p.deleted_at is null and p.archived_at is null
-        and wm.is_active = 1 and wm.deleted_at is null and wm.role in (15, 20)
-        and (p.network = 2 or wm.role = 20)
+        and wm.is_active = 1 and wm.deleted_at is null and wm.role in (${EUserRole.MEMBER}, ${EUserRole.ADMIN})
+        and (p.network = 2 or wm.role = ${EUserRole.ADMIN})
       on conflict (project_id, member_id) where deleted_at is null do update
       set is_active = 1, role = excluded.role, updated_by_id = excluded.updated_by_id,
         updated_at = cast(unixepoch('subsec') * 1000 as integer)
@@ -486,8 +488,8 @@ export async function joinProject(db: LancityDb, actor: Actor, slug: string, pro
       join workspace_members wm on wm.workspace_id = w.id and wm.member_id = ?
       join project_members pm on pm.workspace_id = w.id and pm.project_id = p.id and pm.member_id = ?
       where w.slug = ? and p.id = ? and w.deleted_at is null and p.deleted_at is null and p.archived_at is null
-        and wm.is_active = 1 and wm.deleted_at is null and wm.role in (15, 20)
-        and (p.network = 2 or wm.role = 20) and pm.is_active = 1 and pm.deleted_at is null
+        and wm.is_active = 1 and wm.deleted_at is null and wm.role in (${EUserRole.MEMBER}, ${EUserRole.ADMIN})
+        and (p.network = 2 or wm.role = ${EUserRole.ADMIN}) and pm.is_active = 1 and pm.deleted_at is null
       on conflict do nothing`
       )
       .bind(actor.userId, actor.userId, actor.userId, actor.userId, slug, projectId)
@@ -530,7 +532,7 @@ export async function joinProject(db: LancityDb, actor: Actor, slug: string, pro
     )
     .limit(1)
   if (!row || row.archivedAt) throw new ServiceError(404, 'PROJECT_NOT_FOUND', 'Project not found')
-  if (row.workspaceRole < 15 || (row.network === 0 && row.workspaceRole !== 20))
+  if (row.workspaceRole < EUserRole.MEMBER || (row.network === 0 && row.workspaceRole !== EUserRole.ADMIN))
     throw new ServiceError(403, 'FORBIDDEN', 'Cannot join this project')
   if (!row.membership) throw new ServiceError(409, 'PROJECT_CHANGED', 'Project access changed')
   return { id: row.membership.id, memberId: row.membership.memberId, role: row.membership.role }
@@ -553,10 +555,10 @@ export async function leaveProject(db: LancityDb, actor: Actor, slug: string, pr
       where p.id = ${projectMembers.projectId} and p.workspace_id = ${projectMembers.workspaceId}
         and p.deleted_at is null and w.deleted_at is null and w.slug = ${slug}
         and wm.is_active = 1 and wm.deleted_at is null)`,
-        sql`(${projectMembers.role} != 20 or exists (select 1 from project_members other
+        sql`(${projectMembers.role} != ${sqlRole(EUserRole.ADMIN)} or exists (select 1 from project_members other
       join workspace_members wm on wm.workspace_id = other.workspace_id and wm.member_id = other.member_id
       where other.project_id = ${projectId} and other.workspace_id = ${projectMembers.workspaceId}
-        and other.id != ${projectMembers.id} and other.role = 20 and other.is_active = 1 and other.deleted_at is null
+        and other.id != ${projectMembers.id} and other.role = ${sqlRole(EUserRole.ADMIN)} and other.is_active = 1 and other.deleted_at is null
         and wm.is_active = 1 and wm.deleted_at is null))`
       )
     )

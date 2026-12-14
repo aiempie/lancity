@@ -2,8 +2,10 @@ import { eq, sql } from 'drizzle-orm'
 import { SQLiteAsyncDialect } from 'drizzle-orm/sqlite-core'
 import { user } from '@/db/schema/auth'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 const dialect = new SQLiteAsyncDialect()
 
@@ -23,13 +25,13 @@ export async function processWorkspaceProjectInvitations(db: LancityDb, actor: A
       where i.email = ${email} and i.accepted = 1 and i.deleted_at is null
       on conflict do nothing`,
     sql`insert into workspace_members (workspace_id, member_id, role, created_by_id)
-      select i.workspace_id, ${actor.userId}, case when i.role in (5, 15) then i.role else 15 end, i.created_by_id
+      select i.workspace_id, ${actor.userId}, case when i.role in (${sqlRole(EUserRole.GUEST)}, ${sqlRole(EUserRole.MEMBER)}) then i.role else ${sqlRole(EUserRole.MEMBER)} end, i.created_by_id
       from project_member_invites i join workspaces w on w.id = i.workspace_id and w.deleted_at is null
       join projects p on p.id = i.project_id and p.workspace_id = i.workspace_id and p.deleted_at is null
       where i.email = ${email} and i.accepted = 1 and i.deleted_at is null
       on conflict do nothing`,
     sql`insert into project_members (workspace_id, project_id, member_id, role, created_by_id)
-      select i.workspace_id, i.project_id, ${actor.userId}, min(m.role, i.role, 15), i.created_by_id
+      select i.workspace_id, i.project_id, ${actor.userId}, min(m.role, i.role, ${sqlRole(EUserRole.MEMBER)}), i.created_by_id
       from project_member_invites i join workspaces w on w.id = i.workspace_id and w.deleted_at is null
       join projects p on p.id = i.project_id and p.workspace_id = i.workspace_id and p.deleted_at is null
       join workspace_members m on m.workspace_id = i.workspace_id and m.member_id = ${actor.userId} and m.is_active = 1 and m.deleted_at is null

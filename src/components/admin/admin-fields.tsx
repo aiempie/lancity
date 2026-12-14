@@ -57,7 +57,7 @@ export function TextField({
   hint?: ReactNode
   value: string
   onChange: (value: string) => void
-  type?: 'text' | 'email' | 'url'
+  type?: 'text' | 'email' | 'url' | 'password'
   placeholder?: string
   required?: boolean
   autoComplete?: string

@@ -38,6 +38,7 @@ import {
   type CycleListQuery,
   type CycleUserPropertiesInput
 } from '@/types/planning/cycle-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export { getCycleAnalytics, getCycleProgress } from '@/server/cycle/progress'
 
@@ -151,7 +152,7 @@ export async function listCycles(
   projectId: number,
   query: Partial<CycleListQuery> = {}
 ) {
-  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, 5, true)
+  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, EUserRole.GUEST, true)
   const now = Date.now()
   const run = (view: CycleListQuery['cycle_view']) =>
     runCycleQuery(
@@ -184,7 +185,7 @@ export async function listCyclesPaginated(
   projectId: number,
   params: URLSearchParams
 ) {
-  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, 5, true)
+  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, EUserRole.GUEST, true)
   const query = cycleListQuerySchema.parse(Object.fromEntries(params))
   const now = Date.now()
   const where = joinAnd([
@@ -216,7 +217,7 @@ export async function listCyclesLite(
   projectId: number,
   params: URLSearchParams
 ) {
-  const { workspace } = await cycleAccess(db, actor, slug, projectId, 5)
+  const { workspace } = await cycleAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const where = joinAnd([cycleScope(workspace.id, projectId), sql`c.archived_at is null`])
   const order = cycleOrderBy(params.get('order_by'))
   return paginate<CycleSqlRow>(params, {
@@ -235,7 +236,7 @@ export async function listCyclesLite(
 
 /** PD-0881 `WorkspaceCyclesEndpoint.get`: cycles of every project the actor belongs to. */
 export async function getWorkspaceCycles(db: LancityDb, actor: Actor, slug: string, orderBy?: string | null) {
-  const { workspace } = await requireWorkspaceBySlug(db, actor, slug, 5)
+  const { workspace } = await requireWorkspaceBySlug(db, actor, slug, EUserRole.GUEST)
   const rows = await runCycleQuery(
     db,
     annotatedCyclesSql({
@@ -256,7 +257,7 @@ export async function getWorkspaceCycles(db: LancityDb, actor: Actor, slug: stri
 
 /** PD-0498 and PD-0091: one cycle with the annotations and the sub-issue count. Archived cycles answer 404. */
 export async function retrieveCycle(db: LancityDb, actor: Actor, slug: string, projectId: number, cycleId: number) {
-  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, 15, true)
+  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, EUserRole.MEMBER, true)
   const [row] = await runCycleQuery(
     db,
     annotatedCyclesSql({
@@ -277,7 +278,7 @@ export async function getCycle(
   slug: string,
   projectId: number,
   cycleId: number,
-  minimumRole: 5 | 15 | 20 = 5
+  minimumRole: EUserRole = EUserRole.GUEST
 ) {
   const { workspace } = await cycleAccess(db, actor, slug, projectId, minimumRole)
   return loadCycle(db, workspace.id, projectId, cycleId)
@@ -296,7 +297,7 @@ export async function createCycle(
   projectId: number,
   input: CycleWriteInput & { name: string }
 ) {
-  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, 15)
+  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   if (!project.cycleView) throw new ServiceError(400, 'CYCLES_DISABLED', 'Cycles are not enabled for this project')
   if (Boolean(input.start_date) !== Boolean(input.end_date))
     invalidDates('Both start date and end date are either required or are to be null')
@@ -349,7 +350,7 @@ export async function updateCycle(
   cycleId: number,
   input: CycleWriteInput
 ) {
-  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, 15)
+  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   if (!project.cycleView) throw new ServiceError(400, 'CYCLES_DISABLED', 'Cycles are not enabled for this project')
   const cycle = await loadCycle(db, workspace.id, projectId, cycleId)
   if (cycle.archivedAt) throw new ServiceError(400, 'CYCLE_ARCHIVED', 'Archived cycle cannot be updated')
@@ -413,9 +414,9 @@ export async function updateCycle(
  * the actor-visible user properties are soft-deleted; favorites and recent visits of the cycle are removed.
  */
 export async function deleteCycle(db: LancityDb, actor: Actor, slug: string, projectId: number, cycleId: number) {
-  const { workspace, role } = await cycleAccess(db, actor, slug, projectId, 5)
+  const { workspace, role } = await cycleAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const cycle = await loadCycle(db, workspace.id, projectId, cycleId)
-  if (role < 20 && cycle.createdById !== actor.userId)
+  if (role < EUserRole.ADMIN && cycle.createdById !== actor.userId)
     throw new ServiceError(403, 'FORBIDDEN', 'Only admin or creator can delete the cycle')
   const assigned = await db
     .select({ issueId: cycleIssues.issueId })
@@ -481,7 +482,7 @@ export async function checkCycleDates(
   projectId: number,
   input: CycleDateCheckInput
 ) {
-  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, 15)
+  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const start = toUtc(input.start_date, project.timezone, true).getTime()
   const end = toUtc(input.end_date, project.timezone, false).getTime()
   const rows = await db.all<{ one: number }>(
@@ -506,7 +507,7 @@ export async function checkCycleDates(
 
 /** PD-0501: the cycles the actor starred in the project. */
 export async function listCycleFavorites(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, 15, true)
+  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, EUserRole.MEMBER, true)
   const rows = await runCycleQuery(
     db,
     annotatedCyclesSql({
@@ -533,7 +534,7 @@ export async function createCycleFavorite(
   projectId: number,
   cycleId: number
 ) {
-  const { workspace } = await cycleAccess(db, actor, slug, projectId, 15, true)
+  const { workspace } = await cycleAccess(db, actor, slug, projectId, EUserRole.MEMBER, true)
   await loadCycle(db, workspace.id, projectId, cycleId)
   const [existing] = await db
     .select({ id: userFavorites.id })
@@ -568,7 +569,7 @@ export async function deleteCycleFavorite(
   projectId: number,
   cycleId: number
 ) {
-  const { workspace } = await cycleAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await cycleAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const removed = await db
     .delete(userFavorites)
     .where(
@@ -629,7 +630,7 @@ export async function getCycleUserProperties(
   projectId: number,
   cycleId: number
 ) {
-  const { workspace } = await cycleAccess(db, actor, slug, projectId, 5)
+  const { workspace } = await cycleAccess(db, actor, slug, projectId, EUserRole.GUEST)
   await loadCycle(db, workspace.id, projectId, cycleId)
   return presentCycleUserProperties(await ensureUserProperties(db, actor, workspace.id, projectId, cycleId))
 }
@@ -643,7 +644,7 @@ export async function updateCycleUserProperties(
   cycleId: number,
   input: CycleUserPropertiesInput
 ) {
-  const { workspace } = await cycleAccess(db, actor, slug, projectId, 5)
+  const { workspace } = await cycleAccess(db, actor, slug, projectId, EUserRole.GUEST)
   await loadCycle(db, workspace.id, projectId, cycleId)
   const current = await ensureUserProperties(db, actor, workspace.id, projectId, cycleId)
   const [updated] = await db
@@ -663,7 +664,7 @@ export async function updateCycleUserProperties(
 // ------------------------------------------------------------------ cycle issues
 
 export async function listCycleIssues(db: LancityDb, actor: Actor, slug: string, projectId: number, cycleId: number) {
-  const cycle = await getCycle(db, actor, slug, projectId, cycleId, 15)
+  const cycle = await getCycle(db, actor, slug, projectId, cycleId, EUserRole.MEMBER)
   return db
     .select({ assignment: cycleIssues, issue: issues })
     .from(cycleIssues)
@@ -691,7 +692,7 @@ export async function assignCycleIssues(
   cycleId: number,
   input: number[]
 ) {
-  const cycle = await getCycle(db, actor, slug, projectId, cycleId, 15)
+  const cycle = await getCycle(db, actor, slug, projectId, cycleId, EUserRole.MEMBER)
   if (cycle.archivedAt || (cycle.endDate && cycle.endDate < new Date()))
     throw new ServiceError(400, 'CYCLE_COMPLETED', 'Cannot add issues to a completed or archived cycle')
   const ids = [...new Set(input)]
@@ -788,7 +789,7 @@ export async function removeCycleIssue(
   cycleId: number,
   issueId: number
 ) {
-  await getCycle(db, actor, slug, projectId, cycleId, 15)
+  await getCycle(db, actor, slug, projectId, cycleId, EUserRole.MEMBER)
   const activityKey = crypto.randomUUID()
   const activity = {
     type: 'cycle.activity.deleted',

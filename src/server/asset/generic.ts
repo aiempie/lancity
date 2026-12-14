@@ -7,12 +7,13 @@ import { assetUrl, attributesOf, fileSizeLimit, newAssetKey, safeAssetName } fro
 import { requireBucket } from '@/server/asset/storage'
 import { linkto } from '@/data/linkto'
 import { forbiddenError, ServiceError } from '@/server/common/errors'
-import { ROLE, requireWorkspaceRole } from '@/server/common/permissions'
+import { requireWorkspaceRole } from '@/server/common/permissions'
 import type { Actor } from '@/types/auth/schema'
 import { createGenericAssetInputSchema } from '@/types/content/asset-schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
-const ALL_ROLES = [ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST]
+const ALL_ROLES = [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST]
 
 /**
  * PD-0059 `GenericAssetEndpoint.post`: register an issue attachment upload for a project, optionally keyed by an

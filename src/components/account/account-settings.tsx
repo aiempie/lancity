@@ -1,25 +1,27 @@
 'use client'
 
-import { BellSimpleIcon, LockIcon, SlidersHorizontalIcon, UserCircleIcon } from '@phosphor-icons/react'
+import { BellSimpleIcon, LockIcon, SlidersHorizontalIcon, SparkleIcon, UserCircleIcon } from '@phosphor-icons/react'
 import { useTranslations } from 'next-intl'
 import { useRef, type ReactNode } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MemberAvatar } from '@/components/workspace/logos'
+import { AiTab } from './ai-tab'
 import { NotificationsTab } from './notifications-tab'
 import { PreferencesTab } from './preferences-tab'
 import { ProfileTab } from './profile-tab'
 import { SecurityTab } from './security-tab'
 import type { SidebarUser } from '@/types/workspace/schema'
 
-export const ACCOUNT_SETTINGS_TABS = ['profile', 'preferences', 'notifications', 'security'] as const
+export const ACCOUNT_SETTINGS_TABS = ['profile', 'preferences', 'notifications', 'security', 'ai'] as const
 export type AccountSettingsTab = (typeof ACCOUNT_SETTINGS_TABS)[number]
 
 const TAB_ICONS: Record<AccountSettingsTab, ReactNode> = {
   profile: <UserCircleIcon />,
   preferences: <SlidersHorizontalIcon />,
   notifications: <BellSimpleIcon />,
-  security: <LockIcon />
+  security: <LockIcon />,
+  ai: <SparkleIcon />
 }
 
 /**
@@ -29,15 +31,19 @@ const TAB_ICONS: Record<AccountSettingsTab, ReactNode> = {
 export function AccountSettingsDialog({
   user,
   tab,
-  onTabChange
+  onTabChange,
+  workspaceSlug
 }: {
   user: SidebarUser
+  /** The workspace the dialog opened from; the AI tab shows its agents. Without it the AI tab is hidden. */
+  workspaceSlug?: string
   /** The open tab, or `null` while the dialog is closed. Kept in memory only: a reload closes it. */
   tab: AccountSettingsTab | null
   onTabChange: (tab: AccountSettingsTab | null) => void
 }) {
   const t = useTranslations('accountSettings')
   const active = useRef<HTMLButtonElement>(null)
+  const tabs = ACCOUNT_SETTINGS_TABS.filter(item => item !== 'ai' || workspaceSlug)
 
   return (
     <Dialog open={tab !== null} onOpenChange={open => !open && onTabChange(null)}>
@@ -71,7 +77,7 @@ export function AccountSettingsDialog({
                 aria-labelledby='account-settings-tabs'
                 className='w-full justify-start gap-1 bg-transparent p-0 max-md:overflow-x-auto max-md:group-data-vertical/tabs:flex-row'
               >
-                {ACCOUNT_SETTINGS_TABS.map(item => (
+                {tabs.map(item => (
                   <TabsTrigger
                     key={item}
                     value={item}
@@ -85,12 +91,13 @@ export function AccountSettingsDialog({
               </TabsList>
             </div>
           </div>
-          {ACCOUNT_SETTINGS_TABS.map(item => (
+          {tabs.map(item => (
             <TabsContent key={item} value={item} className='min-h-0 min-w-0 overflow-y-auto p-6 md:p-8'>
               {item === 'profile' && <ProfileTab user={user} />}
               {item === 'preferences' && <PreferencesTab />}
               {item === 'notifications' && <NotificationsTab />}
               {item === 'security' && <SecurityTab />}
+              {item === 'ai' && workspaceSlug && <AiTab workspaceSlug={workspaceSlug} />}
             </TabsContent>
           ))}
         </Tabs>

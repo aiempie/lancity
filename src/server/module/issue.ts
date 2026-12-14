@@ -14,6 +14,7 @@ import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { IssueListQuery } from '@/types/issue/schema'
 import type { IssueModulesInput } from '@/types/planning/module-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 const ids = (list: readonly number[]) =>
   sql.join(
@@ -100,7 +101,7 @@ async function existingIssues(db: LancityDb, scope: ModuleScope, issueIds: numbe
 
 /** Legacy list of the assignments with their issue rows (role: project member). */
 export async function listModuleIssues(db: LancityDb, actor: Actor, slug: string, projectId: number, moduleId: number) {
-  const { scope } = await moduleContext(db, actor, slug, projectId, 15)
+  const { scope } = await moduleContext(db, actor, slug, projectId, EUserRole.MEMBER)
   const item = await findModule(db, scope, moduleId)
   return db
     .select({ assignment: moduleIssues, issue: issues })
@@ -128,7 +129,7 @@ export async function listModuleIssuesPaginated(
   moduleId: number,
   query: IssueListQuery
 ) {
-  const ctx = await issueListContext(db, actor, slug, projectId, 15)
+  const ctx = await issueListContext(db, actor, slug, projectId, EUserRole.MEMBER)
   await findModule(db, { workspaceId: ctx.workspaceId, projectId, userId: actor.userId }, moduleId)
   return paginateIssues(db, ctx, moduleIssueQuery(query, moduleId), 'live')
 }
@@ -146,7 +147,7 @@ export async function listModuleIssuesApi(
   moduleId: number,
   query: IssueListQuery
 ) {
-  const ctx = await issueListContext(db, actor, slug, projectId, 5)
+  const ctx = await issueListContext(db, actor, slug, projectId, EUserRole.GUEST)
   const scope = { workspaceId: ctx.workspaceId, projectId, userId: actor.userId }
   await findModule(db, scope, moduleId)
   const page = await paginateIssues(
@@ -182,7 +183,7 @@ export async function getModuleIssueItem(
   moduleId: number,
   issueId: number
 ) {
-  const ctx = await issueListContext(db, actor, slug, projectId, 5)
+  const ctx = await issueListContext(db, actor, slug, projectId, EUserRole.GUEST)
   const scope = { workspaceId: ctx.workspaceId, projectId, userId: actor.userId }
   await findModule(db, scope, moduleId)
   const where = listWhere(ctx, {}, 'live', [
@@ -207,7 +208,7 @@ export async function assignModuleIssues(
   moduleId: number,
   input: number[]
 ) {
-  const { scope } = await moduleContext(db, actor, slug, projectId, 15)
+  const { scope } = await moduleContext(db, actor, slug, projectId, EUserRole.MEMBER)
   const item = await findModule(db, scope, moduleId)
   if (item.archivedAt) throw new ServiceError(400, 'MODULE_ARCHIVED', 'Cannot add issues to an archived module')
   const wanted = [...new Set(input)]
@@ -253,7 +254,7 @@ export async function createModuleIssues(
   moduleId: number,
   input: number[]
 ) {
-  const { scope } = await moduleContext(db, actor, slug, projectId, 15)
+  const { scope } = await moduleContext(db, actor, slug, projectId, EUserRole.MEMBER)
   await findModule(db, scope, moduleId)
   const found = await existingIssues(db, scope, [...new Set(input)], true)
   const already = new Set(
@@ -296,7 +297,7 @@ export async function createIssueModules(
   issueId: number,
   input: IssueModulesInput
 ) {
-  const { scope } = await moduleContext(db, actor, slug, projectId, 15)
+  const { scope } = await moduleContext(db, actor, slug, projectId, EUserRole.MEMBER)
   const [issue] = await db
     .select({ id: issues.id })
     .from(issues)
@@ -385,7 +386,7 @@ export async function removeModuleIssue(
   issueId: number,
   options: { ignoreMissing?: boolean } = {}
 ) {
-  const { scope } = await moduleContext(db, actor, slug, projectId, 15)
+  const { scope } = await moduleContext(db, actor, slug, projectId, EUserRole.MEMBER)
   const item = await findModule(db, scope, moduleId)
   const outbox = moduleActivityOutbox(db, actor.userId, projectId, [
     { type: 'module.activity.deleted', issueId, moduleId, moduleName: item.name }

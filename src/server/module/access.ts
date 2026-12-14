@@ -6,6 +6,7 @@ import type { ModuleScope } from '@/server/module/queries'
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Project access check plus the scope every module query needs. */
 export async function moduleContext(
@@ -13,7 +14,7 @@ export async function moduleContext(
   actor: Actor,
   slug: string,
   projectId: number,
-  minimumRole: 5 | 15 | 20 = 5
+  minimumRole: EUserRole = EUserRole.GUEST
 ) {
   const access = await requireProjectAccess(db, actor, slug, projectId, minimumRole)
   const scope: ModuleScope = { workspaceId: access.workspace.id, projectId, userId: actor.userId }

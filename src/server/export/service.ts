@@ -5,7 +5,7 @@ import { issues } from '@/db/schema/issue'
 import { projectMembers, projects } from '@/db/schema/workspace'
 import { ServiceError, notFoundError, parseError } from '@/server/common/errors'
 import { OffsetPaginator, paginate } from '@/server/common/pagination'
-import { ROLE, requireWorkspaceRole } from '@/server/common/permissions'
+import { requireWorkspaceRole } from '@/server/common/permissions'
 import { checkRateLimit, parseRate } from '@/server/common/rate-limit'
 import { requireBucket, objectResponse } from '@/server/asset/storage'
 import { sanitizeCsvRow } from '@/server/export/csv-utils'
@@ -23,6 +23,7 @@ import {
   type ExportIssuesPayload
 } from '@/types/reporting/export-schema'
 import { parseInput } from '@/server/api/v1/validation'
+import { EUserRole } from '@/types/permission/schema'
 
 function serializeRow(values: (string | number | null)[]) {
   return sanitizeCsvRow(values)
@@ -30,7 +31,7 @@ function serializeRow(values: (string | number | null)[]) {
     .join(',')
 }
 export async function exportProjectIssuesCsv(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const rows = await db
     .select({
       id: issues.id,
@@ -70,7 +71,7 @@ async function queueExportJob(payload: ExportIssuesPayload): Promise<void> {
  * `project` the export covers every active, unarchived project the member belongs to.
  */
 export async function exportIssues(db: LancityDb, actor: Actor, slug: string, raw: unknown) {
-  const permission = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER])
+  const permission = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER])
   const input = parseInput(exportIssuesInputSchema, raw)
   const provider = input.provider ?? ''
   if (!(exportProviders as readonly string[]).includes(provider)) {
@@ -131,7 +132,7 @@ export async function exportIssues(db: LancityDb, actor: Actor, slug: string, ra
 
 /** PD-0533 and PD-0534 `ExportIssuesEndpoint.get`: the member's own exports, `per_page` and `cursor` required. */
 export async function listExports(db: LancityDb, actor: Actor, slug: string, query: URLSearchParams) {
-  const permission = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER])
+  const permission = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER])
   if (!query.get('per_page') || !query.get('cursor')) throw parseError('per_page and cursor are required')
   const orderBy = sanitizeOrderBy(query.get('order_by'), exporterHistoryOrderByAllowlist, '-created_at')
   const key = orderBy.replace(/^-/, '') === 'updated_at' ? exporters.updatedAt : exporters.createdAt
@@ -166,7 +167,7 @@ export async function listExports(db: LancityDb, actor: Actor, slug: string, que
  * valid (7 days). `delete_old_s3_link` removes the file after 8 days.
  */
 export async function downloadExport(db: LancityDb, actor: Actor, slug: string, exportId: number, bucket?: R2Bucket) {
-  const permission = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER])
+  const permission = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER])
   const [row] = await db
     .select()
     .from(exporters)

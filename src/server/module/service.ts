@@ -10,7 +10,7 @@ import {
   modules
 } from '@/db/schema/planning'
 import { ServiceError } from '@/server/common/errors'
-import { requireProjectRole, requireWorkspaceRole, ROLE } from '@/server/common/permissions'
+import { requireProjectRole, requireWorkspaceRole } from '@/server/common/permissions'
 import { recordRecentVisit } from '@/server/workspace/recent-visit'
 import { activeProjectMemberIds, chunk, findModule, moduleContext } from '@/server/module/access'
 import { buildModuleDetail, paginateModules, projectUsesPoints, shapeModuleApi } from '@/server/module/detail'
@@ -22,6 +22,7 @@ import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { RecordRecentVisit } from '@/types/workspace/schema'
 import type { ModuleListQuery, ModuleUpdateInput, ModuleWriteInput } from '@/types/planning/module-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export * from '@/server/module/issue'
 export * from '@/server/module/favorite'
@@ -72,7 +73,7 @@ export async function getModule(
   slug: string,
   projectId: number,
   moduleId: number,
-  minimumRole: 5 | 15 | 20 = 5
+  minimumRole: EUserRole = EUserRole.GUEST
 ) {
   const { scope } = await moduleContext(db, actor, slug, projectId, minimumRole)
   return findModule(db, scope, moduleId)
@@ -181,7 +182,7 @@ export async function createModule(
   projectId: number,
   input: ModuleWriteInput
 ) {
-  const { workspace, project, scope } = await moduleContext(db, actor, slug, projectId, 15)
+  const { workspace, project, scope } = await moduleContext(db, actor, slug, projectId, EUserRole.MEMBER)
   if (!project.moduleView) throw new ServiceError(400, 'MODULES_DISABLED', 'Modules are not enabled for this project')
   await assertUniqueName(db, projectId, input.name)
   await assertUniqueExternalId(db, projectId, input.external_source, input.external_id)
@@ -250,7 +251,7 @@ export async function updateModule(
   moduleId: number,
   input: ModuleUpdateInput
 ) {
-  const { project, scope } = await moduleContext(db, actor, slug, projectId, 15)
+  const { project, scope } = await moduleContext(db, actor, slug, projectId, EUserRole.MEMBER)
   const item = await findModule(db, scope, moduleId)
   if (item.archivedAt) throw new ServiceError(400, 'MODULE_ARCHIVED', 'Archived module cannot be updated')
   if (!project.moduleView) throw new ServiceError(400, 'MODULES_DISABLED', 'Modules are not enabled for this project')
@@ -338,7 +339,7 @@ export async function updateModule(
 export async function deleteModule(db: LancityDb, actor: Actor, slug: string, projectId: number, moduleId: number) {
   const { scope } = await moduleContext(db, actor, slug, projectId)
   const item = await findModule(db, scope, moduleId)
-  await requireProjectRole(db, actor, slug, projectId, [ROLE.ADMIN], {
+  await requireProjectRole(db, actor, slug, projectId, [EUserRole.ADMIN], {
     creator: true,
     pk: moduleId,
     model: { table: modules, id: modules.id, createdById: modules.createdById, deletedAt: modules.deletedAt }
@@ -394,7 +395,7 @@ export async function deleteModule(db: LancityDb, actor: Actor, slug: string, pr
  * member may call it.
  */
 export async function getWorkspaceModules(db: LancityDb, actor: Actor, slug: string, orderBy?: string) {
-  const context = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
+  const context = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST])
   const rows = await queryWorkspaceModules(db, context.workspaceId, actor.userId, orderBy)
   return rows.map(toModuleRecord)
 }

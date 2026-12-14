@@ -17,6 +17,7 @@ import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { IssueGroupingOptions, IssueListQuery } from '@/types/issue/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** `issues` rows an `IssueManager` returns: not deleted, archived, draft or triage, in a project that is not archived (PD-1417). */
 /** A sub-issue disappears with its deleted parent before the background cascade has soft deleted it (`on_delete=CASCADE`). */
@@ -39,9 +40,9 @@ export type IssueListContext = {
   ownOnly: boolean
 }
 
-export async function issueListContext(db: LancityDb, actor: Actor, slug: string, projectId: number, minimumRole: 5 | 15 | 20 = 5) {
+export async function issueListContext(db: LancityDb, actor: Actor, slug: string, projectId: number, minimumRole: EUserRole = EUserRole.GUEST) {
   const { workspace, project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, minimumRole)
-  const ownOnly = membership.role === 5 && workspaceMembership.role !== 20 && !project.guestViewAllFeatures
+  const ownOnly = membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
   return { actor, slug, projectId, workspaceId: workspace.id, ownOnly } satisfies IssueListContext
 }
 

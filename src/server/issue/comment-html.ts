@@ -30,9 +30,9 @@ const tagAttributes: Record<string, Set<string>> = {
   'issue-embed-component': new Set(['entity_identifier', 'project_identifier', 'workspace_identifier', 'entity_name']),
   // Lancity: the "Page" link block of the document editor, kept for the same reason.
   'page-embed-component': new Set(['entity_identifier', 'project_identifier', 'workspace_identifier', 'entity_name']),
-  th: new Set(['colspan', 'rowspan', 'colwidth', 'background']),
-  td: new Set(['colspan', 'rowspan', 'colwidth', 'background', 'textcolor']),
-  tr: new Set(['background', 'textcolor']),
+  th: new Set(['colspan', 'rowspan', 'colwidth', 'background', 'data-background']),
+  td: new Set(['colspan', 'rowspan', 'colwidth', 'background', 'data-background', 'textcolor']),
+  tr: new Set(['background', 'data-background', 'textcolor']),
   pre: new Set(['language']),
   code: new Set(['language', 'spellcheck']),
   input: new Set(['checked'])

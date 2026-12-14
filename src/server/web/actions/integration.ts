@@ -15,6 +15,7 @@ import { idParamSchema, type ActionResult } from '@/types/common/schema'
 import type { LancityDb } from '@/types/database/schema'
 import { webhookInputSchema } from '@/types/integration/schema'
 import { apiTokenUpdateSchema, webhookPatchSchema } from '@/types/integration/integration-schema'
+import { EUserRole } from '@/types/permission/schema'
 import { exportProviderSchema } from '@/types/reporting/export-schema'
 
 const slugSchema = z.string().min(1).max(48)
@@ -50,7 +51,7 @@ export async function createApiTokenAction(slug: unknown, input: unknown): Promi
   const parsed = tokenCreateSchema.safeParse(input)
   if (!parsed.success) return invalidInput
   return onWorkspace(slug, async (db, actor, s) => {
-    const { workspace } = await getWorkspace(db, actor, s, 15)
+    const { workspace } = await getWorkspace(db, actor, s, EUserRole.MEMBER)
     const { expiresInDays, ...rest } = parsed.data
     const created = await createApiToken(db, actor, {
       ...rest,

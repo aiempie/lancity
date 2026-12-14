@@ -1,5 +1,6 @@
 import type { AnyExtension, Extensions } from '@tiptap/core'
 // extensions
+import { aiSlashCommand } from '@/components/editor/extensions/ai-slash-command'
 import { SlashCommands } from '@/components/editor/extensions/slash-commands/root'
 // types
 import type { IEditorProps, TExtensions } from '@/components/editor/types'
@@ -7,7 +8,10 @@ import type { IEditorProps, TExtensions } from '@/components/editor/types'
 export type TRichTextEditorAdditionalExtensionsProps = Pick<
   IEditorProps,
   'disabledExtensions' | 'flaggedExtensions' | 'fileHandler' | 'extendedEditorProps'
->
+> & {
+  /** Lancity: adds the "/AI" command, which opens the AI menu. */
+  aiEnabled?: boolean
+}
 
 /**
  * Registry entry configuration for extensions
@@ -22,10 +26,11 @@ export type TRichTextEditorAdditionalExtensionsRegistry = {
 const extensionRegistry: TRichTextEditorAdditionalExtensionsRegistry[] = [
   {
     isEnabled: disabledExtensions => !disabledExtensions.includes('slash-commands'),
-    getExtension: ({ disabledExtensions, flaggedExtensions }) =>
+    getExtension: ({ aiEnabled, disabledExtensions, flaggedExtensions }) =>
       SlashCommands({
         disabledExtensions,
-        flaggedExtensions
+        flaggedExtensions,
+        additionalOptions: aiEnabled ? [aiSlashCommand()] : []
       })
   }
 ]

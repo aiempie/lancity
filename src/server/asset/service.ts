@@ -1,9 +1,11 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import { fileAssets } from '@/db/schema/content'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 const maxBytes = 10 * 1024 * 1024
 const types = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const
@@ -30,14 +32,14 @@ function requireBucket(bucket?: R2Bucket) {
   return bucket
 }
 
-function activeAssetMember(workspaceId: number, projectId: number, userId: number, role = 5) {
+function activeAssetMember(workspaceId: number, projectId: number, userId: number, role = EUserRole.GUEST) {
   return sql`exists (select 1 from project_members pm
     join projects p on p.id = pm.project_id and p.workspace_id = pm.workspace_id
     join workspaces w on w.id = p.workspace_id
     join workspace_members wm on wm.workspace_id = w.id and wm.member_id = pm.member_id
     where pm.project_id = ${projectId} and pm.workspace_id = ${workspaceId} and pm.member_id = ${userId}
       and pm.is_active = 1 and pm.deleted_at is null and wm.is_active = 1 and wm.deleted_at is null
-      and w.deleted_at is null and p.deleted_at is null and (pm.role >= ${role} or wm.role = 20))`
+      and w.deleted_at is null and p.deleted_at is null and (pm.role >= ${sqlRole(role)} or wm.role = ${sqlRole(EUserRole.ADMIN)}))`
 }
 export async function uploadProjectAsset(
   db: LancityDb,
@@ -147,7 +149,9 @@ export async function downloadProjectAsset(
   const { asset, access } = await findAsset(db, actor, slug, projectId, assetId, false, true)
   if (
     !asset.isUploaded ||
-    (access.membership.role === 5 && !access.project.guestViewAllFeatures && asset.createdById !== actor.userId)
+    (access.membership.role === EUserRole.GUEST &&
+      !access.project.guestViewAllFeatures &&
+      asset.createdById !== actor.userId)
   )
     throw new ServiceError(404, 'ASSET_NOT_FOUND', 'Asset not found')
   const object = await requireBucket(bucket).get(asset.asset)
@@ -163,7 +167,11 @@ export async function deleteProjectAsset(
   assetId: number
 ) {
   const { asset, access } = await findAsset(db, actor, slug, projectId, assetId, true)
-  if (asset.createdById !== actor.userId && access.membership.role < 15 && access.workspaceMembership.role !== 20)
+  if (
+    asset.createdById !== actor.userId &&
+    access.membership.role < EUserRole.MEMBER &&
+    access.workspaceMembership.role !== EUserRole.ADMIN
+  )
     throw new ServiceError(403, 'FORBIDDEN', 'Insufficient asset permissions')
   const store = requireBucket(bucket)
   // Hide downloads before touching R2. Keeping deletedAt null makes a failed delete retryable.
@@ -177,7 +185,7 @@ export async function deleteProjectAsset(
         activeAssetMember(access.workspace.id, projectId, actor.userId),
         or(
           eq(fileAssets.createdById, actor.userId),
-          activeAssetMember(access.workspace.id, projectId, actor.userId, 15)
+          activeAssetMember(access.workspace.id, projectId, actor.userId, EUserRole.MEMBER)
         )
       )
     )

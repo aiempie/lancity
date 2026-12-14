@@ -3,7 +3,9 @@
 import dynamic from 'next/dynamic'
 import { useTranslations } from 'next-intl'
 import { useEffect, useMemo, useRef } from 'react'
-import type { TMentionHandler } from '@/components/editor'
+import { useAiEnabled } from '@/components/ai/ai-enabled'
+import { AiWriterMenu } from '@/components/ai/writer-menu'
+import type { TAIHandler, TMentionHandler } from '@/components/editor'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { useEditorFileHandler } from '@/hooks/use-editor-file-handler'
@@ -63,6 +65,10 @@ export function IssueTextEditor({
   })
   const mentionHandler = useMemberMentions(members)
   const getEditorMetaData = useMemberMetaData(members)
+  // The description gets the AI writer (side menu AI handle and "/AI"), when the workspace has an AI agent.
+  const aiEnabled = useAiEnabled() && editable
+  const slug = scope.workspaceSlug
+  const aiHandler = useMemo<TAIHandler>(() => ({ menu: props => <AiWriterMenu slug={slug} {...props} /> }), [slug])
   const common = {
     id,
     initialValue,
@@ -79,7 +85,7 @@ export function IssueTextEditor({
     containerClassName: cn('min-h-24', className)
   }
   return variant === 'rich' ? (
-    <RichTextEditor {...common} bubbleMenuEnabled dragDropEnabled />
+    <RichTextEditor {...common} bubbleMenuEnabled dragDropEnabled aiEnabled={aiEnabled} aiHandler={aiHandler} />
   ) : (
     <LiteTextEditor {...common} submitWith={submitWith} onEnterKeyPress={() => submitRef.current?.()} />
   )

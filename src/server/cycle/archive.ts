@@ -8,6 +8,8 @@ import { annotatedCyclesSql, countCycleSubIssues, cycleScope, joinAnd, runCycleQ
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { sqlRole } from '@/server/common/permissions'
+import { EUserRole } from '@/types/permission/schema'
 
 export function planningWriteAccess(actor: Actor, slug: string, projectId: number, workspaceId: number) {
   return sql`exists (select 1 from projects p join workspaces w on w.id = p.workspace_id
@@ -16,7 +18,7 @@ export function planningWriteAccess(actor: Actor, slug: string, projectId: numbe
     where p.id = ${projectId} and w.id = ${workspaceId} and w.slug = ${slug}
       and p.deleted_at is null and p.archived_at is null and w.deleted_at is null
       and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null
-      and (pm.role >= 15 or wm.role = 20))`
+      and (pm.role >= ${sqlRole(EUserRole.MEMBER)} or wm.role = ${sqlRole(EUserRole.ADMIN)}))`
 }
 /**
  * PD-0490 `CycleArchiveUnarchiveEndpoint.get` and PD-0095. Without `cycleId`: the archived cycles with the issue
@@ -30,7 +32,7 @@ export async function listArchivedCycles(
   projectId: number,
   cycleId?: number
 ) {
-  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, 15, true)
+  const { workspace, project } = await cycleAccess(db, actor, slug, projectId, EUserRole.MEMBER, true)
   const rows = await runCycleQuery(
     db,
     annotatedCyclesSql({
@@ -70,7 +72,7 @@ export async function setCycleArchived(
   cycleId: number,
   archived: boolean
 ) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const [cycle] = await db
     .select()
     .from(cycles)

@@ -88,6 +88,18 @@ describe('HTML', () => {
     expect(differences(expected, normalize(htmlToJson(html)))).toEqual([])
   })
 
+  it('has no `background` attribute on tables, which a browser would fetch as an image', () => {
+    for (const html of [
+      generateHTML(fixture, documentExtensions),
+      jsonToHtml(expected as Parameters<typeof jsonToHtml>[0])
+    ]) {
+      expect(html).not.toMatch(/<t[rhd][^>]* background=/)
+      // The colours are kept as `data-background` and shown with an inline style.
+      expect(html).toContain('data-background="#fff4e5"')
+      expect(html).toContain('data-background="#fde68a"')
+    }
+  })
+
   it('written by the server codec opens in the editor as well as the editor HTML does', () => {
     // The editor's own HTML parsing loses some data (see the README), so the reference is the editor reading its
     // own HTML, not the fixture.

@@ -6,6 +6,7 @@ import { profiles } from '@/db/schema/identity'
 import { instanceAdmins } from '@/db/schema/instance'
 import { projectMembers, workspaceMemberInvites, workspaceMembers } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import { deactivationEmail, emailUpdateCodeEmail, emailUpdateConfirmationEmail } from '@/server/identity/emails'
 import { queueAuthMail } from '@/server/identity/jobs'
 import { findUser, listUserActivity } from '@/server/identity/queries'
@@ -13,6 +14,7 @@ import { incrementCounter, resetCounter } from '@/server/identity/throttle'
 import { getDisplayName } from '@/server/identity/model-rules'
 import { z } from 'zod'
 import type { Actor } from '@/types/auth/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 const EMAIL_UPDATE_CODES_PER_TARGET = 5
 const EMAIL_UPDATE_CODES_WINDOW = 3600
@@ -119,9 +121,9 @@ export async function deactivateUser(actor: Actor, context: { ip?: string } = {}
     const tableName = scope === 'project' ? 'project_members' : 'workspace_members'
     const result = await db.all<{ n: number }>(sql`
       select count(*) as n from ${table} mine
-      where mine.member_id = ${actor.userId} and mine.is_active = 1 and mine.deleted_at is null and mine.role = 20
+      where mine.member_id = ${actor.userId} and mine.is_active = 1 and mine.deleted_at is null and mine.role = ${sqlRole(EUserRole.ADMIN)}
         and exists (select 1 from ${sql.raw(tableName)} o where o.${sql.raw(column)} = mine.${sql.raw(column)} and o.member_id != ${actor.userId} and o.is_active = 1 and o.deleted_at is null)
-        and not exists (select 1 from ${sql.raw(tableName)} a where a.${sql.raw(column)} = mine.${sql.raw(column)} and a.member_id != ${actor.userId} and a.is_active = 1 and a.deleted_at is null and a.role = 20)`)
+        and not exists (select 1 from ${sql.raw(tableName)} a where a.${sql.raw(column)} = mine.${sql.raw(column)} and a.member_id != ${actor.userId} and a.is_active = 1 and a.deleted_at is null and a.role = ${sqlRole(EUserRole.ADMIN)})`)
     return Number(result[0]?.n ?? 0) > 0
   }
   if (await blocking(projectMembers, 'project')) {

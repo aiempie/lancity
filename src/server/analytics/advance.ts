@@ -1,7 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm'
 import { getAnalyticsFilters, type AnalyticsFilters } from '@/server/common/date-utils'
 import { ServiceError } from '@/server/common/errors'
-import { requireWorkspaceRole, ROLE } from '@/server/common/permissions'
+import { requireWorkspaceRole } from '@/server/common/permissions'
 import {
   countRows,
   createdOnDays,
@@ -18,6 +18,7 @@ import { buildAnalyticsChart } from '@/server/analytics/build-chart'
 import type { AdvanceAnalyticsQuery } from '@/types/reporting/analytics-schema'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** What one request needs: the workspace, the caller, the issue scope and the parsed date filters. */
 export type AdvanceContext = {
@@ -128,9 +129,9 @@ export async function getOverviewDataAdvanceAnalytics(ctx: AdvanceContext, hasPr
   const count = (source: CountSource) => getFilteredCountsAdvanceAnalytics(ctx, source)
   const [users, admins, membersCount, guests, projects, workItems, cycles, intake] = await Promise.all([
     count(members()),
-    count(members(ROLE.ADMIN)),
-    count(members(ROLE.MEMBER)),
-    count(members(ROLE.GUEST)),
+    count(members(EUserRole.ADMIN)),
+    count(members(EUserRole.MEMBER)),
+    count(members(EUserRole.GUEST)),
     count({
       from: 'projects',
       where: sql`projects.id in (${visibleProjectsSql(ctx.scope)})`,
@@ -165,7 +166,7 @@ export function getWorkItemsStatsAdvanceAnalytics(ctx: AdvanceContext) {
 
 /** PD-0401 `AdvanceAnalyticsEndpoint.get`: tabs `overview` (default) and `work-items`. */
 export async function getAdvanceAnalytics(db: LancityDb, actor: Actor, slug: string, query: AdvanceAnalyticsQuery) {
-  const permission = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER])
+  const permission = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER])
   const ctx = initializeWorkspaceAdvanceAnalyticsBase(db, actor, slug, permission.workspaceId, 'analytics', query)
   const tab = query.tab ?? 'overview'
   if (tab === 'overview') return getOverviewDataAdvanceAnalytics(ctx, Boolean(query.project_ids))
@@ -200,7 +201,7 @@ export async function getAdvanceAnalyticsStats(
   slug: string,
   query: AdvanceAnalyticsQuery
 ) {
-  const permission = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER])
+  const permission = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER])
   const ctx = initializeWorkspaceAdvanceAnalyticsBase(db, actor, slug, permission.workspaceId, 'chart', query)
   if ((query.type ?? 'work-items') === 'work-items') return getWorkItemsStatsAdvanceAnalyticsStats(ctx)
   throw invalidType('type')
@@ -306,7 +307,7 @@ export async function getAdvanceAnalyticsChart(
   slug: string,
   query: AdvanceAnalyticsQuery
 ) {
-  const permission = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER])
+  const permission = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER])
   const ctx = initializeWorkspaceAdvanceAnalyticsBase(db, actor, slug, permission.workspaceId, 'chart', query)
   const type = query.type ?? 'projects'
   if (type === 'projects') return projectChartAdvanceAnalyticsChart(ctx)

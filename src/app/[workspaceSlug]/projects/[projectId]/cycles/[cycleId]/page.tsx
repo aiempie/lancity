@@ -20,6 +20,7 @@ import {
   loadProjectOptions
 } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** A cycle: the project's issue layouts limited to the cycle's work items, with the cycle's own display settings. */
 export default async function CyclePage({
@@ -54,8 +55,8 @@ export default async function CyclePage({
       }}
       issues={issues}
       settings={settings}
-      canEdit={(project.memberRole ?? 0) >= 15}
-      isAdmin={project.memberRole === 20}
+      canEdit={(project.memberRole ?? 0) >= EUserRole.MEMBER}
+      isAdmin={project.memberRole === EUserRole.ADMIN}
       cycleId={cycle.id}
       basePath={linkto.projectCycle(workspaceSlug, project.id, cycle.id)}
       currentUserId={actor.userId}

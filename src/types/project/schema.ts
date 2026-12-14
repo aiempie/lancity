@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { EUserRole } from '@/types/permission/schema'
 
 // Forbidden project name characters pattern (PD-0353, PD-0354).
 const name = z
@@ -16,7 +17,7 @@ const identifier = z
   .transform(value => value.toUpperCase())
 const id = z.number().int().positive().safe()
 const jsonObject = z.record(z.string(), z.json())
-const role = z.literal([5, 15, 20])
+const role = z.enum(EUserRole)
 
 export const projectIdSchema = z.coerce.number().int().positive().safe()
 /** PD-0353 `validate_name` and PD-0354 `validate_identifier`: format rules. Uniqueness is checked in the service. */
@@ -114,7 +115,7 @@ export const projectUserViewsSchema = z
 export const createProjectInvitationsSchema = z
   .object({
     emails: z
-      .array(z.object({ email: z.string().trim().toLowerCase().max(255).pipe(z.email()), role: role.default(5) }).strict())
+      .array(z.object({ email: z.string().trim().toLowerCase().max(255).pipe(z.email()), role: role.default(EUserRole.GUEST) }).strict())
       .min(1)
       .max(100)
   })
@@ -160,7 +161,7 @@ export type UpdateDeployBoardInput = z.infer<typeof updateDeployBoardSchema>
 export type UpdateProjectMemberInput = z.infer<typeof updateProjectMemberSchema>
 export type ProjectUserViewsInput = z.infer<typeof projectUserViewsSchema>
 export type CreateProjectInvitationsInput = z.infer<typeof createProjectInvitationsSchema>
-export type ProjectRole = 5 | 15 | 20
+export type ProjectRole = EUserRole
 
 /** A project as the project list of the web app shows it. Dates are ISO strings. */
 export type ProjectCardData = {

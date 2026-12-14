@@ -3,6 +3,7 @@ import { ProjectList } from '@/components/project/project-list'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { linkto } from '@/data/linkto'
 import { loadProjectCards, loadWorkspace } from '@/server/web/context'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Body of `/:slug/projects` and `/:slug/projects/archives`. */
 export async function ProjectsPageContent({ slug, archived = false }: { slug: string; archived?: boolean }) {
@@ -21,7 +22,7 @@ export async function ProjectsPageContent({ slug, archived = false }: { slug: st
         }
       />
       <PageBody>
-        <ProjectList slug={slug} projects={projects} canCreate={role >= 15} archived={archived} />
+        <ProjectList slug={slug} projects={projects} canCreate={role >= EUserRole.MEMBER} archived={archived} />
       </PageBody>
     </>
   )

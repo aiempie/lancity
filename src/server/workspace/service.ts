@@ -7,6 +7,7 @@ import { deletedWorkspaceSlug, logoUrlWorkspace } from '@/server/workspace/model
 import { queryWorkspace, queryWorkspaceTheme } from '@/server/workspace/queries'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import {
   createWorkspaceInputSchema,
   type CreateWorkspaceInput,
@@ -22,7 +23,7 @@ export async function requireWorkspaceMember(
   db: LancityDb,
   actor: Actor,
   workspaceId: number,
-  minimumRole: WorkspaceRole = 5
+  minimumRole: WorkspaceRole = EUserRole.GUEST
 ) {
   const [row] = await db
     .select({ workspace: workspaces, membership: workspaceMembers })
@@ -42,7 +43,7 @@ export async function requireWorkspaceMember(
   return row
 }
 
-async function bySlug(db: LancityDb, actor: Actor, slug: string, minimumRole: WorkspaceRole = 5) {
+async function bySlug(db: LancityDb, actor: Actor, slug: string, minimumRole: WorkspaceRole = EUserRole.GUEST) {
   const [workspace] = await db
     .select({ id: workspaces.id })
     .from(workspaces)
@@ -69,7 +70,12 @@ export async function listUserWorkspaces(db: LancityDb, actor: Actor, filters: W
   })
 }
 
-export async function getWorkspace(db: LancityDb, actor: Actor, slug: string, minimumRole: WorkspaceRole = 5) {
+export async function getWorkspace(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  minimumRole: WorkspaceRole = EUserRole.GUEST
+) {
   return bySlug(db, actor, slug, minimumRole)
 }
 
@@ -101,13 +107,13 @@ export async function createWorkspace(db: LancityDb, actor: Actor, input: Create
       db.insert(workspaceMembers).values({
         workspaceId: sql`(select id from workspaces where slug = ${input.slug})`,
         memberId: actor.userId,
-        role: 20,
+        role: EUserRole.ADMIN,
         companyRole: input.companyRole ?? '',
         createdById: actor.userId,
         updatedById: actor.userId
       })
     ])
-    return { ...created[0], totalMembers: 1, role: 20 as const }
+    return { ...created[0], totalMembers: 1, role: EUserRole.ADMIN }
   } catch (error) {
     const [duplicate] = await db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.slug, input.slug))
     if (duplicate) throw new ServiceError(409, 'WORKSPACE_SLUG_EXISTS', 'Workspace slug already exists')
@@ -116,7 +122,7 @@ export async function createWorkspace(db: LancityDb, actor: Actor, input: Create
 }
 
 export async function updateWorkspace(db: LancityDb, actor: Actor, slug: string, input: UpdateWorkspaceInput) {
-  const { workspace } = await bySlug(db, actor, slug, 20)
+  const { workspace } = await bySlug(db, actor, slug, EUserRole.ADMIN)
   if (input.slug && input.slug !== slug) {
     const [existing] = await db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.slug, input.slug))
     if (existing) throw new ServiceError(409, 'WORKSPACE_SLUG_EXISTS', 'Workspace slug already exists')
@@ -135,7 +141,7 @@ export const removeLastWorkspaceIdsFromUserSettings = (db: LancityDb, workspaceI
 
 /** WorkSpaceViewSet.destroy (WorkSpaceBasePermission: any active admin, not only the owner) + Workspace.delete: soft delete and rename the slug so it can be reused. */
 export async function deleteWorkspace(db: LancityDb, actor: Actor, slug: string) {
-  const { workspace } = await bySlug(db, actor, slug, 20)
+  const { workspace } = await bySlug(db, actor, slug, EUserRole.ADMIN)
   const deletedAt = new Date()
   await db.batch([
     removeLastWorkspaceIdsFromUserSettings(db, workspace.id),
@@ -174,15 +180,15 @@ async function themeConflict(db: LancityDb, error: unknown, workspaceId: number,
   return error
 }
 export async function listWorkspaceThemes(db: LancityDb, actor: Actor, slug: string) {
-  const { workspace } = await bySlug(db, actor, slug, 15)
+  const { workspace } = await bySlug(db, actor, slug, EUserRole.MEMBER)
   return queryWorkspaceTheme(db, workspace.id)
 }
 export async function getWorkspaceTheme(db: LancityDb, actor: Actor, slug: string, id: number) {
-  const { workspace } = await bySlug(db, actor, slug, 15)
+  const { workspace } = await bySlug(db, actor, slug, EUserRole.MEMBER)
   return findTheme(db, workspace.id, id)
 }
 export async function createWorkspaceTheme(db: LancityDb, actor: Actor, slug: string, input: CreateWorkspaceTheme) {
-  const { workspace } = await bySlug(db, actor, slug, 15)
+  const { workspace } = await bySlug(db, actor, slug, EUserRole.MEMBER)
   try {
     const [theme] = await db
       .insert(workspaceThemes)
@@ -207,7 +213,7 @@ export async function updateWorkspaceTheme(
   id: number,
   input: UpdateWorkspaceTheme
 ) {
-  const { workspace } = await bySlug(db, actor, slug, 15)
+  const { workspace } = await bySlug(db, actor, slug, EUserRole.MEMBER)
   await findTheme(db, workspace.id, id)
   try {
     const [theme] = await db
@@ -221,7 +227,7 @@ export async function updateWorkspaceTheme(
   }
 }
 export async function deleteWorkspaceTheme(db: LancityDb, actor: Actor, slug: string, id: number) {
-  const { workspace } = await bySlug(db, actor, slug, 15)
+  const { workspace } = await bySlug(db, actor, slug, EUserRole.MEMBER)
   await findTheme(db, workspace.id, id)
   await db
     .update(workspaceThemes)

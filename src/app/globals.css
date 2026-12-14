@@ -9,6 +9,8 @@
 @import 'shadcn/tailwind.css';
 @import '../components/editor/styles/tokens.css';
 @import '../components/editor/styles/index.css';
+/* Math in AI answers (`components/ai/markdown.tsx`). */
+@import 'katex/dist/katex.min.css';
 @import 'react-grid-layout/css/styles.css' layer(components);
 @import '../components/sticky/sticky-board.css';
 
@@ -209,6 +211,118 @@
 
 /* Page documents (Tiptap): editor, history preview and public share. No typography plugin is installed. */
 @layer components {
+  /* AI answers (chat, summaries), rendered from Markdown: the document styles, tighter. */
+  .ai-markdown {
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .ai-markdown > * + * {
+    margin-top: 0.5rem;
+  }
+  .ai-markdown :is(h1, h2, h3, h4) {
+    font-weight: 600;
+    line-height: 1.35;
+    margin-top: 0.75rem;
+  }
+  .ai-markdown h1 {
+    font-size: 1.25rem;
+  }
+  .ai-markdown h2 {
+    font-size: 1.125rem;
+  }
+  .ai-markdown ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+  .ai-markdown ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+  }
+  .ai-markdown li + li {
+    margin-top: 0.25rem;
+  }
+  .ai-markdown blockquote {
+    border-left: 3px solid var(--border);
+    padding-left: 0.75rem;
+    color: var(--muted-foreground);
+  }
+  .ai-markdown code {
+    border-radius: 0.25rem;
+    background: var(--muted);
+    padding: 0.1rem 0.3rem;
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+  }
+  .ai-markdown pre {
+    overflow-x: auto;
+    border-radius: 0.5rem;
+    background: var(--muted);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  .ai-markdown pre code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+  }
+  /* A code block: its language and a copy button over the code. */
+  .ai-markdown .ai-code {
+    overflow: hidden;
+    border-radius: 0.5rem;
+    background: var(--muted);
+  }
+  .ai-markdown .ai-code pre {
+    border-radius: 0;
+    padding-top: 0.25rem;
+  }
+  .ai-markdown .ai-code-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.25rem 0.375rem 0 0.75rem;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+  .ai-markdown [data-copy-code] {
+    display: inline-flex;
+    border-radius: 0.375rem;
+    padding: 0.25rem;
+    cursor: pointer;
+  }
+  .ai-markdown [data-copy-code]:hover {
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
+    color: var(--foreground);
+  }
+  .ai-markdown [data-copy-code]:focus-visible {
+    outline: 2px solid var(--ring);
+  }
+  .ai-markdown [data-copy-code][data-copied] {
+    color: var(--primary);
+  }
+  /* KaTeX: a wide formula scrolls on its own. */
+  .ai-markdown .katex-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.25rem 0;
+  }
+  .ai-markdown table {
+    display: block;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+  .ai-markdown :is(th, td) {
+    border: 1px solid var(--border);
+    padding: 0.25rem 0.5rem;
+    text-align: left;
+  }
+  .ai-markdown a {
+    color: color-mix(in oklab, var(--primary) 60%, black);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   .page-content {
     min-height: 12rem;
     line-height: 1.7;
@@ -298,6 +412,34 @@
 }
 
 /* Dracula (dark). Palette: https://draculatheme.com/contribute */
+/*
+ * The categorical palette of AI chat charts (`AI_CHART_COLORS`): distinct hues, so series and pie slices tell apart in
+ * every theme. The theme's own --chart-* colors are shades of one hue in several themes. Dark themes get lighter shades.
+ */
+:root {
+  --ai-chart-blue: oklch(0.623 0.214 259.815);
+  --ai-chart-orange: oklch(0.705 0.213 47.604);
+  --ai-chart-green: oklch(0.696 0.17 162.48);
+  --ai-chart-red: oklch(0.637 0.237 25.331);
+  --ai-chart-purple: oklch(0.606 0.25 292.717);
+  --ai-chart-teal: oklch(0.715 0.143 215.221);
+  --ai-chart-pink: oklch(0.656 0.241 354.308);
+  --ai-chart-yellow: oklch(0.769 0.188 70.08);
+  --ai-chart-gray: oklch(0.552 0.016 285.938);
+}
+
+:is(.dark, .dracula, .one-dark-pro, .notebook-dark) {
+  --ai-chart-blue: oklch(0.707 0.165 254.624);
+  --ai-chart-orange: oklch(0.75 0.183 55.934);
+  --ai-chart-green: oklch(0.765 0.177 163.223);
+  --ai-chart-red: oklch(0.704 0.191 22.216);
+  --ai-chart-purple: oklch(0.702 0.183 293.541);
+  --ai-chart-teal: oklch(0.789 0.154 211.53);
+  --ai-chart-pink: oklch(0.718 0.202 349.761);
+  --ai-chart-yellow: oklch(0.828 0.189 84.429);
+  --ai-chart-gray: oklch(0.705 0.015 286.067);
+}
+
 .dracula {
   color-scheme: dark;
   --background: #282a36;

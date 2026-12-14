@@ -17,18 +17,19 @@ import {
   type CreateLabelInput,
   type UpdateLabelInput
 } from '@/types/issue/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 function liveLabels(projectId: number) {
   return and(eq(labels.projectId, projectId), isNull(labels.deletedAt))
 }
 
 export async function listLabels(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  await requireProjectAccess(db, actor, slug, projectId, 5)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   return db.select().from(labels).where(liveLabels(projectId)).orderBy(labels.sortOrder, labels.id)
 }
 
 export async function getLabel(db: LancityDb, actor: Actor, slug: string, projectId: number, labelId: number) {
-  await requireProjectAccess(db, actor, slug, projectId, 5)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const [label] = await db
     .select()
     .from(labels)
@@ -100,7 +101,7 @@ async function assertLabelParent(
 /** Port of `Label.save` (PD-1443): a new label sorts 10000 after the project's largest `sort_order`. */
 export async function createLabel(db: LancityDb, actor: Actor, slug: string, projectId: number, raw: CreateLabelInput) {
   const input = parseInput(createLabelInputSchema, raw)
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 20)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   await assertLabelName(db, projectId, input.name)
   await assertLabelExternalId(db, projectId, input.externalId, input.externalSource)
   await assertLabelParent(db, projectId, input.parentId)
@@ -137,7 +138,7 @@ export async function updateLabel(
   raw: UpdateLabelInput
 ) {
   const input = parseInput(updateLabelInputSchema, raw)
-  await requireProjectAccess(db, actor, slug, projectId, 20)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   const current = await getLabel(db, actor, slug, projectId, labelId)
   if (input.name !== undefined) await assertLabelName(db, projectId, input.name, labelId)
   await assertLabelExternalId(db, projectId, input.externalId, input.externalSource ?? current.externalSource, labelId)
@@ -157,7 +158,7 @@ export async function updateLabel(
 
 /** Soft delete a label together with its issue assignments and detach its child labels (Django CASCADE on soft delete). */
 export async function deleteLabel(db: LancityDb, actor: Actor, slug: string, projectId: number, labelId: number) {
-  await requireProjectAccess(db, actor, slug, projectId, 20)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   await getLabel(db, actor, slug, projectId, labelId)
   const now = new Date()
   const [removed] = await db.batch([
@@ -187,7 +188,7 @@ export async function bulkCreateIssueLabels(
   raw: BulkCreateLabelsInput
 ) {
   const input = parseInput(bulkCreateLabelsInputSchema, raw)
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 20)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   const existing = new Set(
     (await db.select({ name: labels.name }).from(labels).where(liveLabels(projectId))).map(row =>
       row.name.toLowerCase()

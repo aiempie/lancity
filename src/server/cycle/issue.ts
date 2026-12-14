@@ -8,6 +8,7 @@ import { issueListContext, paginateIssues } from '@/server/issue/list'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { IssueListQuery } from '@/types/issue/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /**
  * PD-0515 `CycleIssueViewSet.list` and PD-0100: the issues of one cycle with the standard issue list filters,
@@ -23,7 +24,7 @@ export async function listCycleIssuesPage(
   cycleId: number,
   query: IssueListQuery
 ) {
-  const ctx = await issueListContext(db, actor, slug, projectId, 15)
+  const ctx = await issueListContext(db, actor, slug, projectId, EUserRole.MEMBER)
   await loadCycle(db, ctx.workspaceId, projectId, cycleId)
   return paginateIssues(db, ctx, { ...query, cycle: String(cycleId) })
 }
@@ -40,7 +41,7 @@ export async function getCycleIssue(
   cycleId: number,
   issueId: number
 ) {
-  const { workspace } = await cycleAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await cycleAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   await loadCycle(db, workspace.id, projectId, cycleId)
   const [issue] = await db
     .select()

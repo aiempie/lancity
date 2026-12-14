@@ -11,7 +11,7 @@ import { countRows, issuesWhere, LIVE_ISSUES, queryAnalyticView, type AnalyticsS
 import type { InfraEnv } from '@/server/common/env'
 import { notFoundError, ServiceError } from '@/server/common/errors'
 import { enqueueJob } from '@/server/common/jobs'
-import { requireWorkspaceRole, ROLE } from '@/server/common/permissions'
+import { requireWorkspaceRole } from '@/server/common/permissions'
 import { auditFields } from '@/server/common/mutations'
 import { issueFilters, type FilterParams } from '@/server/issue/filter'
 import { requireProjectAccess } from '@/server/project/permissions'
@@ -23,9 +23,10 @@ import type {
 } from '@/types/reporting/analytics-schema'
 import type { Actor } from '@/types/auth/schema'
 import type { JsonValue, LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export async function projectIssueMetrics(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const rows = await db
     .select({ stateId: issues.stateId, state: states.name, group: states.group, count: count() })
     .from(issues)
@@ -43,7 +44,7 @@ export async function projectIssueMetrics(db: LancityDb, actor: Actor, slug: str
   return { total: rows.reduce((sum, row) => sum + row.count, 0), states: rows }
 }
 
-const ANALYST_ROLES = [ROLE.ADMIN, ROLE.MEMBER] as const
+const ANALYST_ROLES = [EUserRole.ADMIN, EUserRole.MEMBER] as const
 
 const textParam = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[value.length - 1] : value
@@ -108,7 +109,7 @@ export async function getDefaultAnalytics(
   params: FilterParams,
   now = new Date()
 ) {
-  const permission = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
+  const permission = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST])
   const where = issuesWhere({ workspaceId: permission.workspaceId, userId: actor.userId }, issueFilters(params, 'GET'))
   const base = sql`from issues left join states s on s.id = issues.state_id where ${where}`
   const open = sql`${base} and ${OPEN_GROUPS}`
@@ -179,16 +180,16 @@ const PROJECT_STAT_FIELDS = [
  * project, members the projects they belong to plus public ones, guests only their own. `project_ids` narrows the list.
  */
 export async function getProjectStats(db: LancityDb, actor: Actor, slug: string, query: ProjectStatsQuery) {
-  const permission = await requireWorkspaceRole(db, actor, slug, [ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
+  const permission = await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST])
   const asked = new Set((query.fields ?? '').split(','))
   const requested = PROJECT_STAT_FIELDS.filter(field => asked.has(field))
   const fields = requested.length ? requested : PROJECT_STAT_FIELDS
   const memberOf = sql`p.id in (select pm.project_id from project_members pm where pm.workspace_id = ${permission.workspaceId}
     and pm.member_id = ${actor.userId} and pm.is_active = 1 and pm.deleted_at is null)`
   const visible =
-    permission.workspaceRole === ROLE.ADMIN
+    permission.workspaceRole === EUserRole.ADMIN
       ? sql`1 = 1`
-      : permission.workspaceRole === ROLE.MEMBER
+      : permission.workspaceRole === EUserRole.MEMBER
         ? sql`(${memberOf} or p.network = 2)`
         : memberOf
   const ids = (query.project_ids ?? '')

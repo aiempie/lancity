@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm'
 import { user } from '@/db/schema/auth'
 import { profiles } from '@/db/schema/identity'
+import { sqlRole } from '@/server/common/permissions'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 // Select fragment for the UserLiteSerializer fields of a member (id, names, avatar, display name, bot flag).
 export const memberUserFields = {
@@ -88,13 +90,13 @@ export async function getFavoriteEntities(
     pid: unknown
   ) => sql`exists (select 1 from project_members pm join projects p on p.id = pm.project_id
     where pm.project_id = ${pid} and pm.member_id = ${userId} and pm.is_active = 1 and pm.deleted_at is null
-      and pm.role = 5 and p.guest_view_all_features = 0)`
+      and pm.role = ${sqlRole(EUserRole.GUEST)} and p.guest_view_all_features = 0)`
   const first = async (query: ReturnType<typeof sql>) => (await db.all<Record<string, unknown>>(query))[0] ?? null
   if (ref.entityType === 'view' && !projectId) {
     const row = await first(sql`select v.id, v.name, v.logo_props, v.project_id from issue_views v
       where v.id = ${id} and v.workspace_id = ${workspaceId} and v.project_id is null and v.deleted_at is null
         and exists (select 1 from workspace_members w where w.workspace_id = v.workspace_id and w.member_id = ${userId} and w.is_active = 1 and w.deleted_at is null)
-        and (v.owned_by_id = ${userId} or (v.access = 1 and not exists (select 1 from workspace_members w where w.workspace_id = v.workspace_id and w.member_id = ${userId} and w.is_active = 1 and w.role = 5)))`)
+        and (v.owned_by_id = ${userId} or (v.access = 1 and not exists (select 1 from workspace_members w where w.workspace_id = v.workspace_id and w.member_id = ${userId} and w.is_active = 1 and w.role = ${sqlRole(EUserRole.GUEST)})))`)
     return row ? { id: row.id, name: row.name, logo_props: parseJson(row.logo_props), project_id: null } : null
   }
   if (!projectId) return null

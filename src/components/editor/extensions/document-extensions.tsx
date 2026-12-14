@@ -11,11 +11,14 @@ import { WorkItemEmbedExtensionConfig } from './work-item-embed/extension-config
 import { WorkItemEmbedExtension, openWorkItemEmbedPicker } from './work-item-embed/extension'
 import { PageEmbedExtensionConfig } from './page-embed/extension-config'
 import { PageEmbedExtension, insertSubPage, openPageEmbedPicker } from './page-embed/extension'
+import { aiSlashCommand } from '@/components/editor/extensions/ai-slash-command'
 
 export type TDocumentEditorAdditionalExtensionsProps = Pick<
   IEditorProps,
   'disabledExtensions' | 'flaggedExtensions' | 'fileHandler' | 'extendedEditorProps'
 > & {
+  /** Lancity: adds the "/AI" command, which opens the AI menu. */
+  aiEnabled?: boolean
   isEditable: boolean
   provider?: HocuspocusProvider
   userDetails: TUserDetails
@@ -104,7 +107,8 @@ const extensionRegistry: TDocumentEditorAdditionalExtensionsRegistry[] = [
         additionalOptions: [
           ...(issueEmbedHandler(props)?.searchCallback ? [workItemSlashCommand()] : []),
           ...(pages?.searchCallback ? [pageSlashCommand()] : []),
-          ...(createChild ? [subPageSlashCommand(createChild)] : [])
+          ...(createChild ? [subPageSlashCommand(createChild)] : []),
+          ...(props.aiEnabled && props.isEditable ? [aiSlashCommand()] : [])
         ]
       })
     }

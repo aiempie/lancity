@@ -1,16 +1,18 @@
 import { sql, type SQL } from 'drizzle-orm'
 import type { LancityDb } from '@/types/database/schema'
+import { sqlRole } from '@/server/common/permissions'
+import { EUserRole } from '@/types/permission/schema'
 
 const NOW_MS = sql`cast(unixepoch('subsec') * 1000 as integer)`
 
 /**
- * Owner of a synced version: updated_by, else created_by, else a project admin (role 20).
+ * Owner of a synced version: updated_by, else created_by, else a project admin (`EUserRole.ADMIN`).
  * Upstream `get_owner_id` in issue_version_sync.py and issue_description_version_sync.py.
  */
 export function ownerIdSql(alias = 'i'): SQL {
   const a = sql.raw(alias)
   return sql`coalesce(${a}.updated_by_id, ${a}.created_by_id,
-    (select member_id from project_members where project_id = ${a}.project_id and role = 20 and deleted_at is null and member_id is not null limit 1))`
+    (select member_id from project_members where project_id = ${a}.project_id and role = ${sqlRole(EUserRole.ADMIN)} and deleted_at is null and member_id is not null limit 1))`
 }
 
 /** Resolve the owner of one issue, or null when nobody qualifies. */

@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, isNull } from 'drizzle-orm'
 import { importJobs } from '@/db/schema/ext-export'
-import { ROLE } from '@/server/common/permissions'
+
 import { checkRateLimit, parseRate } from '@/server/common/rate-limit'
 import { ServiceError, notFoundError, parseError } from '@/server/common/errors'
 import { OffsetPaginator, paginate } from '@/server/common/pagination'
@@ -13,6 +13,7 @@ import { parseInput } from '@/server/api/v1/validation'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import { MAX_IMPORT_BYTES, importIssuesFieldsSchema, type ImportIssuesPayload } from '@/types/reporting/export-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 const IMPORT_RATE = parseRate('10/hour')
 
@@ -34,7 +35,7 @@ export async function startImport(
   rawFields: unknown,
   bucket?: R2Bucket
 ) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, ROLE.MEMBER)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const fields = parseInput(importIssuesFieldsSchema, rawFields)
   const format = importFormatOf(file.name)
   if (!format) throw new ServiceError(400, 'UNSUPPORTED_FILE', 'Upload a .csv, .json or .xlsx file')
@@ -79,8 +80,8 @@ export async function startImport(
 }
 
 async function importScope(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { workspace, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, ROLE.MEMBER)
-  const isAdmin = workspaceMembership.role === ROLE.ADMIN || membership.role === ROLE.ADMIN
+  const { workspace, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
+  const isAdmin = workspaceMembership.role === EUserRole.ADMIN || membership.role === EUserRole.ADMIN
   return and(
     eq(importJobs.workspaceId, workspace.id),
     eq(importJobs.projectId, projectId),

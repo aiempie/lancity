@@ -1,5 +1,6 @@
 import { ProjectMembers } from '@/components/project/settings/members'
 import { loadJoinedProject, loadProjectOptions, loadWorkspaceMembers } from '@/server/web/context'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function MembersSettingsPage({
   params
@@ -16,7 +17,7 @@ export default async function MembersSettingsPage({
       slug={workspaceSlug}
       projectId={project.id}
       currentUserId={actor.userId}
-      canManage={project.memberRole === 20}
+      canManage={project.memberRole === EUserRole.ADMIN}
       members={members.map(member => ({
         id: member.rowId,
         memberId: member.id,

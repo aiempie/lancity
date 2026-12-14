@@ -3,6 +3,7 @@ import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { WorkspaceSettingsNav } from '@/components/workspace/settings/workspace-settings'
 import { loadWorkspaceSettings } from '@/server/web/context'
 import type { WorkspaceSettingsTab } from '@/types/issue/view-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Workspace settings shell; project settings live under `settings/projects` with their own layout. */
 export default async function WorkspaceSettingsLayout({ params, children }: LayoutProps<'/[workspaceSlug]/settings'>) {
@@ -16,8 +17,12 @@ export default async function WorkspaceSettingsLayout({ params, children }: Layo
     'general',
     'members',
     'api-tokens',
-    ...(role === 20 ? (['webhooks'] as const) : []),
-    'exports'
+    ...(role === EUserRole.ADMIN ? (['webhooks'] as const) : []),
+    'exports',
+    // MCP settings of the workspace's AI agents, for workspace admins.
+    ...(role === EUserRole.ADMIN ? (['ai'] as const) : []),
+    // Links to chat documents shared in the workspace, which its admins can revoke.
+    ...(role === EUserRole.ADMIN ? (['shares'] as const) : [])
   ]
   return (
     <>

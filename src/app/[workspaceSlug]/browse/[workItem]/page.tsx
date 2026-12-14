@@ -12,6 +12,7 @@ import {
   loadWorkItem,
   recordVisit
 } from '@/server/web/context'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function WorkItemPage({ params }: PageProps<'/[workspaceSlug]/browse/[workItem]'>) {
   const { workspaceSlug, workItem } = await params
@@ -55,8 +56,8 @@ export default async function WorkItemPage({ params }: PageProps<'/[workspaceSlu
             cycles,
             modules
           }}
-          canEdit={(project.memberRole ?? 0) >= 15}
-          isAdmin={project.memberRole === 20}
+          canEdit={(project.memberRole ?? 0) >= EUserRole.MEMBER}
+          isAdmin={project.memberRole === EUserRole.ADMIN}
           currentUserId={actor.userId}
           data={detail}
           projectIssues={issues}

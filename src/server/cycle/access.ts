@@ -4,9 +4,10 @@ import { ServiceError } from '@/server/common/errors'
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /**
- * Project access for the cycle services. `role` is 20 for workspace admins, otherwise the project role (the
+ * Project access for the cycle services. `role` is `EUserRole.ADMIN` for workspace admins, otherwise the project role (the
  * `allow_permission` rule of upstream). With `visibleOnly`, an archived project answers 404 like upstream's
  * `project__archived_at__isnull=True` filter.
  */
@@ -15,12 +16,12 @@ export async function cycleAccess(
   actor: Actor,
   slug: string,
   projectId: number,
-  minimumRole: 5 | 15 | 20 = 5,
+  minimumRole: EUserRole = EUserRole.GUEST,
   visibleOnly = false
 ) {
   const row = await requireProjectAccess(db, actor, slug, projectId, minimumRole)
   if (visibleOnly && row.project.archivedAt) throw new ServiceError(404, 'PROJECT_NOT_FOUND', 'Project not found')
-  const role = row.workspaceMembership.role === 20 ? 20 : row.membership.role
+  const role = row.workspaceMembership.role === EUserRole.ADMIN ? EUserRole.ADMIN : row.membership.role
   return { workspace: row.workspace, project: row.project, role }
 }
 

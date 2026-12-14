@@ -11,6 +11,7 @@ import { queryProjectInvitations, queryUserProjectInvitations } from '@/server/p
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import type { CreateProjectInvitationsInput } from '@/types/project/schema'
 
 const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -79,7 +80,7 @@ export async function createProjectInvitations(
     .where(inArray(sql`lower(${user.email})`, emails.map(([email]) => email)))
   for (const [email, role] of emails) {
     const member = known.find(row => row.email.toLowerCase() === email)
-    if (member && (member.role === 5 || member.role === 20) && member.role !== role)
+    if (member && (member.role === EUserRole.GUEST || member.role === EUserRole.ADMIN) && member.role !== role)
       throw new ServiceError(400, 'INVALID_MEMBER_ROLE', 'You cannot invite a user with different role than workspace role')
     if (member) {
       const [active] = await db
@@ -169,7 +170,7 @@ export async function listUserProjectInvitations(db: LancityDb, actor: Actor, sl
  */
 export async function createUserProjectInvitations(db: LancityDb, actor: Actor, slug: string, projectIds: number[]) {
   const { workspace, membership } = await getWorkspace(db, actor, slug)
-  forbidden(membership.role >= 15, 'Insufficient workspace permissions')
+  forbidden(membership.role >= EUserRole.MEMBER, 'Insufficient workspace permissions')
   const ids = [...new Set(projectIds)]
   const rows = ids.length
     ? await db
@@ -177,7 +178,7 @@ export async function createUserProjectInvitations(db: LancityDb, actor: Actor, 
         .from(projects)
         .where(and(inArray(projects.id, ids), eq(projects.workspaceId, workspace.id), isNull(projects.deletedAt)))
     : []
-  if (rows.some(row => row.network === 0 && membership.role !== 20))
+  if (rows.some(row => row.network === 0 && membership.role !== EUserRole.ADMIN))
     throw new ServiceError(403, 'FORBIDDEN', 'Only workspace admins can join private project')
   const statements = rows.flatMap(({ id }) => [
     db
@@ -262,7 +263,7 @@ export async function getProjectJoin(db: LancityDb, slug: string, projectId: num
 
 /**
  * PD-0766 `ProjectJoinEndpoint.post`: the invited user accepts or declines. The token and the signed-in email must match.
- * Accepting adds the user to the workspace when needed (member role for 15 and above, otherwise the invited role),
+ * Accepting adds the user to the workspace when needed (member role for `EUserRole.MEMBER` and above, otherwise the invited role),
  * then to the project with the invited role, reactivating an old row. A response is accepted once.
  */
 export async function createProjectJoin(
@@ -287,7 +288,7 @@ export async function createProjectJoin(
     throw new ServiceError(403, 'FORBIDDEN', 'You do not have permission to accept this invitation')
   if (invite.respondedAt) throw new ServiceError(400, 'ALREADY_RESPONDED', 'You have already responded to the invitation request')
   const unanswered = sql`exists (select 1 from project_member_invites i where i.id = ${id} and i.responded_at is null and i.deleted_at is null)`
-  const workspaceRole = invite.role >= 15 ? 15 : invite.role
+  const workspaceRole = invite.role >= EUserRole.MEMBER ? EUserRole.MEMBER : invite.role
   const accept = input.accepted
     ? [
         db

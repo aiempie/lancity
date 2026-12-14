@@ -16,6 +16,7 @@ import type {
   NotificationMarkAll,
   NotificationPreferencesUpdate
 } from '@/types/notification/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export async function requireReportingWorkspace(db: LancityDb, actor: Actor, slug: string) {
   return getWorkspace(db, actor, slug)
@@ -48,7 +49,7 @@ export async function listNotifications(db: LancityDb, actor: Actor, slug: strin
   return db
     .select()
     .from(notifications)
-    .where(and(...listConditions(workspace.id, actor.userId, membership.role === 5, filter)))
+    .where(and(...listConditions(workspace.id, actor.userId, membership.role === EUserRole.GUEST, filter)))
     .orderBy(notifications.snoozedTill, desc(notifications.createdAt))
     .limit(100)
 }
@@ -81,7 +82,7 @@ export async function listNotificationItems(
     return presentNotifications(db, await listNotifications(db, actor, slug, filter))
   }
   const { workspace, membership } = await requireReportingWorkspace(db, actor, slug)
-  const where = and(...listConditions(workspace.id, actor.userId, membership.role === 5, filter))
+  const where = and(...listConditions(workspace.id, actor.userId, membership.role === EUserRole.GUEST, filter))
   const requested = queryParam(query, 'order_by') ?? '-created_at'
   const key = requested.replace(/^-/, '')
   const orderBy = key in NOTIFICATION_ORDER_BY ? requested : '-created_at'
@@ -189,7 +190,7 @@ export async function markAllNotificationsRead(db: LancityDb, actor: Actor, slug
         filter.snoozed
           ? isNotNull(notifications.snoozedTill)
           : or(gte(notifications.snoozedTill, new Date()), isNull(notifications.snoozedTill)),
-        notificationTypeFilter(types, workspace.id, actor.userId, membership.role === 5)
+        notificationTypeFilter(types, workspace.id, actor.userId, membership.role === EUserRole.GUEST)
       )
     )
 }

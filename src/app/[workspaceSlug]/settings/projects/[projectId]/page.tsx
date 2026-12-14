@@ -1,5 +1,6 @@
 import { ProjectGeneralForm } from '@/components/project/settings/general-form'
 import { loadJoinedProject, loadProjectOptions } from '@/server/web/context'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function GeneralSettingsPage({
   params
@@ -10,7 +11,7 @@ export default async function GeneralSettingsPage({
   return (
     <ProjectGeneralForm
       slug={workspaceSlug}
-      canEdit={project.memberRole === 20}
+      canEdit={project.memberRole === EUserRole.ADMIN}
       members={members.map(member => ({ memberId: member.id, name: member.name }))}
       project={{
         id: project.id,

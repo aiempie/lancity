@@ -12,6 +12,7 @@ import {
   loadWorkspaceMemberRows,
   loadWorkspaceStates
 } from '@/server/web/context'
+import { EUserRole } from '@/types/permission/schema'
 import { MY_WORK_TABS, type MyWorkTab } from '@/types/workspace/schema'
 
 /**
@@ -22,7 +23,7 @@ export default async function MyWorkPage({ params }: PageProps<'/[workspaceSlug]
   const { workspaceSlug, tab } = await params
   if (!(MY_WORK_TABS as readonly string[]).includes(tab)) notFound()
   const { actor, role } = await loadWorkspace(workspaceSlug)
-  const canSeeActivity = role >= 15
+  const canSeeActivity = role >= EUserRole.MEMBER
   if (tab === 'activity' && !canSeeActivity) notFound()
   const me = String(actor.userId)
   const [user, memberRows, assigned, created, subscribed, projects, states, activity, t] = await Promise.all([

@@ -2,12 +2,14 @@ import { and, eq, isNull, sql } from 'drizzle-orm'
 import { draftIssues } from '@/db/schema/planning'
 import { projectMembers, projects, workspaceMembers } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import { pageEnvelope, pageWindow } from '@/server/workspace/pagination'
 import { queryWorkspaceMember } from '@/server/workspace/queries'
 import { toUserLite } from '@/server/workspace/presenters'
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import type { WorkspaceRole } from '@/types/workspace/schema'
 
 type MemberRow = Awaited<ReturnType<typeof queryWorkspaceMember>>[number]
@@ -21,7 +23,7 @@ function presentMember(row: MemberRow, guest: boolean) {
 export async function listWorkspaceMembers(db: LancityDb, actor: Actor, slug: string, search?: string) {
   const { workspace, membership } = await getWorkspace(db, actor, slug)
   const rows = await queryWorkspaceMember(db, workspace.id, search)
-  return rows.map(row => presentMember(row, membership.role === 5))
+  return rows.map(row => presentMember(row, membership.role === EUserRole.GUEST))
 }
 
 /** WorkSpaceMemberViewSet.retrieve. */
@@ -29,7 +31,7 @@ export async function getWorkspaceMember(db: LancityDb, actor: Actor, slug: stri
   const { workspace, membership } = await getWorkspace(db, actor, slug)
   const member = (await queryWorkspaceMember(db, workspace.id)).find(row => row.id === id)
   if (!member) throw new ServiceError(404, 'MEMBER_NOT_FOUND', 'Workspace member not found')
-  return presentMember(member, membership.role === 5)
+  return presentMember(member, membership.role === EUserRole.GUEST)
 }
 
 /** WorkspaceMemberLiteAPIEndpoint.get: flat, paginated member directory (admins and members only). */
@@ -39,7 +41,7 @@ export async function listWorkspaceMembersLite(
   slug: string,
   query: { cursor?: string; per_page?: number }
 ) {
-  const { workspace } = await getWorkspace(db, actor, slug, 15)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   const win = pageWindow(query.cursor, query.per_page ?? 20, 100)
   const all = await queryWorkspaceMember(db, workspace.id)
   const rows = all.slice(win.offset, win.offset + win.limit + 1).map(row => ({
@@ -129,7 +131,7 @@ export async function getWorkspaceProjectMember(db: LancityDb, actor: Actor, slu
 export async function isSoleAdminOfAnyProject(db: LancityDb, workspaceId: number, userId: number) {
   const [row] = await db.all<{ n: number }>(sql`select 1 as n from project_members target
     join projects p on p.id = target.project_id and p.workspace_id = target.workspace_id and p.deleted_at is null
-    where target.workspace_id = ${workspaceId} and target.member_id = ${userId} and target.role = 20
+    where target.workspace_id = ${workspaceId} and target.member_id = ${userId} and target.role = ${sqlRole(EUserRole.ADMIN)}
       and target.is_active = 1 and target.deleted_at is null
       and (select count(*) from project_members all_members
         where all_members.project_id = target.project_id and all_members.is_active = 1 and all_members.deleted_at is null) = 1
@@ -160,7 +162,7 @@ function notSoleProjectAdmin(workspaceId: number, userId: number) {
     join projects p on p.id = target.project_id and p.workspace_id = target.workspace_id
       and p.deleted_at is null
     where target.workspace_id = ${workspaceId} and target.member_id = ${userId}
-      and target.role = 20 and target.is_active = 1 and target.deleted_at is null
+      and target.role = ${sqlRole(EUserRole.ADMIN)} and target.is_active = 1 and target.deleted_at is null
       and (select count(*) from project_members all_members
         where all_members.project_id = target.project_id and all_members.is_active = 1
           and all_members.deleted_at is null) = 1
@@ -174,11 +176,11 @@ async function changeWorkspaceMember(
   memberId: number,
   role: WorkspaceRole | null
 ) {
-  const { workspace } = await getWorkspace(db, actor, slug, 20)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.ADMIN)
   const member = await targetMember(db, workspace.id, memberId)
   if (member.memberId === actor.userId || member.memberId === workspace.ownerId)
     throw new ServiceError(400, 'PROTECTED_MEMBER', 'Cannot change this workspace member')
-  const changesProjectMembership = role === null || role === 5
+  const changesProjectMembership = role === null || role === EUserRole.GUEST
   const workspaceWrite = db
     .update(workspaceMembers)
     .set({
@@ -194,7 +196,7 @@ async function changeWorkspaceMember(
       join workspaces current_workspace on current_workspace.id = current_admin.workspace_id
       where current_admin.workspace_id = ${workspace.id} and current_workspace.deleted_at is null
         and current_workspace.owner_id != ${member.memberId} and current_admin.member_id = ${actor.userId}
-        and current_admin.role = 20 and current_admin.is_active = 1 and current_admin.deleted_at is null)`,
+        and current_admin.role = ${sqlRole(EUserRole.ADMIN)} and current_admin.is_active = 1 and current_admin.deleted_at is null)`,
         changesProjectMembership ? notSoleProjectAdmin(workspace.id, member.memberId) : undefined
       )
     )
@@ -220,7 +222,7 @@ async function changeWorkspaceMember(
         )
     ])
     if (updated[0]) return updated[0]
-    await getWorkspace(db, actor, slug, 20)
+    await getWorkspace(db, actor, slug, EUserRole.ADMIN)
     await targetMember(db, workspace.id, member.id)
     throw new ServiceError(400, 'SOLE_PROJECT_ADMIN', 'Assign another project admin first')
   }
@@ -251,8 +253,8 @@ export async function leaveWorkspaceMember(db: LancityDb, actor: Actor, slug: st
   const { workspace, membership } = await getWorkspace(db, actor, slug)
   if (workspace.ownerId === actor.userId)
     throw new ServiceError(400, 'OWNER_CANNOT_LEAVE', 'The workspace owner cannot leave. Delete the workspace instead')
-  const anotherAdmin = sql`(${membership.role} != 20 or exists (select 1 from workspace_members other
-    where other.workspace_id = ${workspace.id} and other.role = 20 and other.is_active = 1 and other.deleted_at is null
+  const anotherAdmin = sql`(${membership.role} != ${sqlRole(EUserRole.ADMIN)} or exists (select 1 from workspace_members other
+    where other.workspace_id = ${workspace.id} and other.role = ${sqlRole(EUserRole.ADMIN)} and other.is_active = 1 and other.deleted_at is null
       and other.member_id != ${actor.userId}))`
   const [updated] = await db.batch([
     db
@@ -281,7 +283,7 @@ export async function leaveWorkspaceMember(db: LancityDb, actor: Actor, slug: st
       )
   ])
   if (updated[0]) return
-  if (membership.role === 20 && !(await hasOtherAdmin(db, workspace.id, actor.userId)))
+  if (membership.role === EUserRole.ADMIN && !(await hasOtherAdmin(db, workspace.id, actor.userId)))
     throw new ServiceError(
       400,
       'SOLE_WORKSPACE_ADMIN',
@@ -298,6 +300,6 @@ export async function leaveWorkspaceMember(db: LancityDb, actor: Actor, slug: st
 
 async function hasOtherAdmin(db: LancityDb, workspaceId: number, userId: number) {
   const [row] = await db.all<{ n: number }>(sql`select 1 as n from workspace_members where workspace_id = ${workspaceId}
-    and role = 20 and is_active = 1 and deleted_at is null and member_id != ${userId} limit 1`)
+    and role = ${sqlRole(EUserRole.ADMIN)} and is_active = 1 and deleted_at is null and member_id != ${userId} limit 1`)
   return Boolean(row)
 }

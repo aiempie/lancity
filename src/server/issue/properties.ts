@@ -5,6 +5,7 @@ import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { JsonValue, LancityDb } from '@/types/database/schema'
 import { projectUserPropertyInputSchema, type ProjectUserPropertyInput } from '@/types/issue/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Defaults of `get_default_properties` (PD-1413): the legacy per-member column flags. */
 export function getDefaultProperties() {
@@ -103,7 +104,7 @@ async function propertyRow(db: LancityDb, actor: Actor, projectId: number, works
 
 /** Port of `ProjectUserDisplayPropertyEndpoint.get` (PD-0591). Every project role may read its own properties. */
 export async function getProjectUserDisplayProperty(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 5)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   return propertyRow(db, actor, projectId, workspace.id)
 }
 
@@ -116,7 +117,7 @@ export async function updateProjectUserDisplayProperty(
   raw: ProjectUserPropertyInput
 ) {
   const input = parseInput(projectUserPropertyInputSchema, raw)
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 5)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const row = await propertyRow(db, actor, projectId, workspace.id)
   const [updated] = await db
     .update(projectUserProperties)

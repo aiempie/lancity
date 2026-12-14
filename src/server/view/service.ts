@@ -18,13 +18,17 @@ import {
 } from '@/server/view/queries'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import type { ViewInput, ViewListQuery, ViewUpdate } from '@/types/reporting/view-schema'
 import type { SavedViewInput, SavedViewUpdate } from '@/types/reporting/schema'
 
 /** PD-0835 `WorkspaceViewViewSet.list`: workspace guests only see the views they own. */
 export async function listViews(db: LancityDb, actor: Actor, slug: string, query: ViewListQuery = {}) {
   const { workspace, membership } = await requireReportingWorkspace(db, actor, slug)
-  return queryWorkspaceView(db, actor, workspace.id, { ownOnly: membership.role === 5, orderBy: query.order_by })
+  return queryWorkspaceView(db, actor, workspace.id, {
+    ownOnly: membership.role === EUserRole.GUEST,
+    orderBy: query.order_by
+  })
 }
 export async function getView(db: LancityDb, actor: Actor, slug: string, id: number) {
   const rows = await listViews(db, actor, slug)
@@ -87,7 +91,7 @@ export async function deleteView(db: LancityDb, actor: Actor, slug: string, id: 
         isNull(issueViews.deletedAt)
       )
     )
-  if (!row || (row.ownedById !== actor.userId && membership.role !== 20))
+  if (!row || (row.ownedById !== actor.userId && membership.role !== EUserRole.ADMIN))
     throw new ServiceError(404, 'VIEW_NOT_FOUND', 'View not found')
   await db.batch([
     db
@@ -122,7 +126,8 @@ async function projectViewScope(db: LancityDb, actor: Actor, slug: string, proje
 /** PD-0848 `IssueViewViewSet.list`: favorites first, then by name. Restricted guests only see their own views. */
 export async function listProjectViews(db: LancityDb, actor: Actor, slug: string, projectId: number) {
   const { workspace, project, membership, workspaceMembership } = await projectViewScope(db, actor, slug, projectId)
-  const restricted = membership.role === 5 && workspaceMembership.role !== 20 && !project.guestViewAllFeatures
+  const restricted =
+    membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
   return queryIssueView(db, actor, workspace.id, projectId, restricted)
 }
 export async function getProjectView(db: LancityDb, actor: Actor, slug: string, projectId: number, id: number) {
@@ -196,7 +201,9 @@ export async function deleteProjectView(db: LancityDb, actor: Actor, slug: strin
     )
   if (
     !view ||
-    (view.ownedById !== actor.userId && access.membership.role !== 20 && access.workspaceMembership.role !== 20)
+    (view.ownedById !== actor.userId &&
+      access.membership.role !== EUserRole.ADMIN &&
+      access.workspaceMembership.role !== EUserRole.ADMIN)
   )
     throw new ServiceError(404, 'VIEW_NOT_FOUND', 'View not found')
   await db.batch([
@@ -318,7 +325,7 @@ export async function createIssueViewFavorite(
   projectId: number,
   viewId: number
 ) {
-  const access = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const access = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   if (access.project.archivedAt) throw new ServiceError(404, 'PROJECT_NOT_FOUND', 'Project not found')
   const entity = await getFavoriteEntities(db, actor.userId, {
     entityType: 'view',
@@ -350,7 +357,7 @@ export async function deleteIssueViewFavorite(
   projectId: number,
   viewId: number
 ) {
-  const access = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const access = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const removed = await db
     .delete(userFavorites)
     .where(

@@ -29,6 +29,9 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiV1Routes, linkto } from '@/data/linkto'
 import { useEditorFileHandler } from '@/hooks/use-editor-file-handler'
+import { useAiEnabled } from '@/components/ai/ai-enabled'
+import { AiWriterMenu } from '@/components/ai/writer-menu'
+import type { TAIHandler } from '@/components/editor'
 import { cn } from '@/lib/utils'
 import { EFileAssetType } from '@/types/editor/schema'
 import type { PageListItem } from '@/types/content/schema'
@@ -116,6 +119,9 @@ function PageEditorContent({
   const { create: createChild } = useCreateChildPage(page, user.id)
   useRestorePageScroll(pageId)
   const url = useLiveUrl(slug, pageId)
+  // The AI handle beside each block opens the writer, when the workspace has an AI agent.
+  const aiEnabled = useAiEnabled() && editable
+  const aiHandler = useMemo<TAIHandler>(() => ({ menu: props => <AiWriterMenu slug={slug} {...props} /> }), [slug])
   const [state, setState] = useState<CollaborationState | null>(null)
   const fileHandler = useEditorFileHandler({
     workspaceSlug: slug,
@@ -227,6 +233,8 @@ function PageEditorContent({
           flaggedExtensions={[]}
           extendedEditorProps={{ embedHandler }}
           dragDropEnabled
+          aiEnabled={aiEnabled}
+          aiHandler={aiHandler}
         />
       )}
       <SubPages parent={page} userId={user.id} canCreate={editable && canCreatePages} />

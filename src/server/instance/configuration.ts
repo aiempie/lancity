@@ -49,10 +49,6 @@ const CONFIGURATION_CATALOG: Record<string, { category: string; encrypted?: bool
   EMAIL_FROM: { category: 'SMTP' },
   EMAIL_USE_TLS: { category: 'SMTP' },
   EMAIL_USE_SSL: { category: 'SMTP' },
-  LLM_API_KEY: { category: 'AI', encrypted: true },
-  LLM_PROVIDER: { category: 'AI' },
-  LLM_MODEL: { category: 'AI' },
-  GPT_ENGINE: { category: 'AI' },
   UNSPLASH_ACCESS_KEY: { category: 'UNSPLASH', encrypted: true }
 }
 const EMAIL_KEYS = ['EMAIL_HOST', 'EMAIL_HOST_USER', 'EMAIL_HOST_PASSWORD', 'ENABLE_SMTP', 'EMAIL_PORT', 'EMAIL_FROM']

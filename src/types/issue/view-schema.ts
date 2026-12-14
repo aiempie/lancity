@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { UpdateIssueInput } from './schema'
+import type { EUserRole } from '@/types/permission/schema'
 
 // Views of issues, states, labels and members used by the web app screens. This module must not import drizzle or the
 // database schema: client components import it, and anything it imports ends up in the browser bundle.
@@ -549,7 +550,7 @@ export type AnalyticsStatsRow = {
 export type WorkItemCounts = { total: number; started: number; backlog: number; unstarted: number; completed: number }
 
 /** Workspace settings sections (`/:slug/settings/...`). */
-export const WORKSPACE_SETTINGS_TABS = ['general', 'members', 'api-tokens', 'webhooks', 'exports'] as const
+export const WORKSPACE_SETTINGS_TABS = ['general', 'members', 'api-tokens', 'webhooks', 'exports', 'ai', 'shares'] as const
 export type WorkspaceSettingsTab = (typeof WORKSPACE_SETTINGS_TABS)[number]
 export type WorkspaceGeneral = {
   id: number
@@ -562,13 +563,13 @@ export type WorkspaceGeneral = {
 export type WorkspaceMemberRow = {
   id: number
   memberId: number
-  role: 5 | 15 | 20
+  role: EUserRole
   name: string
   email: string
   image: string | null
   joinedAt: string | null
 }
-export type WorkspaceInvitationRow = { id: number; email: string; role: 5 | 15 | 20; createdAt: string }
+export type WorkspaceInvitationRow = { id: number; email: string; role: EUserRole; createdAt: string }
 
 export type ApiTokenItem = {
   id: number

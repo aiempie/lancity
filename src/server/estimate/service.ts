@@ -4,7 +4,7 @@ import { issues } from '@/db/schema/issue'
 import { projectMembers, projects } from '@/db/schema/workspace'
 import { draftIssues, estimatePoints, estimates } from '@/db/schema/planning'
 import { ServiceError } from '@/server/common/errors'
-import { requireWorkspaceRole, ROLE } from '@/server/common/permissions'
+import { requireWorkspaceRole } from '@/server/common/permissions'
 import { assertNumericEstimateValues } from '@/server/estimate/numeric'
 import { toEstimateRead } from '@/server/estimate/presenters'
 import { queryPointsOf, queryProjectEstimates } from '@/server/estimate/queries'
@@ -17,6 +17,7 @@ import type {
   CreateEstimatePointInput
 } from '@/types/planning/estimate-schema'
 import type { CreateEstimateInput, UpdateEstimateInput } from '@/types/planning/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 const POINTS_PER_INSERT = 8
 const chunk = <T>(items: readonly T[], size: number) =>
@@ -38,7 +39,7 @@ export async function getEstimate(
   slug: string,
   projectId: number,
   estimateId: number,
-  role: 5 | 15 | 20 = 5
+  role: EUserRole = EUserRole.GUEST
 ) {
   const { workspace } = await requireProjectAccess(db, actor, slug, projectId, role)
   const [estimate] = await db
@@ -73,7 +74,7 @@ export async function createEstimate(
   projectId: number,
   input: CreateEstimateInput
 ) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   assertNumericEstimateValues(
     input.estimate.type,
     input.estimate_points.map(point => point.value)
@@ -126,7 +127,7 @@ export async function updateEstimate(
   estimateId: number,
   input: UpdateEstimateInput
 ) {
-  await getEstimate(db, actor, slug, projectId, estimateId, 15)
+  await getEstimate(db, actor, slug, projectId, estimateId, EUserRole.MEMBER)
   const [updated] = await db
     .update(estimates)
     .set({ ...input, updatedById: actor.userId })
@@ -135,7 +136,7 @@ export async function updateEstimate(
   return updated
 }
 export async function deleteEstimate(db: LancityDb, actor: Actor, slug: string, projectId: number, estimateId: number) {
-  await getEstimate(db, actor, slug, projectId, estimateId, 15)
+  await getEstimate(db, actor, slug, projectId, estimateId, EUserRole.MEMBER)
   const pointIds = db
     .select({ id: estimatePoints.id })
     .from(estimatePoints)
@@ -178,7 +179,7 @@ export async function createEstimatePoints(
   estimateId: number,
   points: import('@/types/planning/schema').EstimatePointInput[]
 ) {
-  const estimate = await getEstimate(db, actor, slug, projectId, estimateId, 15)
+  const estimate = await getEstimate(db, actor, slug, projectId, estimateId, EUserRole.MEMBER)
   assertNumericEstimateValues(
     estimate.type,
     points.map(point => point.value)
@@ -211,7 +212,7 @@ export async function updateEstimatePoint(
   pointId: number,
   input: import('@/types/planning/schema').UpdateEstimatePointInput
 ) {
-  const estimate = await getEstimate(db, actor, slug, projectId, estimateId, 15)
+  const estimate = await getEstimate(db, actor, slug, projectId, estimateId, EUserRole.MEMBER)
   assertNumericEstimateValues(estimate.type, [input.value])
   const [point] = await db
     .update(estimatePoints)
@@ -247,7 +248,7 @@ export async function deleteEstimatePoint(
   pointId: number,
   newPointId?: number | null
 ) {
-  const estimate = await getEstimate(db, actor, slug, projectId, estimateId, 15)
+  const estimate = await getEstimate(db, actor, slug, projectId, estimateId, EUserRole.MEMBER)
   const point = estimate.points.find(item => item.id === pointId)
   if (!point) throw new ServiceError(404, 'ESTIMATE_POINT_NOT_FOUND', 'Estimate point not found')
   if (newPointId && !estimate.points.some(item => item.id === newPointId && item.id !== pointId))
@@ -325,7 +326,7 @@ export async function bulkCreateEstimate(
     ...input,
     estimate: { ...input.estimate, name: input.estimate.name ?? generateRandomName() }
   })
-  return getEstimate(db, actor, slug, projectId, created.id, 15)
+  return getEstimate(db, actor, slug, projectId, created.id, EUserRole.MEMBER)
 }
 
 /**
@@ -340,7 +341,7 @@ export async function bulkUpdateEstimate(
   estimateId: number,
   input: BulkUpdateEstimateInput
 ) {
-  const current = await getEstimate(db, actor, slug, projectId, estimateId, 15)
+  const current = await getEstimate(db, actor, slug, projectId, estimateId, EUserRole.MEMBER)
   // Every point of the estimate, not just the listed ones: a points estimate must end up all numeric. Nothing is
   // written before this check, so a rejected request leaves the estimate untouched.
   const changes = new Map(input.estimate_points.map(point => [point.id, point]))
@@ -382,12 +383,12 @@ export async function bulkUpdateEstimate(
       )
   ]
   if (updates.length) await db.batch(updates as [(typeof updates)[number], ...(typeof updates)[number][]])
-  return getEstimate(db, actor, slug, projectId, estimateId, 15)
+  return getEstimate(db, actor, slug, projectId, estimateId, EUserRole.MEMBER)
 }
 
 /** Upstream `ProjectEstimatePointEndpoint.get` (PD-0523): points of the estimate the project currently uses. */
 export async function getProjectEstimatePoints(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { workspace, project } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace, project } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   if (!project.estimateId) return []
   return db
     .select()
@@ -410,9 +411,9 @@ export async function getProjectEstimatePoints(db: LancityDb, actor: Actor, slug
  */
 export async function getWorkspaceEstimates(db: LancityDb, actor: Actor, slug: string) {
   const { workspaceId, workspaceRole } = await requireWorkspaceRole(db, actor, slug, [
-    ROLE.ADMIN,
-    ROLE.MEMBER,
-    ROLE.GUEST
+    EUserRole.ADMIN,
+    EUserRole.MEMBER,
+    EUserRole.GUEST
   ])
   const memberProjects = db
     .select({ id: projectMembers.projectId })
@@ -426,9 +427,9 @@ export async function getWorkspaceEstimates(db: LancityDb, actor: Actor, slug: s
       )
     )
   const visible =
-    workspaceRole === ROLE.ADMIN
+    workspaceRole === EUserRole.ADMIN
       ? undefined
-      : workspaceRole === ROLE.MEMBER
+      : workspaceRole === EUserRole.MEMBER
         ? or(inArray(projects.id, memberProjects), eq(projects.network, 2))
         : inArray(projects.id, memberProjects)
   const estimateIds = db

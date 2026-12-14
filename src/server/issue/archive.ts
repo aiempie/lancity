@@ -18,6 +18,8 @@ import {
   type BulkUpdateDatesInput,
   type IssueListQuery
 } from '@/types/issue/schema'
+import { sqlRole } from '@/server/common/permissions'
+import { EUserRole } from '@/types/permission/schema'
 
 type Statement = BatchItem<'sqlite'>
 const ARCHIVABLE_GROUPS = ['completed', 'cancelled']
@@ -40,7 +42,7 @@ function canWrite(actor: Actor, slug: string, projectId: number) {
     join workspace_members wm on wm.workspace_id = pm.workspace_id and wm.member_id = pm.member_id
     join workspaces w on w.id = pm.workspace_id
     where pm.project_id = ${projectId} and pm.member_id = ${actor.userId} and pm.is_active = 1 and pm.deleted_at is null
-      and wm.is_active = 1 and wm.deleted_at is null and w.slug = ${slug} and (wm.role = 20 or pm.role >= 15))`
+      and wm.is_active = 1 and wm.deleted_at is null and w.slug = ${slug} and (wm.role = ${sqlRole(EUserRole.ADMIN)} or pm.role >= ${sqlRole(EUserRole.MEMBER)}))`
 }
 
 type ArchiveRow = { id: number; state_group: string | null; archived_at: string | null }
@@ -59,14 +61,14 @@ export async function listIssueArchives(
   projectId: number,
   query: IssueListQuery
 ) {
-  const ctx = await issueListContext(db, actor, slug, projectId, 15)
+  const ctx = await issueListContext(db, actor, slug, projectId, EUserRole.MEMBER)
   parsePagination(query)
   return paginateIssues(db, ctx, query, 'archived')
 }
 
 /** Port of `IssueArchiveViewSet.retrieve` (PD-0566). */
 export async function getIssueArchive(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
-  await requireProjectAccess(db, actor, slug, projectId, 15)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   return retrieveIssueDetail(db, actor, slug, projectId, sql`issues.id = ${issueId} and issues.archived_at is not null`)
 }
 
@@ -107,7 +109,7 @@ async function archiveRows(
 
 /** Port of `IssueArchiveViewSet.archive` (PD-0567). Only completed or cancelled issues can be archived. */
 export async function archiveIssue(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const [row] = await loadIssues(db, projectId, workspace.id, [issueId], true)
   if (!row) throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
   if (!row.state_group || !ARCHIVABLE_GROUPS.includes(row.state_group))
@@ -119,7 +121,7 @@ export async function archiveIssue(db: LancityDb, actor: Actor, slug: string, pr
 
 /** Port of `IssueArchiveViewSet.unarchive` (PD-0568). */
 export async function unarchiveIssue(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const [row] = await loadIssues(db, projectId, workspace.id, [issueId], false)
   if (!row?.archived_at) throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
   await archiveRows(db, actor, slug, projectId, [row], null)
@@ -137,7 +139,7 @@ export async function bulkArchiveIssues(
   rawInput: BulkIssueIdsInput
 ) {
   const input = parseInput(bulkIssueIdsInputSchema, rawInput)
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const rows = await loadIssues(db, projectId, workspace.id, [...new Set(input.issueIds)], false)
   if (rows.some(row => !row.state_group || !ARCHIVABLE_GROUPS.includes(row.state_group)))
     throw new ServiceError(400, 'INVALID_ARCHIVE_STATE_GROUP', 'INVALID_ARCHIVE_STATE_GROUP')
@@ -159,7 +161,7 @@ export async function bulkDeleteIssues(
   env?: InfraEnv
 ) {
   const input = parseInput(bulkIssueIdsInputSchema, rawInput)
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 20)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   // `BulkDeleteIssuesEndpoint` uses `Issue.issue_objects`: archived issues are not part of a bulk delete.
   const rows = await loadIssues(db, projectId, workspace.id, [...new Set(input.issueIds)], true)
   const ids = rows.map(row => row.id)
@@ -205,7 +207,7 @@ export async function bulkUpdateIssueDates(
   rawInput: BulkUpdateDatesInput
 ) {
   const input = parseInput(bulkUpdateDatesInputSchema, rawInput)
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const ids = [...new Set(input.updates.map(update => update.id))]
   const found = await db.all<{ id: number; start_date: string | null; target_date: string | null }>(
     sql`select id, start_date, target_date from issues where id in (${idList(ids)}) and project_id = ${projectId}

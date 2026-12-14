@@ -15,6 +15,7 @@ import {
   type UpdateIssueLinkInput
 } from '@/types/issue/schema'
 import { parseInput } from '@/server/api/v1/validation'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Job that fetches the page title and favicon of a link (upstream `crawl_work_item_link_title`). */
 export const CRAWL_LINK_TITLE_JOB = ISSUE_JOB.linkCrawl
@@ -77,7 +78,7 @@ export async function createIssueLink(
   raw: CreateIssueLinkInput
 ) {
   const input = parseInput(createIssueLinkSchema, raw)
-  await requireProjectAccess(db, actor, slug, projectId, 15)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   await getIssue(db, actor, slug, projectId, issueId)
   const insert = db
     .insert(issueLinks)
@@ -120,7 +121,7 @@ export async function updateIssueLink(
   raw: UpdateIssueLinkInput
 ) {
   const input = parseInput(updateIssueLinkSchema, raw)
-  await requireProjectAccess(db, actor, slug, projectId, 15)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const old = await getIssueLink(db, actor, slug, projectId, issueId, linkId)
   if ((input.url === undefined || input.url === old.url) && (input.title === undefined || input.title === old.title))
     return old
@@ -186,7 +187,7 @@ export async function deleteIssueLink(
   issueId: number,
   linkId: number
 ) {
-  await requireProjectAccess(db, actor, slug, projectId, 15)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const old = await getIssueLink(db, actor, slug, projectId, issueId, linkId)
   const remove = db
     .update(issueLinks)

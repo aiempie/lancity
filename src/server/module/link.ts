@@ -6,6 +6,7 @@ import { queryModuleLink } from '@/server/module/queries'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { ModuleLinkInput, ModuleLinkUpdateInput } from '@/types/planning/module-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 async function assertNewUrl(db: LancityDb, moduleId: number, url: string, exceptId?: number) {
   const [existing] = await db
@@ -57,7 +58,7 @@ export async function createModuleLink(
   moduleId: number,
   input: ModuleLinkInput
 ) {
-  const { scope } = await moduleContext(db, actor, slug, projectId, 15)
+  const { scope } = await moduleContext(db, actor, slug, projectId, EUserRole.MEMBER)
   await findModule(db, scope, moduleId)
   await assertNewUrl(db, moduleId, input.url)
   const [link] = await db
@@ -86,7 +87,7 @@ export async function updateModuleLink(
   linkId: number,
   input: ModuleLinkUpdateInput
 ) {
-  const { scope } = await moduleContext(db, actor, slug, projectId, 15)
+  const { scope } = await moduleContext(db, actor, slug, projectId, EUserRole.MEMBER)
   const [link] = await queryModuleLink(db, scope, moduleId, linkId)
   if (!link) throw new ServiceError(404, 'MODULE_LINK_NOT_FOUND', 'Module link not found')
   if (input.url !== undefined) await assertNewUrl(db, moduleId, input.url, linkId)
@@ -107,7 +108,7 @@ export async function deleteModuleLink(
   moduleId: number,
   linkId: number
 ) {
-  const { scope } = await moduleContext(db, actor, slug, projectId, 15)
+  const { scope } = await moduleContext(db, actor, slug, projectId, EUserRole.MEMBER)
   const [link] = await queryModuleLink(db, scope, moduleId, linkId)
   if (!link) throw new ServiceError(404, 'MODULE_LINK_NOT_FOUND', 'Module link not found')
   await db

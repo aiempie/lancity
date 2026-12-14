@@ -6,6 +6,7 @@ import { linkto } from '@/data/linkto'
 import { loadJoinedProject, loadProjectOptions, loadProjectPages } from '@/server/web/context'
 import { firstParam } from '@/types/common/schema'
 import type { PageTab } from '@/types/content/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function PagesPage({
   params,
@@ -45,7 +46,7 @@ export default async function PagesPage({
           pages={pages}
           members={options.members}
           userId={actor.userId}
-          role={project.memberRole ?? 5}
+          role={project.memberRole ?? EUserRole.GUEST}
         />
       </PageBody>
     </>

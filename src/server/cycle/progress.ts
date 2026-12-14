@@ -5,6 +5,7 @@ import { ServiceError } from '@/server/common/errors'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import { estimateToNumber, numericEstimateOrZeroSql, numericEstimateSql } from '@/server/estimate/numeric'
+import { EUserRole } from '@/types/permission/schema'
 
 type Scope = { cycleId: number; projectId: number; workspaceId: number }
 type Row = Record<string, unknown>
@@ -164,7 +165,7 @@ function snapshotOf(cycle: CycleRecord): Record<string, unknown> {
 
 /** PD-0508 `CycleProgressEndpoint.get`: estimate sums are live, issue counts come from the transfer snapshot when there is one. */
 export async function getCycleProgress(db: LancityDb, actor: Actor, slug: string, projectId: number, cycleId: number) {
-  const { workspace } = await cycleAccess(db, actor, slug, projectId, 5)
+  const { workspace } = await cycleAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const cycle = await loadCycle(db, workspace.id, projectId, cycleId)
   const scope = { cycleId, projectId, workspaceId: workspace.id }
   const [points] = await db.all<Row>(
@@ -224,7 +225,7 @@ export async function getCycleAnalytics(
   cycleId: number,
   type: 'issues' | 'points' = 'issues'
 ) {
-  const { workspace } = await cycleAccess(db, actor, slug, projectId, 5)
+  const { workspace } = await cycleAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const cycle = await loadCycle(db, workspace.id, projectId, cycleId)
   if (!cycle.startDate || !cycle.endDate)
     throw new ServiceError(400, 'CYCLE_HAS_NO_DATES', 'Cycle has no start or end date')

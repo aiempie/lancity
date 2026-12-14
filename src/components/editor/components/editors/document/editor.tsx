@@ -50,6 +50,7 @@ function DocumentEditor(props: IDocumentEditorProps) {
       }),
       HeadingListExtension,
       ...DocumentEditorAdditionalExtensions({
+        aiEnabled,
         disabledExtensions,
         extendedEditorProps,
         flaggedExtensions,

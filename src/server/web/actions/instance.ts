@@ -11,7 +11,6 @@ import {
 } from '@/server/instance/configuration'
 import { updateInstanceDetails } from '@/server/instance/service'
 import { createInstanceWorkspace } from '@/server/instance/workspace'
-import { SUPPORTED_PROVIDERS } from '@/server/integration/llm'
 import { invalidInput, runAction } from '@/server/web/action'
 import type { ActionResult } from '@/types/common/schema'
 import { createInstanceWorkspaceSchema } from '@/types/instance/instance-schema'
@@ -46,7 +45,7 @@ const isHttpUrl = (value: string) => {
   }
 }
 
-/** Checks the stored values cannot express: URLs, the port, and a model that belongs to its LLM provider. */
+/** Checks the stored values cannot express: URLs and the port. */
 function configurationProblem(values: AdminConfigurationValues): string | null {
   for (const key of ['GITLAB_HOST', 'GITEA_HOST'] as const) {
     const value = values[key]
@@ -56,15 +55,11 @@ function configurationProblem(values: AdminConfigurationValues): string | null {
     const port = Number(values.EMAIL_PORT)
     if (!Number.isInteger(port) || port < 1 || port > 65535) return 'invalidPort'
   }
-  if (values.LLM_PROVIDER !== undefined || values.LLM_MODEL !== undefined) {
-    const provider = SUPPORTED_PROVIDERS[values.LLM_PROVIDER ?? '']
-    if (!provider || !values.LLM_MODEL || !provider.models.includes(values.LLM_MODEL)) return 'invalidForm'
-  }
   return null
 }
 
 /**
- * Store instance configuration from the Email, Authentication, AI and Images pages (PATCH /instances/configurations/).
+ * Store instance configuration from the Email, Authentication and Images pages (PATCH /instances/configurations/).
  * Secret fields are only sent when the admin typed a new value, so leaving one blank keeps the stored secret.
  */
 export async function updateAdminConfigurationAction(input: unknown): Promise<ActionResult> {

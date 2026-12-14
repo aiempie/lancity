@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { createPageAction } from '@/server/web/actions/page'
 import type { PageListItem, PageTab } from '@/types/content/schema'
 import type { MemberOption } from '@/types/issue/view-schema'
+import { EUserRole } from '@/types/permission/schema'
 import { PageMenu } from './page-menu'
 
 const PAGE_SIZE = 25
@@ -89,7 +90,7 @@ export function PageList({
           placeholder: t('search')
         }}
         actions={
-          role >= 15 &&
+          role >= EUserRole.MEMBER &&
           tab !== 'archived' && (
             <Button
               disabled={pending}

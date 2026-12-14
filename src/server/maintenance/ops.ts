@@ -292,10 +292,6 @@ export const INSTANCE_CONFIG_VARIABLES: ConfigItem[] = [
   { key: 'EMAIL_FROM', category: 'SMTP', fallback: '' },
   { key: 'EMAIL_USE_TLS', category: 'SMTP', fallback: '1' },
   { key: 'EMAIL_USE_SSL', category: 'SMTP', fallback: '0' },
-  { key: 'LLM_API_KEY', category: 'AI', encrypted: true },
-  { key: 'LLM_PROVIDER', category: 'AI', fallback: 'openai' },
-  { key: 'LLM_MODEL', category: 'AI', fallback: 'gpt-4o-mini' },
-  { key: 'GPT_ENGINE', category: 'AI', fallback: 'gpt-3.5-turbo' },
   { key: 'UNSPLASH_ACCESS_KEY', category: 'UNSPLASH', encrypted: true, fallback: '' }
 ]
 

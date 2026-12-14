@@ -12,6 +12,7 @@ import {
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import type { WebhookInput } from '@/types/integration/schema'
 import type { WebhookLogQuery, WebhookPatch } from '@/types/integration/integration-schema'
 
@@ -55,7 +56,7 @@ async function checkUrl(url: string, options: WebhookServiceOptions) {
 const urlExists = () => new ServiceError(409, 'WEBHOOK_URL_EXISTS', 'URL already exists for this workspace')
 
 export async function listWebhooks(db: LancityDb, actor: Actor, slug: string) {
-  const { workspace } = await getWorkspace(db, actor, slug, 20)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.ADMIN)
   const rows = await db
     .select(publicFields)
     .from(webhooks)
@@ -66,7 +67,7 @@ export async function listWebhooks(db: LancityDb, actor: Actor, slug: string) {
 }
 
 export async function getWebhook(db: LancityDb, actor: Actor, slug: string, webhookId: number) {
-  const { workspace } = await getWorkspace(db, actor, slug, 20)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.ADMIN)
   const [hook] = await db.select(publicFields).from(webhooks).where(workspaceHooks(workspace.id, webhookId)).limit(1)
   if (!hook) throw new ServiceError(404, 'WEBHOOK_NOT_FOUND', 'Webhook not found')
   return toWebhookResponse(hook)
@@ -80,7 +81,7 @@ export async function createWebhook(
   input: WebhookInput,
   options: WebhookServiceOptions = {}
 ) {
-  const { workspace } = await getWorkspace(db, actor, slug, 20)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.ADMIN)
   await checkUrl(input.url, options)
   const [created] = await db
     .insert(webhooks)
@@ -106,7 +107,7 @@ export async function updateWebhook(
   input: WebhookPatch,
   options: WebhookServiceOptions = {}
 ) {
-  const { workspace } = await getWorkspace(db, actor, slug, 20)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.ADMIN)
   if (input.url) await checkUrl(input.url, options)
   const [updated] = await db
     .update(webhooks)
@@ -129,7 +130,7 @@ export async function updateWebhook(
 
 /** Upstream `WebhookSecretRegenerateEndpoint.post`. */
 export async function rotateWebhookSecret(db: LancityDb, actor: Actor, slug: string, webhookId: number) {
-  const { workspace } = await getWorkspace(db, actor, slug, 20)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.ADMIN)
   const [updated] = await db
     .update(webhooks)
     .set({ secretKey: generateToken(), updatedById: actor.userId })
@@ -140,7 +141,7 @@ export async function rotateWebhookSecret(db: LancityDb, actor: Actor, slug: str
 }
 
 export async function deleteWebhook(db: LancityDb, actor: Actor, slug: string, webhookId: number) {
-  const { workspace } = await getWorkspace(db, actor, slug, 20)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.ADMIN)
   const [removed] = await db
     .update(webhooks)
     .set({ deletedAt: new Date(), isActive: false, updatedById: actor.userId })
@@ -157,7 +158,7 @@ export async function listWebhookLogs(
   webhookId: number,
   query: Partial<WebhookLogQuery> = {}
 ) {
-  const { workspace } = await getWorkspace(db, actor, slug, 20)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.ADMIN)
   await getWebhook(db, actor, slug, webhookId)
   const rows = await db
     .select({

@@ -1,12 +1,16 @@
 'use client'
 
 import {
+  BookOpenTextIcon,
   BuildingsIcon,
+  ChartBarIcon,
   EnvelopeSimpleIcon,
   GearSixIcon,
   HouseIcon,
   ImageIcon,
   LockKeyIcon,
+  PlugIcon,
+  PlugsConnectedIcon,
   ShieldCheckIcon,
   SignOutIcon,
   SparkleIcon,
@@ -49,15 +53,28 @@ import { apiV1Routes, linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
 import { forgetVaultOnSignOut } from '@/lib/vault/channel'
 import type { Locale } from '@/types/i18n/schema'
-import { ADMIN_SETTINGS_TABS, type AdminSettingsTab, type AdminSidebarUser } from '@/types/instance/schema'
+import {
+  ADMIN_AI_TABS,
+  ADMIN_SETTINGS_TABS,
+  type AdminAiTab,
+  type AdminSettingsTab,
+  type AdminSidebarUser
+} from '@/types/instance/schema'
 
 const tabIcons: Record<AdminSettingsTab, Icon> = {
   general: GearSixIcon,
   email: EnvelopeSimpleIcon,
   workspace: BuildingsIcon,
   authentication: LockKeyIcon,
-  ai: SparkleIcon,
   image: ImageIcon
+}
+
+const aiIcons: Record<AdminAiTab, Icon> = {
+  providers: PlugsConnectedIcon,
+  agents: SparkleIcon,
+  skills: BookOpenTextIcon,
+  mcp: PlugIcon,
+  usage: ChartBarIcon
 }
 
 /** Sidebar of the instance admin console: the console pages, then the admin's menu at the bottom. */
@@ -99,6 +116,29 @@ export function AdminSidebar({ instanceName, user }: { instanceName: string; use
                     >
                       <TabIcon />
                       <span>{t(`nav.${tab}`)}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>{t('aiNavLabel')}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {ADMIN_AI_TABS.map(tab => {
+                const href = linkto.adminAi(tab)
+                const TabIcon = aiIcons[tab]
+                return (
+                  <SidebarMenuItem key={tab}>
+                    <SidebarMenuButton
+                      tooltip={t(`aiNav.${tab}`)}
+                      isActive={pathname === href || pathname.startsWith(`${href}/`)}
+                      render={<Link href={href} />}
+                    >
+                      <TabIcon />
+                      <span>{t(`aiNav.${tab}`)}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 )

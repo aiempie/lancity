@@ -4,6 +4,7 @@ import { user } from '@/db/schema/auth'
 import { profiles } from '@/db/schema/identity'
 import { workspaceMemberInvites, workspaceMembers, workspaces } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import { logoUrlWorkspace } from '@/server/workspace/model-rules'
 import { memberUserFields, toUserLite } from '@/server/workspace/presenters'
 import {
@@ -15,6 +16,7 @@ import {
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import type {
   CreateWorkspaceInvitationInput,
   CreateWorkspaceInvitationsBulkInput,
@@ -36,12 +38,12 @@ async function verifiedAccount(db: LancityDb, actor: Actor) {
 }
 
 export async function listWorkspaceInvitations(db: LancityDb, actor: Actor, slug: string) {
-  const { workspace } = await getWorkspace(db, actor, slug, 15)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   return queryWorkspaceInvitations(db, workspace.id)
 }
 
 export async function getWorkspaceInvitation(db: LancityDb, actor: Actor, slug: string, id: number) {
-  const { workspace } = await getWorkspace(db, actor, slug, 15)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   const invite = await findWorkspaceInvitations(db, workspace.id, id)
   if (!invite) throw new ServiceError(404, 'INVITATION_NOT_FOUND', 'Invitation not found')
   return invite
@@ -70,7 +72,7 @@ export async function createWorkspaceInvitation(
   slug: string,
   input: CreateWorkspaceInvitationInput
 ) {
-  const { workspace, membership } = await getWorkspace(db, actor, slug, 15)
+  const { workspace, membership } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   if (input.role > membership.role) throw new ServiceError(403, 'FORBIDDEN', 'Cannot invite a higher role')
   if ((await activeMembersByEmail(db, workspace.id, [input.email])).length)
     throw new ServiceError(409, 'ALREADY_MEMBER', 'User is already a workspace member')
@@ -125,7 +127,7 @@ export async function createWorkspaceInvitations(
   slug: string,
   input: CreateWorkspaceInvitationsBulkInput
 ) {
-  const { workspace, membership } = await getWorkspace(db, actor, slug, 15)
+  const { workspace, membership } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   if (input.emails.some(item => item.role > membership.role))
     throw new ServiceError(403, 'FORBIDDEN', 'You cannot invite a user with higher role')
   const unique = [...new Map(input.emails.map(item => [item.email, item])).values()]
@@ -162,7 +164,7 @@ export async function updateWorkspaceInvitation(
   id: number,
   role: WorkspaceRole
 ) {
-  const { membership } = await getWorkspace(db, actor, slug, 15)
+  const { membership } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   if (role > membership.role) throw new ServiceError(403, 'FORBIDDEN', 'Cannot invite a higher role')
   const invite = await getWorkspaceInvitation(db, actor, slug, id)
   if (invite.respondedAt) throw new ServiceError(409, 'INVITATION_RESPONDED', 'Invitation already responded')
@@ -235,7 +237,7 @@ async function respondInvitations(
   const statements = accepted
     ? [
         sql`insert into workspace_members (workspace_id, member_id, role, created_by_id, updated_by_id) select workspace_id, ${actor.userId}, role, created_by_id, ${actor.userId} from workspace_member_invites where ${pending} on conflict do nothing`,
-        sql`update workspace_members set is_active = 1, role = case when exists (select 1 from workspaces where id = workspace_members.workspace_id and owner_id = ${actor.userId}) then 20 else (select role from workspace_member_invites where workspace_id = workspace_members.workspace_id and ${pending} limit 1) end, updated_by_id = ${actor.userId}, updated_at = ${now} where member_id = ${actor.userId} and is_active = 0 and deleted_at is null and workspace_id in (select workspace_id from workspace_member_invites where ${pending})`,
+        sql`update workspace_members set is_active = 1, role = case when exists (select 1 from workspaces where id = workspace_members.workspace_id and owner_id = ${actor.userId}) then ${sqlRole(EUserRole.ADMIN)} else (select role from workspace_member_invites where workspace_id = workspace_members.workspace_id and ${pending} limit 1) end, updated_by_id = ${actor.userId}, updated_at = ${now} where member_id = ${actor.userId} and is_active = 0 and deleted_at is null and workspace_id in (select workspace_id from workspace_member_invites where ${pending})`,
         sql`update profiles set last_workspace_id = (select workspace_id from workspace_member_invites where ${pending} order by id desc limit 1), updated_at = ${now} where user_id = ${actor.userId} and exists (select 1 from workspace_member_invites where ${pending})`,
         sql`update workspace_member_invites set accepted = 1, responded_at = ${now}, updated_by_id = ${actor.userId}, updated_at = ${now} where ${pending}`
       ]

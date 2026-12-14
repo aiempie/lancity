@@ -8,6 +8,8 @@ import { getIssue, writableProject } from '@/server/issue/service'
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { sqlRole } from '@/server/common/permissions'
+import { EUserRole } from '@/types/permission/schema'
 
 function readableIssue(actor: Actor, slug: string, projectId: number, issueId: number) {
   return sql`exists (select 1 from issues i join projects p on p.id = i.project_id and p.workspace_id = i.workspace_id join workspaces w on w.id = p.workspace_id
@@ -15,7 +17,7 @@ function readableIssue(actor: Actor, slug: string, projectId: number, issueId: n
     join project_members pm on pm.project_id = p.id and pm.workspace_id = w.id and pm.member_id = ${actor.userId}
     where i.id = ${issueId} and p.id = ${projectId} and w.slug = ${slug} and i.deleted_at is null and i.archived_at is null and i.is_draft = 0
     and p.deleted_at is null and w.deleted_at is null and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null
-    and (wm.role = 20 or pm.role >= 15 or p.guest_view_all_features = 1 or i.created_by_id = ${actor.userId}))`
+    and (wm.role = ${sqlRole(EUserRole.ADMIN)} or pm.role >= ${sqlRole(EUserRole.MEMBER)} or p.guest_view_all_features = 1 or i.created_by_id = ${actor.userId}))`
 }
 export async function listIssueSubscribers(
   db: LancityDb,
@@ -75,7 +77,7 @@ export async function addIssueSubscriber(
   subscriberId: number
 ) {
   const self = actor.userId === subscriberId
-  if (!self) await requireProjectAccess(db, actor, slug, projectId, 15)
+  if (!self) await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   await getIssue(db, actor, slug, projectId, issueId)
   const [row] = await db
     .insert(issueSubscribers)
@@ -101,7 +103,7 @@ export async function removeIssueSubscriber(
   subscriberId: number
 ) {
   const self = actor.userId === subscriberId
-  if (!self) await requireProjectAccess(db, actor, slug, projectId, 15)
+  if (!self) await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   await getIssue(db, actor, slug, projectId, issueId)
   const [row] = await db
     .update(issueSubscribers)

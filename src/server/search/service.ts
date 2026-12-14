@@ -1,15 +1,17 @@
-import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm'
-import { issues } from '@/db/schema/issue'
-import { projectMembers, projects } from '@/db/schema/workspace'
+import { and, eq, isNull, sql, type SQL } from 'drizzle-orm'
+import { issues, states } from '@/db/schema/issue'
+import { projects } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
+import { sqlRole } from '@/server/common/permissions'
 import { containsFolded, searchValue } from '@/server/common/unicode'
 import { visibleIssueSql } from '@/server/issue/access'
-import { searchIssues } from '@/server/issue/filter'
+import { issueFilters, searchIssues, type FilterParams } from '@/server/issue/filter'
 import { LIVE_ISSUES } from '@/server/issue/list'
 import { requireReportingWorkspace } from '@/server/notification/service'
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import {
   ENTITY_SEARCH_TYPES,
   GLOBAL_SEARCH_ENTITIES,
@@ -21,73 +23,116 @@ import {
 function issueNameMatches(query: string) {
   return containsFolded(sql`${issues.name}`, query, searchValue('issues', 'name', sql`${issues.id}`))
 }
-export async function searchProjectIssues(db: LancityDb, actor: Actor, slug: string, projectId: number, query: string) {
+const ISSUE_SEARCH_FIELDS = {
+  id: issues.id,
+  name: issues.name,
+  sequenceId: issues.sequenceId,
+  projectId: issues.projectId,
+  priority: issues.priority,
+  stateId: issues.stateId
+}
+
+/** Live work items of one project the member may see: guests without "view all" see only their own. */
+export async function projectIssueScope(db: LancityDb, actor: Actor, slug: string, projectId: number) {
   const { workspace, project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId)
-  const restricted = membership.role === 5 && workspaceMembership.role !== 20 && !project.guestViewAllFeatures
-  return db
-    .select({
-      id: issues.id,
-      name: issues.name,
-      sequenceId: issues.sequenceId,
-      projectId: issues.projectId,
-      priority: issues.priority,
-      stateId: issues.stateId
-    })
-    .from(issues)
-    .where(
-      and(
-        eq(issues.workspaceId, workspace.id),
-        eq(issues.projectId, projectId),
-        isNull(issues.deletedAt),
-        isNull(issues.archivedAt),
-        eq(issues.isDraft, false),
-        restricted ? eq(issues.createdById, actor.userId) : undefined,
-        issueNameMatches(query)
-      )
-    )
-    .limit(50)
+  const restricted = membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
+  return and(
+    eq(issues.workspaceId, workspace.id),
+    eq(issues.projectId, projectId),
+    isNull(issues.deletedAt),
+    isNull(issues.archivedAt),
+    eq(issues.isDraft, false),
+    restricted ? eq(issues.createdById, actor.userId) : undefined
+  )
+}
+
+/**
+ * Live work items in the workspace's open projects the member belongs to: every item where they are a member or
+ * admin, or the project lets guests see all, else only their own.
+ */
+async function workspaceIssueScope(db: LancityDb, actor: Actor, slug: string) {
+  const { workspace } = await requireReportingWorkspace(db, actor, slug)
+  return and(
+    eq(issues.workspaceId, workspace.id),
+    isNull(issues.deletedAt),
+    isNull(issues.archivedAt),
+    eq(issues.isDraft, false),
+    sql`exists (select 1 from projects sp
+      join project_members spm on spm.project_id = sp.id and spm.workspace_id = ${workspace.id} and spm.member_id = ${actor.userId}
+      where sp.id = ${issues.projectId} and sp.workspace_id = ${workspace.id} and sp.deleted_at is null and sp.archived_at is null
+        and spm.is_active = 1 and spm.deleted_at is null
+        and (spm.role in (${sqlRole(EUserRole.MEMBER)}, ${sqlRole(EUserRole.ADMIN)}) or sp.guest_view_all_features = 1
+          or ${issues.createdById} = ${actor.userId}))`
+  )
+}
+
+export async function searchProjectIssues(db: LancityDb, actor: Actor, slug: string, projectId: number, query: string) {
+  const scope = await projectIssueScope(db, actor, slug, projectId)
+  return db.select(ISSUE_SEARCH_FIELDS).from(issues).where(and(scope, issueNameMatches(query))).limit(50)
 }
 export async function searchWorkspaceIssues(db: LancityDb, actor: Actor, slug: string, query: string) {
-  const { workspace } = await requireReportingWorkspace(db, actor, slug)
-  return db
-    .select({
-      id: issues.id,
-      name: issues.name,
-      sequenceId: issues.sequenceId,
-      projectId: issues.projectId,
-      priority: issues.priority,
-      stateId: issues.stateId
-    })
-    .from(issues)
-    .innerJoin(projects, and(eq(projects.id, issues.projectId), eq(projects.workspaceId, workspace.id)))
-    .innerJoin(
-      projectMembers,
-      and(
-        eq(projectMembers.projectId, projects.id),
-        eq(projectMembers.workspaceId, workspace.id),
-        eq(projectMembers.memberId, actor.userId)
-      )
-    )
-    .where(
-      and(
-        eq(issues.workspaceId, workspace.id),
-        isNull(issues.deletedAt),
-        isNull(issues.archivedAt),
-        eq(issues.isDraft, false),
-        isNull(projects.deletedAt),
-        isNull(projects.archivedAt),
-        eq(projectMembers.isActive, true),
-        isNull(projectMembers.deletedAt),
-        or(
-          eq(projectMembers.role, 15),
-          eq(projectMembers.role, 20),
-          eq(projects.guestViewAllFeatures, true),
-          eq(issues.createdById, actor.userId)
-        ),
-        issueNameMatches(query)
-      )
-    )
-    .limit(50)
+  const scope = await workspaceIssueScope(db, actor, slug)
+  return db.select(ISSUE_SEARCH_FIELDS).from(issues).where(and(scope, issueNameMatches(query))).limit(50)
+}
+
+/** How `findIssues` orders the items it returns. */
+export type IssueFindOrder = 'newest' | 'updated' | 'priority' | 'target_date'
+
+const FIND_ORDER: Record<IssueFindOrder, SQL[]> = {
+  newest: [sql`${issues.id} desc`],
+  updated: [sql`${issues.updatedAt} desc`, sql`${issues.id} desc`],
+  priority: [
+    sql`case ${issues.priority} when 'urgent' then 0 when 'high' then 1 when 'medium' then 2 when 'low' then 3 else 4 end`,
+    sql`${issues.id} desc`
+  ],
+  // Items without a target date last.
+  target_date: [sql`${issues.targetDate} is null`, sql`${issues.targetDate}`, sql`${issues.id} desc`]
+}
+
+/**
+ * Work items of one project (or of every project the member sees when `projectId` is null) matching `params`, the
+ * filters of the work item list (`issueFilters`: `state_group`, `assignees`, `priority`, `target_date`…), with how
+ * many match in all and the first `limit` of them. Intake items still in triage are left out. Used by the AI
+ * functions, so the database does the filtering instead of the model.
+ */
+export async function findIssues(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number | null,
+  options: { params: FilterParams; orderBy: IssueFindOrder; limit: number }
+) {
+  const scope = projectId
+    ? await projectIssueScope(db, actor, slug, projectId)
+    : await workspaceIssueScope(db, actor, slug)
+  const where = and(
+    scope,
+    sql`not exists (select 1 from states ts where ts.id = ${issues.stateId} and ts."group" = 'triage')`,
+    ...issueFilters(options.params)
+  )
+  const [[counted], rows] = await Promise.all([
+    db.select({ total: sql<number>`count(*)` }).from(issues).where(where),
+    db
+      .select({
+        id: issues.id,
+        name: issues.name,
+        sequenceId: issues.sequenceId,
+        projectId: issues.projectId,
+        projectIdentifier: projects.identifier,
+        priority: issues.priority,
+        stateName: states.name,
+        stateGroup: states.group,
+        startDate: issues.startDate,
+        targetDate: issues.targetDate
+      })
+      .from(issues)
+      .innerJoin(projects, eq(projects.id, issues.projectId))
+      .leftJoin(states, eq(states.id, issues.stateId))
+      .where(where)
+      .orderBy(...FIND_ORDER[options.orderBy])
+      .limit(options.limit)
+  ])
+  return { total: Number(counted?.total ?? 0), rows }
 }
 
 /* ------------------------------ global search ------------------------------ */
@@ -226,7 +271,7 @@ export const filterViewsGlobalSearch = (ctx: SearchContext) =>
     'issue_views',
     sql`(e.owned_by_id = ${ctx.userId} or e.access = 1) and (p.guest_view_all_features = 1 or e.owned_by_id = ${ctx.userId}
       or exists (select 1 from project_members gm where gm.project_id = p.id and gm.member_id = ${ctx.userId} and gm.is_active = 1
-        and gm.deleted_at is null and gm.role > 5))`
+        and gm.deleted_at is null and gm.role > ${sqlRole(EUserRole.GUEST)}))`
   )
 
 /** PD-0786 `filter_pages`: public pages and the actor's own, with the projects each page belongs to. */
@@ -241,7 +286,7 @@ export async function filterPagesGlobalSearch(ctx: SearchContext) {
     join project_members pm on pm.project_id = pr.id and pm.member_id = ${ctx.userId} and pm.is_active = 1 and pm.deleted_at is null
     where ${allOf([
       sql`pg.workspace_id = ${ctx.workspaceId} and pg.deleted_at is null`,
-      sql`pm.role > 5 or pr.guest_view_all_features = 1 or pg.owned_by_id = ${ctx.userId}`,
+      sql`pm.role > ${sqlRole(EUserRole.GUEST)} or pr.guest_view_all_features = 1 or pg.owned_by_id = ${ctx.userId}`,
       sql`pg.owned_by_id = ${ctx.userId} or pg.access = 0`,
       anyContains(['pg.name'], ctx.query),
       ctx.projectId === null
@@ -334,7 +379,7 @@ async function searchUserMentions(ctx: SearchContext, count: number) {
 /** Projects the caller may find: their own, plus public ones unless they are a workspace guest. */
 const accessibleProjects = (ctx: SearchContext): SQL =>
   sql`(${inProject('p.id', ctx.userId)} or (p.network = 2 and exists (select 1 from workspace_members wm
-    where wm.workspace_id = ${ctx.workspaceId} and wm.member_id = ${ctx.userId} and wm.is_active = 1 and wm.deleted_at is null and wm.role > 5)))`
+    where wm.workspace_id = ${ctx.workspaceId} and wm.member_id = ${ctx.userId} and wm.is_active = 1 and wm.deleted_at is null and wm.role > ${sqlRole(EUserRole.GUEST)})))`
 
 async function searchEntityProjects(ctx: SearchContext, count: number) {
   const rows = await ctx.db.all<
@@ -416,7 +461,7 @@ async function searchEntityPages(ctx: SearchContext, count: number) {
     join project_members pm on pm.project_id = pr.id and pm.member_id = ${ctx.userId} and pm.is_active = 1 and pm.deleted_at is null
     where ${allOf([
       sql`pg.workspace_id = ${ctx.workspaceId} and pg.deleted_at is null and pg.access = 0`,
-      sql`pm.role > 5 or pr.guest_view_all_features = 1 or pg.owned_by_id = ${ctx.userId}`,
+      sql`pm.role > ${sqlRole(EUserRole.GUEST)} or pr.guest_view_all_features = 1 or pg.owned_by_id = ${ctx.userId}`,
       anyContains(['pg.name'], ctx.query),
       ctx.projectId === null ? sql`pg.is_global = 1` : sql`pr.id = ${ctx.projectId}`
     ])}

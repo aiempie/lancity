@@ -87,8 +87,7 @@
       @apply font-medium text-left;
     }
 
-    tr[background='none'],
-    tr:not([background]) {
+    tr:not([data-background]) {
       th {
         @apply bg-layer-3;
       }

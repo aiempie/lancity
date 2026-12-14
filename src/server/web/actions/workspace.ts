@@ -18,6 +18,7 @@ import { deleteWorkspace, getWorkspace, updateWorkspace } from '@/server/workspa
 import type { Actor } from '@/types/auth/schema'
 import { idParamSchema, type ActionResult } from '@/types/common/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import {
   createWorkspaceInputSchema,
   createWorkspaceInvitationsBulkSchema,
@@ -47,7 +48,7 @@ export async function rememberWorkspaceAction(slug: string): Promise<ActionResul
 }
 
 const slugSchema = z.string().min(1).max(48)
-const roleSchema = z.literal([5, 15, 20])
+const roleSchema = z.literal([EUserRole.GUEST, EUserRole.MEMBER, EUserRole.ADMIN])
 
 async function onWorkspace<T>(
   slug: unknown,
@@ -75,7 +76,7 @@ export async function updateWorkspaceAction(slug: unknown, input: unknown): Prom
 /** Delete the workspace after the user typed its name, as upstream asks. */
 export async function deleteWorkspaceAction(slug: unknown, confirmation: unknown): Promise<ActionResult> {
   return onWorkspace(slug, async (db, actor, s) => {
-    const { workspace } = await getWorkspace(db, actor, s, 20)
+    const { workspace } = await getWorkspace(db, actor, s, EUserRole.ADMIN)
     if (confirmation !== workspace.name) throw new ServiceError(400, 'VALIDATION_ERROR', 'Confirmation does not match')
     await deleteWorkspace(db, actor, s)
     return undefined

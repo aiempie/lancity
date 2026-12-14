@@ -10,12 +10,26 @@ import { getCurrentUser, retrieveUserSettings } from '@/server/identity/service'
 import { loadAdminMe, queryInstanceAdmins } from '@/server/instance/admin'
 import { currentInstance, findInstanceAdmin } from '@/server/instance/permissions'
 import { instanceDisplayName, workspaceCreationDisabled } from '@/server/instance/service'
-import { getConfigurationValue, getEmailConfiguration } from '@/server/instance/instance-value'
+import { getConfigurationValue, getConfigurationValues, getEmailConfiguration } from '@/server/instance/instance-value'
 import { toInstanceWorkspaceResponse } from '@/server/instance/presenters'
 import { queryInstanceWorkspaces } from '@/server/instance/workspace'
 import { loadAuthSettings, type OauthProviderSettings } from '@/server/identity/settings'
-import { getConfigurationValues, SUPPORTED_PROVIDERS } from '@/server/integration/llm'
 import { getEnv } from '@/server/common/env'
+import {
+  getProvider,
+  listAgents,
+  listModelOptions,
+  listModels,
+  listProviders,
+  listSkills,
+  usageSummary
+} from '@/server/ai/admin'
+import { aiFunctionViews } from '@/server/ai/functions'
+import { getChat, listChats } from '@/server/ai/chat'
+import { agentMcpEditors, getMcpServer, listMcpServers, workspaceMcpEditors } from '@/server/ai/mcp'
+import { getMemberAiOptions, workspaceHasAi } from '@/server/ai/member'
+import { sharedDocument, workspaceShares } from '@/server/ai/shares'
+import { aiIdSchema, aiUsageQuerySchema } from '@/types/ai/schema'
 import { listProjectMembers } from '@/server/project/member'
 import { projectMemberIds } from '@/server/project/queries'
 import { getProject, listProjects } from '@/server/project/service'
@@ -29,7 +43,6 @@ import { getNoteVault } from '@/server/vault/service'
 import type { PageListItem } from '@/types/content/schema'
 import {
   adminWorkspaceQuerySchema,
-  type AdminAiSettings,
   type AdminAuthSettings,
   type AdminEmailSettings,
   type AdminGeneralSettings,
@@ -131,6 +144,7 @@ import {
   type MemberOption,
   type StateOption
 } from '@/types/issue/schema'
+import { EUserRole } from '@/types/permission/schema'
 import type { ProjectCardData } from '@/types/project/schema'
 import type { MyWorkActivity } from '@/types/workspace/schema'
 
@@ -252,24 +266,118 @@ export async function loadAdminProviderPage(provider: AdminOauthProvider): Promi
   return { ...settings.providers[provider], originUrl, callbackUrl: `${originUrl}${linkto.authApi}${callbackPath}` }
 }
 
-/** AI page: the LLM provider, model and whether an API key exists (`getLlmConfig` reads the same keys). */
-export const loadAdminAiSettings = cache(async (): Promise<AdminAiSettings> => {
+/** AI providers page: every provider with its masked key and model count. */
+export const loadAdminAiProviders = cache(async () => {
   await requireInstanceAdminAccess()
-  const values = await getConfigurationValues(getDb(), getEnv(), ['LLM_API_KEY', 'LLM_PROVIDER', 'LLM_MODEL'] as const)
-  const stored = values.LLM_PROVIDER?.toLowerCase() ?? 'openai'
-  const provider = stored in SUPPORTED_PROVIDERS ? stored : 'openai'
-  return {
-    provider,
-    model: values.LLM_MODEL ?? SUPPORTED_PROVIDERS[provider].defaultModel,
-    apiKeySet: Boolean(values.LLM_API_KEY),
-    providers: Object.entries(SUPPORTED_PROVIDERS).map(([value, item]) => ({
-      value,
-      label: item.name,
-      models: [...item.models],
-      defaultModel: item.defaultModel
-    }))
-  }
+  return listProviders(getDb())
 })
+
+/** One provider's page: the provider and its models with prices. Unknown ids show the not-found page. */
+export const loadAdminAiProvider = cache(async (rawId: string) => {
+  await requireInstanceAdminAccess()
+  const id = idParamSchema.safeParse(rawId)
+  if (!id.success) notFound()
+  const db = getDb()
+  const provider = await getProvider(db, id.data).catch(notFoundOnServiceError)
+  return { provider, models: await listModels(db, id.data) }
+})
+
+/** AI agents page. */
+export const loadAdminAiAgents = cache(async () => {
+  await requireInstanceAdminAccess()
+  return listAgents(getDb())
+})
+
+/** One agent's page (`new` for the create form), with every model, skill, MCP server and function it may use. */
+export const loadAdminAiAgent = cache(async (rawId: string) => {
+  await requireInstanceAdminAccess()
+  const db = getDb()
+  const [modelOptions, skills, mcpServers] = await Promise.all([
+    listModelOptions(db),
+    listSkills(db),
+    listMcpServers(db)
+  ])
+  const options = { modelOptions, skills, mcpServers, functions: aiFunctionViews() }
+  if (rawId === 'new') return { agent: null, mcpEditors: [], ...options }
+  const id = idParamSchema.safeParse(rawId)
+  if (!id.success) notFound()
+  const agent = (await listAgents(db)).find(item => item.id === id.data)
+  if (!agent) notFound()
+  return { agent, mcpEditors: await agentMcpEditors(db, agent.id), ...options }
+})
+
+/** Skills page. */
+export const loadAdminAiSkills = cache(async () => {
+  await requireInstanceAdminAccess()
+  return listSkills(getDb())
+})
+
+/** MCP servers page. */
+export const loadAdminAiMcpServers = cache(async () => {
+  await requireInstanceAdminAccess()
+  return listMcpServers(getDb())
+})
+
+/** One MCP server's page (`new` for the create form), with its default values. */
+export const loadAdminAiMcpServer = cache(async (rawId: string) => {
+  await requireInstanceAdminAccess()
+  if (rawId === 'new') return null
+  const id = idParamSchema.safeParse(rawId)
+  if (!id.success) notFound()
+  return getMcpServer(getDb(), id.data).catch(notFoundOnServiceError)
+})
+
+/** Workspace settings, AI tab: MCP settings the workspace's admins fill in for the workspace. */
+export async function loadWorkspaceAiSettings(slug: string) {
+  const { workspace } = await loadWorkspaceSettings(slug, EUserRole.ADMIN)
+  return workspaceMcpEditors(getDb(), workspace.id)
+}
+
+/** What the member can pick for AI in the workspace; no agents means AI is off there. */
+export const loadMemberAiOptions = cache(async (slug: string) =>
+  getMemberAiOptions(getDb(), await requireWebActor(), slug)
+)
+
+/** Whether AI features show in the workspace (it has a usable agent). */
+export const loadWorkspaceAiEnabled = cache(async (slug: string) => {
+  const { workspace } = await loadWorkspace(slug)
+  return workspaceHasAi(getDb(), workspace.id)
+})
+
+/** Projects the member has joined, for the chat's project picker and history groups. */
+export const loadAiChatProjects = cache(async (slug: string) =>
+  (await loadProjects(slug))
+    .filter(project => project.memberRole !== null)
+    .map(project => ({ id: project.id, name: project.name, identifier: project.identifier }))
+)
+
+/** The member's chats in the workspace, newest first. */
+export const loadAiChats = cache(async (slug: string) => listChats(getDb(), await requireWebActor(), slug))
+
+/** One of the member's chats with its messages, or 404. */
+export async function loadAiChat(slug: string, rawChatId: string) {
+  const chatId = aiIdSchema.safeParse(rawChatId)
+  if (!chatId.success) notFound()
+  return getChat(getDb(), await requireWebActor(), slug, chatId.data).catch(notFoundOnServiceError)
+}
+
+/** Every document link of the workspace, for its admins (settings). */
+export async function loadWorkspaceShares(slug: string) {
+  await loadWorkspaceSettings(slug, EUserRole.ADMIN)
+  return workspaceShares(getDb(), await requireWebActor(), slug)
+}
+
+/** The document behind a link, for whoever opens it (signed in or not). */
+export const loadSharedDocument = cache(async (token: string) =>
+  sharedDocument(getDb(), await loadSessionActor(), token)
+)
+
+/** AI usage page: spend per workspace and agent in a month (`YYYY-MM`, this month by default). */
+export async function loadAdminAiUsage(raw: { period?: unknown }) {
+  await requireInstanceAdminAccess()
+  const { period } = aiUsageQuerySchema.parse({ period: raw.period })
+  return { period, rows: await usageSummary(getDb(), period) }
+}
 
 /** Images page: whether an Unsplash access key exists. */
 export const loadAdminImageSettings = cache(async (): Promise<AdminImageSettings> => {
@@ -1384,7 +1492,10 @@ export async function loadProjectAnalytics(slug: string, projectId: number, filt
 }
 
 /** Workspace settings need a member or admin; guests get a 404 like upstream hides the pages. */
-export async function loadWorkspaceSettings(slug: string, minimumRole: 15 | 20 = 15) {
+export async function loadWorkspaceSettings(
+  slug: string,
+  minimumRole: EUserRole.MEMBER | EUserRole.ADMIN = EUserRole.MEMBER
+) {
   const context = await loadWorkspace(slug)
   if (context.role < minimumRole) notFound()
   const { workspace } = context

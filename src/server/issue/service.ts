@@ -50,6 +50,8 @@ import {
   type CreateIssueInput,
   type CreateCommentInput
 } from '@/types/issue/schema'
+import { sqlRole } from '@/server/common/permissions'
+import { EUserRole } from '@/types/permission/schema'
 
 export {
   listStates,
@@ -75,7 +77,7 @@ export function writableProject(actor: Actor, slug: string, projectId: number, i
     join project_members pm on pm.project_id = p.id and pm.workspace_id = w.id and pm.member_id = ${actor.userId}
     where p.id = ${projectId} and w.slug = ${slug} and p.deleted_at is null and w.deleted_at is null
       and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null
-      and (wm.role = 20 or pm.role >= 15 or (${issueId ?? null} is not null
+      and (wm.role = ${sqlRole(EUserRole.ADMIN)} or pm.role >= ${sqlRole(EUserRole.MEMBER)} or (${issueId ?? null} is not null
         and exists (select 1 from issues ci where ci.id = ${issueId ?? null} and ci.created_by_id = ${actor.userId}))))`
 }
 /** Delete rule of `IssueViewSet.destroy`: a project or workspace admin, or the creator. */
@@ -86,7 +88,7 @@ function deletableIssue(actor: Actor, slug: string, projectId: number, issueId: 
     join project_members pm on pm.project_id = p.id and pm.workspace_id = w.id and pm.member_id = ${actor.userId}
     where p.id = ${projectId} and w.slug = ${slug} and p.deleted_at is null and w.deleted_at is null
       and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null
-      and (wm.role = 20 or pm.role = 20
+      and (wm.role = ${sqlRole(EUserRole.ADMIN)} or pm.role = ${sqlRole(EUserRole.ADMIN)}
         or exists (select 1 from issues ci where ci.id = ${issueId} and ci.created_by_id = ${actor.userId})))`
 }
 function validState(stateId: number | null, projectId: number) {
@@ -186,7 +188,7 @@ async function eligibleAssignees(db: LancityDb, projectId: number, ids: number[]
   if (!ids.length) return []
   const rows = await db.all<{ member_id: number }>(sql`select distinct pm.member_id from project_members pm
     join workspace_members wm on wm.workspace_id = pm.workspace_id and wm.member_id = pm.member_id
-    where pm.project_id = ${projectId} and pm.is_active = 1 and pm.deleted_at is null and pm.role >= 15
+    where pm.project_id = ${projectId} and pm.is_active = 1 and pm.deleted_at is null and pm.role >= ${sqlRole(EUserRole.MEMBER)}
       and wm.is_active = 1 and wm.deleted_at is null and pm.member_id in (select value from json_each(${JSON.stringify(ids)}))`)
   return rows.map(row => row.member_id)
 }
@@ -249,7 +251,7 @@ export async function createIssue(
   env?: InfraEnv
 ) {
   const input = parseInput(createIssueInputSchema, raw)
-  const { workspace, project } = await requireProjectAccess(db, actor, slug, projectId, 15)
+  const { workspace, project } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   // Store the sanitized HTML, never the raw input (upstream `validate_html_content`).
   const cleanHtml = sanitizeDescriptionHtml(input.descriptionHtml)
   await assertState(db, input.stateId, projectId)
@@ -329,7 +331,7 @@ export async function createIssue(
       outboxStatement(db, versionKey, 'issue.description_version.update', descriptionPayload(createdIssueId, actor.userId, descriptionHtml, true))
     ])) as [unknown[], (typeof issues.$inferSelect)[]]
   } catch (error) {
-    await requireProjectAccess(db, actor, slug, projectId, 15)
+    await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
     await assertState(db, stateId, projectId)
     await assertParent(db, input.parentId, projectId)
     throw error
@@ -342,8 +344,8 @@ export async function createIssue(
 
 /** Legacy flat list kept for the web page. Filtered and paginated lists live in `list.ts`. */
 export async function listIssues(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, 5)
-  const ownOnly = membership.role === 5 && workspaceMembership.role !== 20 && !project.guestViewAllFeatures
+  const { project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
+  const ownOnly = membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
   return db
     .select()
     .from(issues)
@@ -361,8 +363,8 @@ export async function listIssues(db: LancityDb, actor: Actor, slug: string, proj
 }
 
 export async function getIssue(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
-  const { project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, 5)
-  const ownOnly = membership.role === 5 && workspaceMembership.role !== 20 && !project.guestViewAllFeatures
+  const { project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
+  const ownOnly = membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
   const [issue] = await db
     .select()
     .from(issues)
@@ -443,10 +445,10 @@ export async function updateIssue(
   env?: InfraEnv
 ) {
   const parsed = parseInput(updateIssueInputSchema, raw)
-  const { workspace, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, 5)
+  const { workspace, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const current = await getIssue(db, actor, slug, projectId, issueId)
-  const role = workspaceMembership.role === 20 ? 20 : membership.role
-  if (role < 15 && current.createdById !== actor.userId)
+  const role = workspaceMembership.role === EUserRole.ADMIN ? EUserRole.ADMIN : membership.role
+  if (role < EUserRole.MEMBER && current.createdById !== actor.userId)
     throw new ServiceError(403, 'FORBIDDEN', 'Insufficient project permissions')
   const input = {
     ...parsed,
@@ -699,12 +701,12 @@ export async function updateIssue(
   try {
     ;[updated] = (await runBatch(db, statements)) as [(typeof issues.$inferSelect)[]]
   } catch (error) {
-    await requireProjectAccess(db, actor, slug, projectId, 5)
+    await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
     await assertState(db, input.stateId, projectId)
     throw error
   }
   if (!updated.length) {
-    await requireProjectAccess(db, actor, slug, projectId, 5)
+    await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
     if (input.stateId !== undefined) await assertState(db, input.stateId, projectId)
     if (input.parentId) await assertParent(db, input.parentId, projectId, issueId)
     throw new ServiceError(409, 'ISSUE_CONFLICT', 'Issue changed; reload and try again')
@@ -758,13 +760,13 @@ export async function deleteIssue(
   issueId: number,
   env?: InfraEnv
 ) {
-  const { membership, workspaceMembership, project } = await requireProjectAccess(db, actor, slug, projectId, 5)
+  const { membership, workspaceMembership, project } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   // `Issue.objects` includes archived issues, so an archived issue can be deleted (upstream `IssueViewSet.destroy`).
   const [current] = await db
     .select()
     .from(issues)
     .where(and(eq(issues.id, issueId), eq(issues.projectId, projectId), isNull(issues.deletedAt), eq(issues.isDraft, false)))
-  const ownOnly = membership.role === 5 && workspaceMembership.role !== 20 && !project.guestViewAllFeatures
+  const ownOnly = membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
   if (!current || (ownOnly && current.createdById !== actor.userId))
     throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
   const removed = db
@@ -818,7 +820,7 @@ export async function deleteIssue(
     })
   const [rows] = await runBatch(db, [removed, outboxStatement(db, mutationId, 'issue.activity', issueEventPayload('deleted', issueId, projectId, actor.userId, mutationId, { issueId }, current), sql`changes() = 1`), outboxStatement(db, cascadeKey, 'maintenance.soft_delete_related', { model: 'issues', id: issueId }, sql`changes() = 1`), activity, sequence])
   if (!rows.length) {
-    if (current.createdById !== actor.userId && membership.role !== 20 && workspaceMembership.role !== 20)
+    if (current.createdById !== actor.userId && membership.role !== EUserRole.ADMIN && workspaceMembership.role !== EUserRole.ADMIN)
       throw new ServiceError(403, 'FORBIDDEN', 'Only admin or creator can delete the work item')
     throw new ServiceError(409, 'ISSUE_CONFLICT', 'Issue changed; reload and try again')
   }
@@ -835,8 +837,8 @@ function canEditComment(actor: Actor, slug: string, projectId: number, issueId: 
     where i.id = ${issueId} and p.id = ${projectId} and w.slug = ${slug}
       and i.deleted_at is null and i.archived_at is null and i.is_draft = 0 and p.deleted_at is null and w.deleted_at is null
       and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null
-      and (wm.role = 20 or pm.role >= 15 or p.guest_view_all_features = 1 or i.created_by_id = ${actor.userId})
-      and ${edit ? sql`(${issueComments.createdById} = ${actor.userId} or wm.role = 20 or pm.role = 20)` : sql`1`})`
+      and (wm.role = ${sqlRole(EUserRole.ADMIN)} or pm.role >= ${sqlRole(EUserRole.MEMBER)} or p.guest_view_all_features = 1 or i.created_by_id = ${actor.userId})
+      and ${edit ? sql`(${issueComments.createdById} = ${actor.userId} or wm.role = ${sqlRole(EUserRole.ADMIN)} or pm.role = ${sqlRole(EUserRole.ADMIN)})` : sql`1`})`
 }
 
 async function editableComment(
@@ -861,7 +863,7 @@ async function editableComment(
       )
     )
   if (!comment) throw new ServiceError(404, 'COMMENT_NOT_FOUND', 'Comment not found')
-  if (comment.createdById !== actor.userId && membership.role !== 20 && workspaceMembership.role !== 20)
+  if (comment.createdById !== actor.userId && membership.role !== EUserRole.ADMIN && workspaceMembership.role !== EUserRole.ADMIN)
     throw new ServiceError(403, 'FORBIDDEN', 'Only the author or a project admin may change this comment')
   return comment
 }
@@ -961,7 +963,7 @@ export async function changeIssueRelation(
   targetId: number,
   add: boolean
 ) {
-  await requireProjectAccess(db, actor, slug, projectId, 15)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const issue = await getIssue(db, actor, slug, projectId, issueId)
   const table = kind === 'labels' ? issueLabels : issueAssignees
   const targetColumn = kind === 'labels' ? issueLabels.labelId : issueAssignees.assigneeId
@@ -1000,7 +1002,7 @@ export async function changeIssueRelation(
               eq(projectMembers.workspaceId, issue.workspaceId),
               isNull(projectMembers.deletedAt),
               eq(projectMembers.isActive, true),
-              sql`${projectMembers.role} >= 15`
+              sql`${projectMembers.role} >= ${sqlRole(EUserRole.MEMBER)}`
             )
           )
           .innerJoin(
@@ -1034,7 +1036,7 @@ export async function changeIssueRelation(
   const targetValid =
     kind === 'labels'
       ? sql`exists (select 1 from labels l where l.id = ${targetId} and l.project_id = ${projectId} and l.deleted_at is null)`
-      : sql`exists (select 1 from project_members pm join workspace_members wm on wm.workspace_id = pm.workspace_id and wm.member_id = pm.member_id where pm.project_id = ${projectId} and pm.member_id = ${targetId} and pm.is_active = 1 and pm.deleted_at is null and pm.role >= 15 and wm.is_active = 1 and wm.deleted_at is null)`
+      : sql`exists (select 1 from project_members pm join workspace_members wm on wm.workspace_id = pm.workspace_id and wm.member_id = pm.member_id where pm.project_id = ${projectId} and pm.member_id = ${targetId} and pm.is_active = 1 and pm.deleted_at is null and pm.role >= ${sqlRole(EUserRole.MEMBER)} and wm.is_active = 1 and wm.deleted_at is null)`
   const guard = sql`${writableProject(actor, slug, projectId)} and ${liveIssue}`
   const insert =
     kind === 'labels'
@@ -1100,7 +1102,7 @@ export async function upsertIssueByExternalId(
   const externalSource = typeof raw.externalSource === 'string' ? raw.externalSource : ''
   if (!externalId || !externalSource)
     throw new ServiceError(400, 'EXTERNAL_ID_REQUIRED', 'externalId and externalSource are required')
-  await requireProjectAccess(db, actor, slug, projectId, 15)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const [existing] = await db
     .select({ id: issues.id })
     .from(issues)

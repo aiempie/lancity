@@ -97,6 +97,7 @@ import {
   SubscribeButton
 } from './issue-extras'
 import { EstimatePicker, LabelsPicker, MembersPicker, OptionPicker, StatePicker } from './pickers'
+import { IssueSummaryButton } from '@/components/ai/issue-summary'
 
 // Other screens import the relative time from here.
 export { RelativeTime }
@@ -318,6 +319,7 @@ export function IssueDetail(props: IssueDetailProps) {
           <div className='flex items-center gap-2'>
             <IssueVotes scope={scope} issueId={issue.id} votes={data.votes} disabled={!props.canEdit} />
             <SubscribeButton scope={scope} issueId={issue.id} subscribed={data.subscribed} />
+            <IssueSummaryButton slug={slug} projectId={issue.projectId} issueId={issue.id} />
             <Button
               size='icon-sm'
               variant='secondary'

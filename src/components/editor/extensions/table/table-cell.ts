@@ -41,8 +41,14 @@ export const TableCell = Node.create<TableCellOptions>({
           return value
         }
       },
+      // Kept as `data-background`: a `background` attribute on a table element is an image URL to the browser, which
+      // fetched `none` (or the colour) from the server. Older HTML with `background` still reads.
       background: {
-        default: null
+        default: null,
+        parseHTML: (element: HTMLElement) =>
+          element.getAttribute('data-background') ?? element.getAttribute('background'),
+        renderHTML: (attributes: Record<string, unknown>) =>
+          isValidCssColor(attributes.background) ? { 'data-background': attributes.background } : {}
       },
       textColor: {
         default: null

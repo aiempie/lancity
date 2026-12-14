@@ -1,5 +1,6 @@
 import { ProjectLabels } from '@/components/project/settings/labels'
 import { loadJoinedProject, loadProjectOptions } from '@/server/web/context'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function LabelsSettingsPage({
   params
@@ -12,7 +13,7 @@ export default async function LabelsSettingsPage({
       slug={workspaceSlug}
       projectId={project.id}
       labels={labels}
-      canEdit={(project.memberRole ?? 0) >= 15}
+      canEdit={(project.memberRole ?? 0) >= EUserRole.MEMBER}
     />
   )
 }

@@ -6,6 +6,7 @@ import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
 import { loadJoinedProject, loadProjectModules, loadProjectOptions } from '@/server/web/context'
 import { firstParam } from '@/types/common/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function ModulesPage({
   params,
@@ -44,7 +45,7 @@ export default async function ModulesPage({
           modules={modules}
           members={options.members}
           archived={archived}
-          canEdit={(project.memberRole ?? 0) >= 15}
+          canEdit={(project.memberRole ?? 0) >= EUserRole.MEMBER}
         />
       </PageBody>
     </>

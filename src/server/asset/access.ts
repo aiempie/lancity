@@ -4,9 +4,10 @@ import { issueComments, issues } from '@/db/schema/issue'
 import { draftIssues } from '@/db/schema/planning'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { projectMembers, projects, workspaceMembers } from '@/db/schema/workspace'
-import { ROLE } from '@/server/common/permissions'
+
 import type { EntityBinding, FileAssetRow } from '@/server/asset/model-rules'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 type AssetScope = Pick<FileAssetRow, 'workspaceId' | 'projectId' | 'entityType' | 'createdById'>
 
@@ -34,7 +35,7 @@ async function workspaceRoleOf(db: LancityDb, userId: number, workspaceId: numbe
  */
 export async function canModifyAsset(db: LancityDb, userId: number, asset: AssetScope): Promise<boolean> {
   const workspaceRole = await workspaceRoleOf(db, userId, asset.workspaceId)
-  if (asset.entityType === 'WORKSPACE_LOGO') return workspaceRole === ROLE.ADMIN
+  if (asset.entityType === 'WORKSPACE_LOGO') return workspaceRole === EUserRole.ADMIN
   let role: number | null = workspaceRole
   if (asset.projectId) {
     const [member] = await db
@@ -52,12 +53,12 @@ export async function canModifyAsset(db: LancityDb, userId: number, asset: Asset
       .limit(1)
     role = member?.role ?? null
     // Workspace admins act as admins in the projects they belong to.
-    if (role !== null && workspaceRole === ROLE.ADMIN) role = ROLE.ADMIN
-    if (asset.entityType === 'PROJECT_COVER') return role === ROLE.ADMIN
+    if (role !== null && workspaceRole === EUserRole.ADMIN) role = EUserRole.ADMIN
+    if (asset.entityType === 'PROJECT_COVER') return role === EUserRole.ADMIN
   }
   if (asset.createdById === userId && role !== null) return true
-  if (asset.entityType === 'ISSUE_ATTACHMENT') return role === ROLE.ADMIN
-  return role === ROLE.ADMIN || role === ROLE.MEMBER
+  if (asset.entityType === 'ISSUE_ATTACHMENT') return role === EUserRole.ADMIN
+  return role === EUserRole.ADMIN || role === EUserRole.MEMBER
 }
 
 async function exists(query: PromiseLike<unknown[]>) {
@@ -181,7 +182,7 @@ export async function isProjectAccessibleTo(
     )
     .limit(1)
   if (!member) return false
-  if (member.role !== ROLE.GUEST || member.guestViewAll) return true
+  if (member.role !== EUserRole.GUEST || member.guestViewAll) return true
   let issueId = asset.issueId
   if (!issueId && asset.commentId) {
     const [comment] = await db

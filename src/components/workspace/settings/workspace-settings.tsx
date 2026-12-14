@@ -44,6 +44,7 @@ import type {
   WorkspaceMemberRow,
   WorkspaceSettingsTab
 } from '@/types/issue/view-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Organization size options. */
 const ORGANIZATION_SIZES = ['Just myself', '2-10', '11-50', '51-200', '201-500', '500+'] as const
@@ -76,9 +77,9 @@ export function WorkspaceSettingsNav({ slug, tabs }: { slug: string; tabs: Works
 export function useRoleItems() {
   const t = useTranslations('workspaceSettings')
   return [
-    { value: '20', label: t('role.admin') },
-    { value: '15', label: t('role.member') },
-    { value: '5', label: t('role.guest') }
+    { value: String(EUserRole.ADMIN), label: t('role.admin') },
+    { value: String(EUserRole.MEMBER), label: t('role.member') },
+    { value: String(EUserRole.GUEST), label: t('role.guest') }
   ]
 }
 
@@ -303,7 +304,7 @@ export function WorkspaceMembers({
   const [page, setPage] = useState(1)
   const [inviting, setInviting] = useState(false)
   const [removing, setRemoving] = useState<WorkspaceMemberRow | null>(null)
-  const isAdmin = currentRole === 20
+  const isAdmin = currentRole === EUserRole.ADMIN
   // Nobody grants a role above their own.
   const grantable = roles.filter(role => Number(role.value) <= currentRole)
 
@@ -478,7 +479,7 @@ function InviteDialog({
   const t = useTranslations('workspaceSettings')
   const tc = useTranslations('common')
   const { pending, run } = useServerAction()
-  const [rows, setRows] = useState([{ email: '', role: '15' }])
+  const [rows, setRows] = useState([{ email: '', role: String(EUserRole.MEMBER) }])
   const valid = rows.filter(row => row.email.trim())
   const update = (index: number, patch: Partial<(typeof rows)[number]>) =>
     setRows(now => now.map((row, i) => (i === index ? { ...row, ...patch } : row)))
@@ -542,7 +543,7 @@ function InviteDialog({
             size='sm'
             variant='ghost'
             disabled={rows.length >= 20}
-            onClick={() => setRows(now => [...now, { email: '', role: '15' }])}
+            onClick={() => setRows(now => [...now, { email: '', role: String(EUserRole.MEMBER) }])}
           >
             <PlusIcon />
             {t('addAnother')}

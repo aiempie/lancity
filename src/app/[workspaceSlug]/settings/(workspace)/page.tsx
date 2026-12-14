@@ -1,6 +1,7 @@
 import { WorkspaceGeneralForm } from '@/components/workspace/settings/workspace-settings'
 import { getTimezones } from '@/server/api/v1/timezones'
 import { loadWorkspaceSettings } from '@/server/web/context'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function WorkspaceGeneralPage({ params }: PageProps<'/[workspaceSlug]/settings'>) {
   const { workspaceSlug } = await params
@@ -11,5 +12,5 @@ export default async function WorkspaceGeneralPage({ params }: PageProps<'/[work
     label: `${label} (${gmt_offset})`,
     keywords: [value]
   }))
-  return <WorkspaceGeneralForm workspace={general} canEdit={role === 20} timezones={timezones} />
+  return <WorkspaceGeneralForm workspace={general} canEdit={role === EUserRole.ADMIN} timezones={timezones} />
 }

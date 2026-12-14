@@ -9,6 +9,7 @@ import {
   workspaces
 } from '@/db/schema/workspace'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Upstream `PROJECT_ORDER_BY_ALLOWLIST` in camelCase column terms. */
 const ORDER_COLUMNS = {
@@ -53,14 +54,14 @@ const activeMember = (userId: number) => sql`exists (select 1 from project_membe
 
 /** App visibility by workspace role: admins see every project, members public ones plus their own, guests only their own. */
 export function visibleToWorkspaceRole(role: number, userId: number): SQL | undefined {
-  if (role === 20) return undefined
-  if (role === 15) return sql`(${activeMember(userId)} or ${projects.network} = 2)`
+  if (role === EUserRole.ADMIN) return undefined
+  if (role === EUserRole.MEMBER) return sql`(${activeMember(userId)} or ${projects.network} = 2)`
   return activeMember(userId)
 }
 
 /** Public API visibility (PD-0224, PD-0229, PD-0232): own projects, or public ones for non-guests. */
 export function visibleToApi(role: number, userId: number): SQL {
-  return role > 5 ? sql`(${activeMember(userId)} or ${projects.network} = 2)` : activeMember(userId)
+  return role > EUserRole.GUEST ? sql`(${activeMember(userId)} or ${projects.network} = 2)` : activeMember(userId)
 }
 
 /** Annotation columns of upstream's app `ProjectViewSet.get_queryset` (is_favorite, member_role, anchor, sort_order). */

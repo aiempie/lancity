@@ -10,7 +10,7 @@ import { decryptData, decryptValue, encryptData, encryptFernet } from '../src/se
 import { loadAuthPageSettings, loadAuthSettings } from '../src/server/identity/settings'
 import { getConfigurationValue } from '../src/server/instance/instance-value'
 import { workspaceCreationDisabled } from '../src/server/instance/service'
-import { getConfigurationValues } from '../src/server/integration/llm'
+import { getConfigurationValues } from '../src/server/instance/instance-value'
 import { loadIssueExportRecords } from '../src/server/export/queries'
 import { searchIssues } from '../src/server/issue/filter'
 import { changePublicComment } from '../src/server/public/comments'
@@ -83,14 +83,14 @@ test('auth pages use environment-only Google settings and still load other sign-
   }
 })
 
-test('encrypted LLM_API_KEY, Fernet SMTP secrets and the workspace-creation env fallback are read', async () => {
+test('encrypted UNSPLASH_ACCESS_KEY, Fernet SMTP secrets and the workspace-creation env fallback are read', async () => {
   const { raw, db } = openDb()
   const env = { INSTANCE_ENCRYPTION_KEY: SECRET, DISABLE_WORKSPACE_CREATION: '1' } as unknown as InfraEnv
-  raw.prepare("INSERT INTO instance_configurations (key, value, category, is_encrypted) VALUES ('LLM_API_KEY', ?, 'AI', 1), ('EMAIL_HOST_PASSWORD', ?, 'SMTP', 1)").run(
+  raw.prepare("INSERT INTO instance_configurations (key, value, category, is_encrypted) VALUES ('UNSPLASH_ACCESS_KEY', ?, 'UNSPLASH', 1), ('EMAIL_HOST_PASSWORD', ?, 'SMTP', 1)").run(
     await encryptFernet('sk-test', SECRET),
     await encryptData('gmail-pass', SECRET)
   )
-  assert.equal((await getConfigurationValues(db, env, ['LLM_API_KEY'] as const)).LLM_API_KEY, 'sk-test')
+  assert.equal((await getConfigurationValues(db, env, ['UNSPLASH_ACCESS_KEY'] as const)).UNSPLASH_ACCESS_KEY, 'sk-test')
   const [password] = await getConfigurationValue(db, [{ key: 'EMAIL_HOST_PASSWORD' }], env)
   assert.equal(password, 'gmail-pass')
   assert.equal(await workspaceCreationDisabled(db, env as never), true)

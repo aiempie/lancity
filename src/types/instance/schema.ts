@@ -47,8 +47,11 @@ export const updateInstanceConfigurationSchema = z
 export type UpdateInstanceInput = z.infer<typeof updateInstanceInputSchema>
 
 /** Pages of the instance admin console, in sidebar order (upstream `apps/admin` sidebar). */
-export const ADMIN_SETTINGS_TABS = ['general', 'email', 'workspace', 'authentication', 'ai', 'image'] as const
+export const ADMIN_SETTINGS_TABS = ['general', 'email', 'workspace', 'authentication', 'image'] as const
 export type AdminSettingsTab = (typeof ADMIN_SETTINGS_TABS)[number]
+/** AI pages of the admin console (Lancity feature), in their own sidebar group. */
+export const ADMIN_AI_TABS = ['providers', 'agents', 'skills', 'mcp', 'usage'] as const
+export type AdminAiTab = (typeof ADMIN_AI_TABS)[number]
 
 /** Admin sign-in form. Messages are `errors.*` keys; the server checks the same fields again. */
 export const adminLoginSchema = z.object({
@@ -112,9 +115,6 @@ export const ADMIN_CONFIGURATION_KEYS = [
   'EMAIL_FROM',
   'EMAIL_USE_TLS',
   'EMAIL_USE_SSL',
-  'LLM_API_KEY',
-  'LLM_PROVIDER',
-  'LLM_MODEL',
   'UNSPLASH_ACCESS_KEY'
 ] as const
 export type AdminConfigurationKey = (typeof ADMIN_CONFIGURATION_KEYS)[number]
@@ -169,10 +169,6 @@ export type AdminAuthSettings = {
 }
 /** Provider detail page: the settings plus the URLs to paste into the provider's OAuth app. */
 export type AdminProviderPage = AdminProviderSettings & { originUrl: string; callbackUrl: string }
-
-/** AI page: provider and model come from `SUPPORTED_PROVIDERS`, which `getLlmConfig` checks. */
-export type AdminLlmProvider = { value: string; label: string; models: string[]; defaultModel: string }
-export type AdminAiSettings = { provider: string; model: string; apiKeySet: boolean; providers: AdminLlmProvider[] }
 
 export type AdminImageSettings = { accessKeySet: boolean }
 

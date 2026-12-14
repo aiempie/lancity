@@ -14,6 +14,7 @@ import {
   type CreateStateInput,
   type UpdateStateInput
 } from '@/types/issue/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 type StateRow = typeof states.$inferSelect
 
@@ -76,7 +77,7 @@ export function withStateOrder<T extends { group: string }>(rows: T[]): Array<T 
 }
 
 export async function listStates(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  await requireProjectAccess(db, actor, slug, projectId, 5)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   return withStateOrder(await db.select().from(states).where(liveStates(projectId)).orderBy(states.sequence, states.id))
 }
 
@@ -89,7 +90,7 @@ export async function listStatesGrouped(db: LancityDb, actor: Actor, slug: strin
 }
 
 export async function getState(db: LancityDb, actor: Actor, slug: string, projectId: number, stateId: number) {
-  await requireProjectAccess(db, actor, slug, projectId, 5)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const [state] = await db
     .select()
     .from(states)
@@ -100,7 +101,7 @@ export async function getState(db: LancityDb, actor: Actor, slug: string, projec
 
 /** Port of `IntakeStateEndpoint.get` (PD-0809): the project's triage state. */
 export async function getIntakeState(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  await requireProjectAccess(db, actor, slug, projectId, 5)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const [state] = await db
     .select()
     .from(states)
@@ -186,7 +187,7 @@ async function nameConflict(db: LancityDb, projectId: number, name: string, exce
 /** `StateSerializer.save` + `StateViewSet.create` (PD-0046, PD-0802, PD-0251): a new default clears the old one atomically. */
 export async function createState(db: LancityDb, actor: Actor, slug: string, projectId: number, raw: CreateStateInput) {
   const input = parseInput(createStateInputSchema, raw)
-  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, 20)
+  const { workspace } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   await nameConflict(db, projectId, input.name)
   await externalConflict(db, projectId, input.externalId, input.externalSource)
   const insert = db
@@ -229,7 +230,7 @@ export async function updateState(
   raw: UpdateStateInput
 ) {
   const input = parseInput(updateStateInputSchema, raw)
-  await requireProjectAccess(db, actor, slug, projectId, 20)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   const current = await getState(db, actor, slug, projectId, stateId)
   if (input.name !== undefined) await nameConflict(db, projectId, input.name, stateId)
   await externalConflict(db, projectId, input.externalId, input.externalSource ?? current.externalSource, stateId)
@@ -254,7 +255,7 @@ export async function updateState(
 
 /** Port of `StateViewSet.mark_as_default` (PD-0807): one UPDATE, so a project never has zero or two defaults. */
 export async function markAsDefaultState(db: LancityDb, actor: Actor, slug: string, projectId: number, stateId: number) {
-  await requireProjectAccess(db, actor, slug, projectId, 20)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   await getState(db, actor, slug, projectId, stateId)
   await db
     .update(states)
@@ -264,7 +265,7 @@ export async function markAsDefaultState(db: LancityDb, actor: Actor, slug: stri
 
 /** Port of `StateViewSet.destroy` (PD-0808, PD-0257): default and non-empty states cannot be deleted. */
 export async function deleteState(db: LancityDb, actor: Actor, slug: string, projectId: number, stateId: number) {
-  await requireProjectAccess(db, actor, slug, projectId, 20)
+  await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   const current = await getState(db, actor, slug, projectId, stateId)
   if (current.default) throw new ServiceError(400, 'DEFAULT_STATE', 'Default state cannot be deleted')
   const removed = await db

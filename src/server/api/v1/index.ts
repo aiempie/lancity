@@ -10,6 +10,7 @@ import {
   createApiCors,
   createProtectCookieWrites
 } from '@/server/api/v1/request-security'
+import { aiProjectRoutes, aiWorkspaceRoutes } from '@/server/api/v1/routes/ai'
 import { analyticsRoutes, workspaceAnalyticsRoutes } from '@/server/api/v1/routes/analytics'
 import { apiTokensRoutes } from '@/server/api/v1/routes/api-tokens'
 import { assetsRoutes, userAssetsRoutes } from '@/server/api/v1/routes/assets'
@@ -138,6 +139,7 @@ app.route(linkto.apiProject, importsRoutes)
 app.route(linkto.apiProject, pdfRoutes)
 app.route(linkto.apiProject, projectIntegrationsRoutes)
 app.route(linkto.apiProject, projectPublicationRoutes)
+app.route(linkto.apiProject, aiProjectRoutes)
 
 // ---- Workspace level (`linkto.apiWorkspace`). `/issues/search` is declared before `/issues/:identifier` inside
 // `issuesWorkspaceRoutes`; the view list at `/issues` has a different path, so the order between them is free.
@@ -154,6 +156,7 @@ app.route(linkto.apiWorkspace, workspaceEstimatesRoutes)
 app.route(linkto.apiWorkspace, draftsWorkspaceRoutes)
 app.route(linkto.apiWorkspace, workspaceAnalyticsRoutes)
 app.route(linkto.apiWorkspace, workspaceExportsRoutes)
+app.route(linkto.apiWorkspace, aiWorkspaceRoutes)
 
 // ---- External tools (per-route authentication, so mounting at the root does not affect other routers)
 app.route('/', externalToolsRoutes) // GET /unsplash

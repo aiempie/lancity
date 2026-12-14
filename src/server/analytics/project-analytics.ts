@@ -20,10 +20,11 @@ import {
   STATE_GROUP_COUNTS,
   userDisplayName
 } from '@/server/analytics/queries'
-import { requireProjectRole, ROLE } from '@/server/common/permissions'
+import { requireProjectRole } from '@/server/common/permissions'
 import type { AdvanceAnalyticsQuery } from '@/types/reporting/analytics-schema'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** Which issues a project endpoint looks at: the whole project, or one of its cycles or modules. */
 export type ProjectTarget = { projectId: number; cycleId?: number; moduleId?: number }
@@ -50,7 +51,7 @@ export async function getProjectAdvanceAnalytics(
   projectId: number,
   query: AdvanceAnalyticsQuery
 ) {
-  const permission = await requireProjectRole(db, actor, slug, projectId, [ROLE.ADMIN, ROLE.MEMBER])
+  const permission = await requireProjectRole(db, actor, slug, projectId, [EUserRole.ADMIN, EUserRole.MEMBER])
   const ctx = initializeWorkspaceProjectAdvanceAnalyticsBase(
     db,
     actor,
@@ -89,7 +90,7 @@ export async function getProjectAdvanceAnalyticsStats(
   projectId: number,
   query: AdvanceAnalyticsQuery
 ) {
-  const permission = await requireProjectRole(db, actor, slug, projectId, [ROLE.ADMIN, ROLE.MEMBER])
+  const permission = await requireProjectRole(db, actor, slug, projectId, [EUserRole.ADMIN, EUserRole.MEMBER])
   const ctx = initializeWorkspaceProjectAdvanceAnalyticsBase(db, actor, slug, permission.workspaceId, 'chart', query)
   if ((query.type ?? 'work-items') === 'work-items')
     return getWorkItemsStatsProjectAdvanceAnalyticsStats(ctx, {
@@ -174,7 +175,7 @@ export async function getProjectAdvanceAnalyticsChart(
   projectId: number,
   query: AdvanceAnalyticsQuery
 ) {
-  const permission = await requireProjectRole(db, actor, slug, projectId, [ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
+  const permission = await requireProjectRole(db, actor, slug, projectId, [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST])
   const ctx = initializeWorkspaceProjectAdvanceAnalyticsBase(db, actor, slug, permission.workspaceId, 'chart', query)
   const target: ProjectTarget = { projectId, cycleId: query.cycle_id, moduleId: query.module_id }
   const type = query.type ?? 'projects'

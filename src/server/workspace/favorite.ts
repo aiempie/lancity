@@ -9,6 +9,7 @@ import { getEntityDataUserFavorite, getFavoriteEntities } from '@/server/workspa
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 import type { CreateWorkspaceFavorite, UpdateWorkspaceFavorite } from '@/types/workspace/schema'
 
 async function findFavorite(db: LancityDb, actor: Actor, workspaceId: number, id: number) {
@@ -47,7 +48,7 @@ async function validateFolder(db: LancityDb, actor: Actor, workspaceId: number, 
   if (!folder.isFolder) throw new ServiceError(400, 'INVALID_FOLDER', 'Parent must be your folder')
 }
 export async function listWorkspaceFavorites(db: LancityDb, actor: Actor, slug: string, parent: number | null = null) {
-  const { workspace } = await getWorkspace(db, actor, slug, 15)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   if (parent) await validateFolder(db, actor, workspace.id, parent)
   const rows = await db
     .select()
@@ -74,7 +75,7 @@ export async function createWorkspaceFavorite(
   slug: string,
   input: CreateWorkspaceFavorite
 ) {
-  const { workspace } = await getWorkspace(db, actor, slug, 15)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   await validateFolder(db, actor, workspace.id, input.parent)
   if (input.entity_type === 'folder') {
     if (input.parent) throw new ServiceError(400, 'INVALID_FOLDER', 'Folders cannot be nested')
@@ -98,7 +99,10 @@ export async function createWorkspaceFavorite(
   if (projectId) {
     const { project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId)
     if (project.archivedAt) throw new ServiceError(404, 'PROJECT_NOT_FOUND', 'Project not found')
-    const restricted = membership.role === 5 && workspaceMembership.role !== 20 && !project.guestViewAllFeatures
+    const restricted =
+      membership.role === EUserRole.GUEST &&
+      workspaceMembership.role !== EUserRole.ADMIN &&
+      !project.guestViewAllFeatures
     let found = false
     if (input.entity_type === 'project') found = input.entity_identifier === projectId
     if (input.entity_type === 'issue')
@@ -236,7 +240,7 @@ export async function updateWorkspaceFavorite(
   id: number,
   input: UpdateWorkspaceFavorite
 ) {
-  const { workspace } = await getWorkspace(db, actor, slug, 15)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   const favorite = await findFavorite(db, actor, workspace.id, id)
   if (favorite.isFolder && input.parent) throw new ServiceError(400, 'INVALID_FOLDER', 'Folders cannot be nested')
   await validateFolder(db, actor, workspace.id, input.parent)
@@ -255,7 +259,7 @@ export async function updateWorkspaceFavorite(
   return (await withEntityData(db, [updated]))[0]
 }
 export async function deleteWorkspaceFavorite(db: LancityDb, actor: Actor, slug: string, id: number) {
-  const { workspace } = await getWorkspace(db, actor, slug, 15)
+  const { workspace } = await getWorkspace(db, actor, slug, EUserRole.MEMBER)
   await findFavorite(db, actor, workspace.id, id)
   await db
     .delete(userFavorites)

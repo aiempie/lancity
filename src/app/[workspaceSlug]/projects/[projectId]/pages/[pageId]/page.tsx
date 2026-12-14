@@ -15,6 +15,7 @@ import {
   loadProjectIssues,
   loadProjectOptions
 } from '@/server/web/context'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function ProjectPagePage({
   params,
@@ -31,7 +32,7 @@ export default async function ProjectPagePage({
     loadLinkablePages(workspaceSlug, project.id),
     loadPageBacklinks(workspaceSlug, project.id, page.id)
   ])
-  const role = project.memberRole ?? 5
+  const role = project.memberRole ?? EUserRole.GUEST
   const { canEdit } = pagePermissions(page, actor.userId, role)
   // `?from=`: the page whose link was clicked to come here, if the user may still see it.
   const fromId = idParamSchema.safeParse(firstParam(query.from))
@@ -92,7 +93,7 @@ export default async function ProjectPagePage({
           projectIdentifier={project.identifier}
           page={page}
           editable={canEdit}
-          canCreatePages={role >= 15 && !page.archivedAt}
+          canCreatePages={role >= EUserRole.MEMBER && !page.archivedAt}
           user={{ id: actor.userId, name: me.display_name }}
           members={options.members}
           states={options.states}

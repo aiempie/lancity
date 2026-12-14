@@ -2,6 +2,7 @@ import { forwardRef, useCallback } from 'react'
 // components
 import { EditorWrapper } from '@/components/editor/components/editors'
 import { BlockMenu, EditorBubbleMenu } from '@/components/editor/components/menus'
+import { AIFeaturesMenu } from '@/components/editor/components/menus/ai-menu'
 // extensions
 import { SideMenuExtension } from '@/components/editor/extensions'
 // editor imports
@@ -11,6 +12,8 @@ import type { EditorRefApi, IRichTextEditorProps } from '@/components/editor/typ
 
 function RichTextEditor(props: IRichTextEditorProps) {
   const {
+    aiEnabled: aiRequested = false,
+    aiHandler,
     bubbleMenuEnabled = true,
     disabledExtensions,
     dragDropEnabled,
@@ -20,15 +23,18 @@ function RichTextEditor(props: IRichTextEditorProps) {
     extendedEditorProps,
     workItemIdentifier
   } = props
+  // Lancity: AI needs a menu to open; editable editors only.
+  const aiEnabled = aiRequested && Boolean(aiHandler?.menu) && props.editable !== false
 
   const getExtensions = useCallback(() => {
     const extensions = [
       ...externalExtensions,
       SideMenuExtension({
-        aiEnabled: false,
+        aiEnabled,
         dragDropEnabled: !!dragDropEnabled
       }),
       ...RichTextEditorAdditionalExtensions({
+        aiEnabled,
         disabledExtensions,
         fileHandler,
         flaggedExtensions,
@@ -37,7 +43,15 @@ function RichTextEditor(props: IRichTextEditorProps) {
     ]
 
     return extensions
-  }, [dragDropEnabled, disabledExtensions, externalExtensions, fileHandler, flaggedExtensions, extendedEditorProps])
+  }, [
+    aiEnabled,
+    dragDropEnabled,
+    disabledExtensions,
+    externalExtensions,
+    fileHandler,
+    flaggedExtensions,
+    extendedEditorProps
+  ])
 
   return (
     <EditorWrapper {...props} extensions={getExtensions()}>
@@ -57,6 +71,7 @@ function RichTextEditor(props: IRichTextEditorProps) {
             disabledExtensions={disabledExtensions}
             workItemIdentifier={workItemIdentifier}
           />
+          {editor && aiEnabled && aiHandler?.menu && <AIFeaturesMenu editor={editor} menu={aiHandler.menu} />}
         </>
       )}
     </EditorWrapper>

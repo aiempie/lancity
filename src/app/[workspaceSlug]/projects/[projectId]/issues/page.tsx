@@ -20,6 +20,7 @@ import {
   loadProjectOptions
 } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export default async function IssuesPage({
   params,
@@ -54,8 +55,8 @@ export default async function IssuesPage({
       }}
       issues={issues}
       settings={settings}
-      canEdit={(project.memberRole ?? 0) >= 15}
-      isAdmin={project.memberRole === 20}
+      canEdit={(project.memberRole ?? 0) >= EUserRole.MEMBER}
+      isAdmin={project.memberRole === EUserRole.ADMIN}
       currentUserId={actor.userId}
     >
       <div className='flex h-svh min-h-0 flex-col'>
@@ -75,7 +76,7 @@ export default async function IssuesPage({
           ]}
           actions={
             <>
-              {(project.memberRole ?? 0) >= 15 && (
+              {(project.memberRole ?? 0) >= EUserRole.MEMBER && (
                 <Link
                   href={linkto.projectAnalytics(workspaceSlug, project.id)}
                   className={buttonVariants({ size: 'sm', variant: 'ghost' })}
