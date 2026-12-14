@@ -101,7 +101,14 @@
     "aiMcpInvalidHeader": "Tên header chỉ gồm chữ, số và dấu gạch ngang.",
     "aiMcpInvalidUrl": "URL của MCP server phải bắt đầu bằng http:// hoặc https://.",
     "aiMcpFieldsMissing": "Còn trường bắt buộc chưa có giá trị. Nhập giá trị mặc định hoặc giá trị thử rồi thử lại.",
-    "aiMcpConnectFailed": "Không kết nối được MCP server. Kiểm tra URL, header và giá trị các trường."
+    "aiMcpConnectFailed": "Không kết nối được MCP server. Kiểm tra URL, header và giá trị các trường.",
+    "slackTokenInvalid": "Slack không chấp nhận bot token này. Kiểm tra token và quyền của bot rồi thử lại.",
+    "slackRequestFailed": "Không kết nối được tới Slack. Vui lòng thử lại.",
+    "slackNotConnected": "Không gian làm việc này chưa kết nối Slack.",
+    "slackUserNotFound": "Không tìm thấy thành viên Slack nào có email của bạn.",
+    "emailUnchanged": "Email mới phải khác email hiện tại.",
+    "emailTaken": "Email này đã có tài khoản khác dùng.",
+    "emailCodeInvalid": "Mã không đúng hoặc đã hết hạn. Vui lòng thử lại."
   },
   "editor": {
     "emojiPicker": {
@@ -1534,6 +1541,7 @@
       "members": "Thành viên",
       "api-tokens": "API token",
       "webhooks": "Webhook",
+      "notifications": "Thông báo",
       "exports": "Xuất dữ liệu",
       "ai": "AI",
       "shares": "Tài liệu chia sẻ"
@@ -1586,6 +1594,30 @@
     "pendingInvitations": "Lời mời đang chờ",
     "noInvitations": "Không có lời mời nào đang chờ.",
     "cancelInvitation": "Hủy lời mời {email}"
+  },
+  "workspaceNotifications": {
+    "title": "Thông báo",
+    "description": "Kênh gửi thông báo cho thành viên, ngoài email.",
+    "slack": {
+      "title": "Slack",
+      "description": "Bot Slack gửi tin nhắn riêng cho từng thành viên. Thành viên được tìm theo email và cần bật Slack trong cài đặt thông báo của tài khoản.",
+      "active": "Đang hoạt động",
+      "inactive": "Bị từ chối",
+      "connected": "Đã kết nối với Slack {team}.",
+      "updatedOn": "Cập nhật {date}",
+      "rejected": "Slack đã từ chối token này. Nhập token mới để kết nối lại.",
+      "token": "Bot token",
+      "tokenHint": "Token bắt đầu bằng xoxb-. Bot cần quyền chat:write và users:read.email, và tab Messages trong App Home của app phải được bật.",
+      "connect": "Kết nối",
+      "replace": "Đổi token",
+      "saved": "Đã kết nối Slack.",
+      "test": "Gửi tin nhắn thử",
+      "testSent": "Đã gửi tin nhắn thử tới tài khoản Slack của bạn.",
+      "disconnect": "Ngắt kết nối",
+      "disconnectTitle": "Ngắt kết nối Slack?",
+      "disconnectDescription": "Thành viên sẽ không nhận thông báo qua Slack từ không gian làm việc này nữa. Token sẽ bị xóa.",
+      "disconnected": "Đã ngắt kết nối Slack."
+    }
   },
   "integrations": {
     "secret": "Mã bí mật",
@@ -1675,7 +1707,7 @@
   "accountSettings": {
     "open": "Cài đặt",
     "title": "Cài đặt tài khoản",
-    "description": "Hồ sơ, tuỳ chọn, thông báo qua email và mật khẩu của bạn.",
+    "description": "Hồ sơ, tuỳ chọn, thông báo và mật khẩu của bạn.",
     "yourProfile": "Hồ sơ của bạn",
     "tabs": {
       "profile": "Hồ sơ",
@@ -1689,7 +1721,22 @@
       "lastName": "Họ",
       "displayName": "Tên hiển thị",
       "email": "Email",
-      "emailHint": "Email dùng để đăng nhập, chưa đổi được ở đây.",
+      "emailHint": "Email dùng để đăng nhập. Khi đổi, bạn cần nhập mã gửi tới email mới và đăng nhập lại.",
+      "changeEmail": "Đổi email",
+      "emailChange": {
+        "title": "Đổi email",
+        "emailHint": "Email hiện tại: {email}. Mã xác minh gồm 6 chữ số sẽ được gửi tới email mới.",
+        "newEmail": "Email mới",
+        "sendCode": "Gửi mã",
+        "codeSent": "Đã gửi mã tới {email}.",
+        "codeHint": "Nhập mã đã gửi tới {email}. Mã hết hạn sau 10 phút.",
+        "code": "Mã xác minh",
+        "signOutHint": "Sau khi đổi, bạn sẽ bị đăng xuất trên mọi thiết bị và cần đăng nhập lại bằng email mới.",
+        "confirm": "Đổi email",
+        "changed": "Đã đổi email. Vui lòng đăng nhập lại bằng email mới."
+      },
+      "slackEmail": "Email Slack",
+      "slackEmailHint": "Để trống nếu tài khoản Slack dùng cùng email Lancity. Thông báo qua Slack được gửi tới tài khoản Slack có email này.",
       "save": "Lưu thay đổi",
       "saving": "Đang lưu…",
       "saved": "Đã lưu hồ sơ.",
@@ -1727,8 +1774,13 @@
       "saved": "Đã lưu tuỳ chọn."
     },
     "notifications": {
-      "title": "Thông báo qua email",
-      "description": "Cập nhật về các công việc bạn theo dõi. Bật mục nào thì mục đó được gửi qua email.",
+      "title": "Thông báo",
+      "description": "Cập nhật về các công việc bạn theo dõi. Chọn loại cập nhật bạn muốn nhận qua từng kênh.",
+      "kind": "Loại cập nhật",
+      "channels": {
+        "email": "Email",
+        "slack": "Slack"
+      },
       "kinds": {
         "property_change": {
           "title": "Thay đổi thuộc tính",
@@ -1750,7 +1802,10 @@
           "title": "Nhắc đến",
           "description": "Chỉ khi ai đó nhắc đến bạn trong bình luận hoặc mô tả."
         }
-      }
+      },
+      "toggle": "{kind} qua {channel}",
+      "slackHint": "Tin nhắn Slack chỉ được gửi trong các không gian làm việc đã kết nối Slack, tới tài khoản Slack có email trong hồ sơ của bạn.",
+      "saved": "Đã lưu cài đặt thông báo."
     },
     "security": {
       "changeTitle": "Đổi mật khẩu",

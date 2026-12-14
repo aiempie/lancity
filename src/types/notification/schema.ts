@@ -1,9 +1,10 @@
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { z } from 'zod'
+import { NOTIFICATION_CHANNELS } from '@/db/schema/columns'
 import {
   analyticViews,
-  emailNotificationLogs,
   issueViews,
+  notificationLogs,
   notifications,
   stickies,
   userFavorites,
@@ -74,15 +75,32 @@ export const userNotificationPreferenceInsertSchema = createInsertSchema(userNot
 export type UserNotificationPreference = z.infer<typeof userNotificationPreferenceSchema>
 export type UserNotificationPreferenceInsert = z.infer<typeof userNotificationPreferenceInsertSchema>
 
-const emailNotificationLogFields = {
+const notificationLogFields = {
   data: () => jsonValueSchema
 }
-export const emailNotificationLogSchema = createSelectSchema(emailNotificationLogs, emailNotificationLogFields).strict()
-export const emailNotificationLogInsertSchema = createInsertSchema(emailNotificationLogs, emailNotificationLogFields)
+export const notificationLogSchema = createSelectSchema(notificationLogs, notificationLogFields).strict()
+export const notificationLogInsertSchema = createInsertSchema(notificationLogs, notificationLogFields)
   .omit({ id: true })
   .strict()
-export type EmailNotificationLog = z.infer<typeof emailNotificationLogSchema>
-export type EmailNotificationLogInsert = z.infer<typeof emailNotificationLogInsertSchema>
+export type NotificationLog = z.infer<typeof notificationLogSchema>
+export type NotificationLogInsert = z.infer<typeof notificationLogInsertSchema>
+
+/** Delivery channels of notifications (`channel` of preferences, logs and workspace credentials). */
+export { NOTIFICATION_CHANNELS, type NotificationChannel } from '@/db/schema/columns'
+export const notificationChannelSchema = z.enum(NOTIFICATION_CHANNELS)
+
+/** Kinds of update a user can turn on or off per channel, as the snake_case keys of the upstream API. */
+export const NOTIFICATION_PREFERENCE_KEYS = [
+  'property_change',
+  'state_change',
+  'issue_completed',
+  'comment',
+  'mention'
+] as const
+export type NotificationPreferenceKey = (typeof NOTIFICATION_PREFERENCE_KEYS)[number]
+export type NotificationPreferenceFlags = Record<NotificationPreferenceKey, boolean>
+/** The account notification settings: the flags of every channel. */
+export type NotificationSettings = Record<(typeof NOTIFICATION_CHANNELS)[number], NotificationPreferenceFlags>
 
 const queryBoolean = z.enum(['true', 'false']).transform(value => value === 'true')
 export const notificationListQuerySchema = z
@@ -129,3 +147,32 @@ export const notificationPreferencesUpdateSchema = z
 export type NotificationListQuery = z.output<typeof notificationListQuerySchema>
 export type NotificationMarkAll = z.output<typeof notificationMarkAllSchema>
 export type NotificationPreferencesUpdate = z.output<typeof notificationPreferencesUpdateSchema>
+
+const preferenceFlagsSchema = z
+  .object(
+    Object.fromEntries(NOTIFICATION_PREFERENCE_KEYS.map(key => [key, z.boolean()])) as Record<
+      NotificationPreferenceKey,
+      z.ZodBoolean
+    >
+  )
+  .strict()
+/** Save of the account notification settings: the full set of flags of one or more channels. */
+export const notificationSettingsUpdateSchema = z
+  .partialRecord(notificationChannelSchema, preferenceFlagsSchema)
+  .refine(value => Object.keys(value).length > 0)
+export type NotificationSettingsUpdate = z.output<typeof notificationSettingsUpdateSchema>
+
+/** Slack connection of a workspace as its settings page shows it; the bot token is never sent to the browser. */
+export type WorkspaceSlackConnection = {
+  active: boolean
+  teamId: string
+  teamName: string
+  botUserId: string
+  updatedAt: string
+}
+/** A Slack bot token (`xoxb-…`), pasted by a workspace admin. */
+export const slackBotTokenSchema = z
+  .string()
+  .trim()
+  .max(255)
+  .regex(/^xoxb-[\w-]+$/)

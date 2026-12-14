@@ -70,3 +70,20 @@ export const emailNotificationJobSchema = z.object({
   emailNotificationIds: z.array(id).min(1).max(500)
 })
 export type EmailNotificationJob = z.output<typeof emailNotificationJobSchema>
+
+/** Payload of `notification.slack.send`: the Slack logs of one receiver and issue (`notification_logs` ids). */
+export const slackNotificationJobSchema = z.object({
+  issueId: id,
+  receiverId: id,
+  notificationLogIds: z.array(id).min(1).max(500)
+})
+export type SlackNotificationJob = z.output<typeof slackNotificationJobSchema>
+
+/** Payload of `notification.slack.direct`: a ready message for one user, sent through the workspace's bot. */
+export const slackDirectJobSchema = z.object({
+  workspaceId: id,
+  userId: id,
+  text: z.string().min(1).max(4000),
+  blocks: z.array(jsonObject).max(50).optional()
+})
+export type SlackDirectJob = z.input<typeof slackDirectJobSchema>

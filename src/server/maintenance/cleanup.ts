@@ -37,9 +37,9 @@ const SPECS: Record<CleanupTask, Spec> = {
   },
   // PD-1088 get_email_logs_queryset
   email_logs: {
-    table: 'email_notification_logs',
+    table: 'notification_logs',
     label: 'Email Notification Log',
-    ids: cutoff => `select id from email_notification_logs where sent_at <= ${cutoff}`
+    ids: cutoff => `select id from notification_logs where sent_at <= ${cutoff}`
   },
   // PD-1089 get_page_versions_queryset
   page_versions: {

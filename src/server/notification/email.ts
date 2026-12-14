@@ -37,6 +37,9 @@ function unescapeHtml(text: string): string {
   })
 }
 
+/** Text of an HTML fragment: tags and style blocks removed, character references decoded. */
+export const htmlToText = (html: string) => unescapeHtml(stripTags(removeStyleBlocks(html)))
+
 /**
  * Upstream `generate_plain_text_from_html` (PD-1730): remove style blocks and tags, decode character references,
  * collapse runs of blank lines and surround the text with two newlines.
@@ -63,12 +66,14 @@ export type IssueEmailContext = {
   comments: { actorName: string; values: string[] }[]
 }
 
-const shown = (values: string[] | undefined) => (values ?? []).filter(value => value !== '' && value !== 'None')
+/** Values of a change worth showing: upstream stores missing values as "" or "None". */
+export const shownValues = (values: string[] | undefined) =>
+  (values ?? []).filter(value => value !== '' && value !== 'None')
 const label = (field: string) => field.replace(/_/g, ' ')
 
 function changeRow(field: string, change: IssueEmailChange): string {
-  const added = shown(change.new_value)
-  const removed = shown(change.old_value)
+  const added = shownValues(change.new_value)
+  const removed = shownValues(change.old_value)
   const pills = (values: string[], style: string) =>
     values.map(value => `<span style="${style}">${escapeHtml(value)}</span>`).join(' ')
   return `<tr><td style="padding:2px 8px 2px 0;font-size:13px;color:#60646c;text-transform:capitalize">${escapeHtml(label(field))}</td><td style="font-size:13px">${pills(

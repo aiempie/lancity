@@ -5,9 +5,11 @@ import { profiles } from '@/db/schema/identity'
 import { userNotificationPreferences } from '@/db/schema/notification'
 import { workspaceMemberInvites, workspaceMembers, workspaces } from '@/db/schema/workspace'
 import { user } from '@/db/schema/auth'
+import { defaultPreferenceFlags } from '@/server/notification/model-rules'
 import { getDefaultOnboarding, getDefaultProductTour, getMobileDefaultOnboarding } from '@/server/identity/model-rules'
 import { processWorkspaceProjectInvitations } from '@/server/workspace/invitations'
 import type { LancityDb } from '@/types/database/schema'
+import { NOTIFICATION_CHANNELS } from '@/types/notification/schema'
 import { defaultTimeZone } from '@/data/i18n/config'
 
 /**
@@ -29,16 +31,12 @@ export async function provisionUser(userId: number, options: { passwordAutoset: 
     .insert(userSecurity)
     .values({ userId, isPasswordAutoset: options.passwordAutoset })
     .onConflictDoNothing({ target: userSecurity.userId })
-  const [existing] = await db
-    .select({ id: userNotificationPreferences.id })
-    .from(userNotificationPreferences)
-    .where(and(eq(userNotificationPreferences.userId, userId), isNull(userNotificationPreferences.projectId), isNull(userNotificationPreferences.workspaceId)))
-    .limit(1)
-  if (!existing) {
-    await db
-      .insert(userNotificationPreferences)
-      .values({ userId, propertyChange: true, stateChange: true, comment: true, mention: true, issueCompleted: true })
-  }
+  // One account-level preference row per channel: email on, Slack off (see `defaultPreferenceFlags`). The partial
+  // unique index on (user_id, channel) makes a second run a no-op.
+  await db
+    .insert(userNotificationPreferences)
+    .values(NOTIFICATION_CHANNELS.map(channel => ({ userId, channel, ...defaultPreferenceFlags(channel) })))
+    .onConflictDoNothing()
 }
 
 /** Upstream `Adapter.save_user_data` + `user_login`: record the login and reactivate provisioned (never deactivated) accounts. */

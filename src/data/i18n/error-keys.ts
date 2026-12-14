@@ -39,7 +39,16 @@ const knownCodes: Record<string, string> = {
   PASSKEY_EXISTS: 'passkeyExists',
   STICKY_ENCRYPTED: 'stickyEncrypted',
   STICKY_NOT_ENCRYPTED: 'stickyNotEncrypted',
-  STICKY_VERSION_CONFLICT: 'stickyChangedElsewhere'
+  STICKY_VERSION_CONFLICT: 'stickyChangedElsewhere',
+  SLACK_TOKEN_INVALID: 'slackTokenInvalid',
+  SLACK_REQUEST_FAILED: 'slackRequestFailed',
+  SLACK_NOT_CONNECTED: 'slackNotConnected',
+  SLACK_USER_NOT_FOUND: 'slackUserNotFound',
+  INVALID_EMAIL: 'invalidEmail',
+  EMAIL_UNCHANGED: 'emailUnchanged',
+  EMAIL_TAKEN: 'emailTaken',
+  EMAIL_CODE_INVALID: 'emailCodeInvalid',
+  RATE_LIMIT_EXCEEDED: 'tooManyAttempts'
 }
 
 /** The `errors` message key for an error code and HTTP status, on the server and in the browser. */

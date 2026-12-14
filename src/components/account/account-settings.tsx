@@ -25,7 +25,7 @@ const TAB_ICONS: Record<AccountSettingsTab, ReactNode> = {
 }
 
 /**
- * Profile settings modal: the user's own profile, preferences, email notifications and password. It replaces
+ * Profile settings modal: the user's own profile, preferences, notifications (email and Slack) and password. It replaces
  * the old `/account` page and opens over any workspace page from the user menu.
  */
 export function AccountSettingsDialog({

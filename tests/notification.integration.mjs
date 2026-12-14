@@ -175,7 +175,7 @@ test('notification.issue creates notifications, email logs and subscriptions', a
   assert.equal(list[0].title, 'updated the name to')
   // Member 2 turned property_change off, so only member 3 gets an email log.
   assert.deepEqual(
-    rows(sqlite, 'SELECT receiver_id FROM email_notification_logs').map(row => row.receiver_id),
+    rows(sqlite, 'SELECT receiver_id FROM notification_logs').map(row => row.receiver_id),
     [3]
   )
   assert.equal(rows(sqlite, 'SELECT count(*) AS n FROM issue_subscribers WHERE subscriber_id = 1').at(0).n, 1)
@@ -238,11 +238,11 @@ test('email lock and stacking (PD-1124 to PD-1126)', async () => {
     [2, 2]
   ])
     sqlite.exec(
-      `INSERT INTO email_notification_logs(receiver_id,triggered_by_id,entity_identifier,entity_name,entity,data) VALUES(${receiver},1,${issue},'issue','','{}')`
+      `INSERT INTO notification_logs(receiver_id,triggered_by_id,entity_identifier,entity_name,entity,data) VALUES(${receiver},1,${issue},'issue','','{}')`
     )
   assert.equal(await stackEmailNotification(env), 3)
   assert.equal(sent.length, 3)
   assert.ok(sent.every(message => message.type === 'notification.email.send'))
-  assert.equal(rows(sqlite, 'SELECT count(*) AS n FROM email_notification_logs WHERE processed_at IS NULL').at(0).n, 0)
+  assert.equal(rows(sqlite, 'SELECT count(*) AS n FROM notification_logs WHERE processed_at IS NULL').at(0).n, 0)
   assert.equal(await stackEmailNotification(env), 0)
 })

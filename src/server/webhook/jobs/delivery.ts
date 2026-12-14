@@ -12,6 +12,8 @@ import { logException } from '@/server/common/exception-logger'
 import { UrlSecurityError, type HostResolver } from '@/server/common/ip-address'
 import { enqueueJob } from '@/server/common/jobs'
 import { linkEmail } from '@/server/common/mail-templates'
+import { queueSlackDirect } from '@/server/notification/direct'
+import { linkSlackMessage } from '@/server/notification/slack'
 import { pinnedFetch, readCappedBody } from '@/server/common/url-security'
 import { webhookAllowedHosts, webhookAllowedIps } from '@/server/webhook/presenters'
 import { ISSUE_COMMENT_EXCLUDE, serializeModelRow, serializeStateLite, serializeUserLite } from '@/server/webhook/serializers'
@@ -257,7 +259,7 @@ export async function sendWebhookDeactivationEmail(env: InfraEnv, job: WebhookDe
   try {
     const db = makeDb(env)
     const [row] = await db
-      .select({ url: webhooks.url, slug: workspaces.slug, email: user.email })
+      .select({ url: webhooks.url, slug: workspaces.slug, workspaceId: workspaces.id, email: user.email })
       .from(webhooks)
       .innerJoin(workspaces, eq(workspaces.id, webhooks.workspaceId))
       .innerJoin(user, eq(user.id, job.receiverId))
@@ -265,13 +267,14 @@ export async function sendWebhookDeactivationEmail(env: InfraEnv, job: WebhookDe
       .limit(1)
     if (!row) return
     const site = job.currentSite || siteOf(env)
-    const mail = linkEmail(
-      'Webhook Deactivated',
+    const content = [
       'Webhook deactivated',
       `Webhook ${row.url} has been deactivated due to failed requests.`,
       'View webhook',
       `${site}/${row.slug}/settings/webhooks/${job.webhookId}`
-    )
+    ] as const
+    const mail = linkEmail('Webhook Deactivated', ...content)
+    await queueSlackDirect(env, db, row.workspaceId, [job.receiverId], linkSlackMessage(...content))
     // `mail` imports `cloudflare:workers`; loading it lazily keeps this module testable in Node.
     const { sendMail } = await import('@/server/common/mail')
     await sendMail({ to: row.email, ...mail }, env)

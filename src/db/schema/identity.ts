@@ -53,7 +53,9 @@ export const profiles = sqliteTable(
     }),
     coverImageAssetId: integer('cover_image_asset_id').references((): AnySQLiteColumn => fileAssets.id, {
       onDelete: 'set null'
-    })
+    }),
+    /** Lancity: email of the user's Slack account when it differs from the Lancity email. */
+    slackEmail: text('slack_email', { length: 255 })
   },
   table => [
     check('profiles_theme_json', sql`json_valid(${table.theme})`),

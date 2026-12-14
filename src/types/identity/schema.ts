@@ -88,7 +88,15 @@ export const accountProfileFormSchema = z
   .object({
     firstName: requiredName,
     lastName: z.string().trim().max(255).pipe(personNameSchema),
-    displayName: requiredName
+    displayName: requiredName,
+    /** Email of the Slack account when it differs from the Lancity email; "" clears it. */
+    slackEmail: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .max(255)
+      .pipe(z.union([z.literal(''), z.email()]))
+      .optional()
   })
   .strict()
 export type AccountProfileForm = z.infer<typeof accountProfileFormSchema>

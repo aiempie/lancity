@@ -14,7 +14,7 @@ import {
 } from 'drizzle-orm/sqlite-core'
 import type { JsonValue } from '@/types/database/schema'
 import { user } from './auth'
-import { auditTimestamps, auditUsers, now, timestamp } from './columns'
+import { auditTimestamps, auditUsers, notificationChannel, now, timestamp } from './columns'
 import { projects, workspaces } from './workspace'
 
 export const issueViews = sqliteTable(
@@ -296,6 +296,8 @@ export const userNotificationPreferences = sqliteTable(
     comment: integer('comment', { mode: 'boolean' }).notNull().default(true),
     mention: integer('mention', { mode: 'boolean' }).notNull().default(true),
     issueCompleted: integer('issue_completed', { mode: 'boolean' }).notNull().default(true),
+    /** Lancity: one row per delivery channel. The upstream columns above are the flags of that channel. */
+    channel: notificationChannel().notNull().default('email'),
     projectId: integer('project_id').references((): AnySQLiteColumn => projects.id, { onDelete: 'cascade' }),
     userId: integer('user_id')
       .notNull()
@@ -313,12 +315,20 @@ export const userNotificationPreferences = sqliteTable(
     index('user_notification_preferences_project_id_idx').on(table.projectId),
     index('user_notification_preferences_updated_by_id_idx').on(table.updatedById),
     index('user_notification_preferences_user_id_idx').on(table.userId),
-    index('user_notification_preferences_workspace_id_idx').on(table.workspaceId)
+    index('user_notification_preferences_workspace_id_idx').on(table.workspaceId),
+    // One account-level row per user and channel (workspace and project rows are not used yet).
+    uniqueIndex('user_notification_preferences_user_id_channel_unique')
+      .on(table.userId, table.channel)
+      .where(sql`workspace_id is null and project_id is null and deleted_at is null`)
   ]
 )
 
-export const emailNotificationLogs = sqliteTable(
-  'email_notification_logs',
+/**
+ * Upstream `EmailNotificationLog`, renamed by Lancity: one row per receiver, activity and delivery channel. Each
+ * channel keeps its own `processed_at` and `sent_at`, so a failed Slack message never hides a sent email.
+ */
+export const notificationLogs = sqliteTable(
+  'notification_logs',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     ...auditTimestamps(),
@@ -337,13 +347,14 @@ export const emailNotificationLogs = sqliteTable(
     triggeredById: integer('triggered_by_id')
       .notNull()
       .references((): AnySQLiteColumn => user.id, { onDelete: 'cascade' }),
+    channel: notificationChannel().notNull().default('email'),
     deletedAt: timestamp('deleted_at')
   },
   (table): SQLiteTableExtraConfigValue[] => [
-    check('email_notification_logs_data_json', sql`json_valid(${table.data}) or ${table.data} is null`),
-    index('email_notification_logs_created_by_id_idx').on(table.createdById),
-    index('email_notification_logs_receiver_id_idx').on(table.receiverId),
-    index('email_notification_logs_triggered_by_id_idx').on(table.triggeredById),
-    index('email_notification_logs_updated_by_id_idx').on(table.updatedById)
+    check('notification_logs_data_json', sql`json_valid(${table.data}) or ${table.data} is null`),
+    index('notification_logs_created_by_id_idx').on(table.createdById),
+    index('notification_logs_receiver_id_idx').on(table.receiverId),
+    index('notification_logs_triggered_by_id_idx').on(table.triggeredById),
+    index('notification_logs_updated_by_id_idx').on(table.updatedById)
   ]
 )

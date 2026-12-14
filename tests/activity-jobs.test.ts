@@ -113,13 +113,13 @@ test('redelivering the activity job does not duplicate activities or notificatio
   const delivered = structuredClone(queue.find(message => message.type === 'outbox.dispatch')!)
   await drain()
   const notifications = count('notifications')
-  const logs = count('email_notification_logs')
+  const logs = count('notification_logs')
   assert.ok(notifications > 0)
   // The queue delivers the same message again (same id), and so do the child jobs it enqueues.
   await dispatchJob(env, delivered)
   await drain()
   assert.equal(count('notifications'), notifications)
-  assert.equal(count('email_notification_logs'), logs)
+  assert.equal(count('notification_logs'), logs)
   assert.equal(count('issue_activities', `field = 'comment'`), 1)
 })
 

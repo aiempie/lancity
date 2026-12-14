@@ -68,6 +68,7 @@ import {
 import { projectUsesPoints as cycleProjectUsesPoints } from '@/server/cycle/queries'
 import { listEstimates } from '@/server/estimate/service'
 import { getIntakeIssue, listIntakeIssues } from '@/server/intake/issue'
+import { getSlackConnection } from '@/server/notification/channels'
 import { listNotificationItems, unreadNotificationCounts } from '@/server/notification/service'
 import { notificationListQuerySchema } from '@/types/notification/schema'
 import { listStickies } from '@/server/sticky/service'
@@ -365,6 +366,12 @@ export async function loadAiChat(slug: string, rawChatId: string) {
 export async function loadWorkspaceShares(slug: string) {
   await loadWorkspaceSettings(slug, EUserRole.ADMIN)
   return workspaceShares(getDb(), await requireWebActor(), slug)
+}
+
+/** Workspace settings, notifications: the Slack connection, for workspace admins. */
+export async function loadWorkspaceSlack(slug: string) {
+  await loadWorkspaceSettings(slug, EUserRole.ADMIN)
+  return getSlackConnection(getDb(), await requireWebActor(), slug)
 }
 
 /** The document behind a link, for whoever opens it (signed in or not). */

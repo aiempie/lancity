@@ -101,7 +101,14 @@
     "aiMcpInvalidHeader": "Header names use letters, digits and hyphens.",
     "aiMcpInvalidUrl": "The MCP server URL must start with http:// or https://.",
     "aiMcpFieldsMissing": "A required field has no value. Enter a default or test value and try again.",
-    "aiMcpConnectFailed": "Could not connect to the MCP server. Check the URL, headers and field values."
+    "aiMcpConnectFailed": "Could not connect to the MCP server. Check the URL, headers and field values.",
+    "slackTokenInvalid": "Slack did not accept this bot token. Check the token and the bot scopes, then try again.",
+    "slackRequestFailed": "Slack could not be reached. Try again.",
+    "slackNotConnected": "This workspace is not connected to Slack.",
+    "slackUserNotFound": "No Slack member has your email address.",
+    "emailUnchanged": "The new email must differ from your current email.",
+    "emailTaken": "Another account already uses this email.",
+    "emailCodeInvalid": "The code is wrong or has expired. Try again."
   },
   "editor": {
     "emojiPicker": {
@@ -1534,6 +1541,7 @@
       "members": "Members",
       "api-tokens": "API tokens",
       "webhooks": "Webhooks",
+      "notifications": "Notifications",
       "exports": "Exports",
       "ai": "AI",
       "shares": "Shared documents"
@@ -1586,6 +1594,30 @@
     "pendingInvitations": "Pending invitations",
     "noInvitations": "No pending invitations.",
     "cancelInvitation": "Cancel the invitation to {email}"
+  },
+  "workspaceNotifications": {
+    "title": "Notifications",
+    "description": "Channels that send notifications to members, besides email.",
+    "slack": {
+      "title": "Slack",
+      "description": "A Slack bot sends each member a direct message. Members are matched by email and need to turn Slack on in their account notification settings.",
+      "active": "Active",
+      "inactive": "Rejected",
+      "connected": "Connected to the Slack workspace {team}.",
+      "updatedOn": "Updated {date}",
+      "rejected": "Slack rejected this token. Enter a new token to connect again.",
+      "token": "Bot token",
+      "tokenHint": "The token starts with xoxb-. The bot needs the chat:write and users:read.email scopes, and the Messages tab of the app's App Home must be on.",
+      "connect": "Connect",
+      "replace": "Change token",
+      "saved": "Slack connected.",
+      "test": "Send a test message",
+      "testSent": "Test message sent to your Slack account.",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect Slack?",
+      "disconnectDescription": "Members will no longer get Slack notifications from this workspace. The token is deleted.",
+      "disconnected": "Slack disconnected."
+    }
   },
   "integrations": {
     "secret": "Secret",
@@ -1675,7 +1707,7 @@
   "accountSettings": {
     "open": "Settings",
     "title": "Account settings",
-    "description": "Your profile, preferences, email notifications and password.",
+    "description": "Your profile, preferences, notifications and password.",
     "yourProfile": "Your profile",
     "tabs": {
       "profile": "Profile",
@@ -1689,7 +1721,22 @@
       "lastName": "Last name",
       "displayName": "Display name",
       "email": "Email",
-      "emailHint": "Your sign-in email; it cannot be changed here yet.",
+      "emailHint": "Used to sign in. To change it, enter the code sent to the new email, then sign in again.",
+      "changeEmail": "Change email",
+      "emailChange": {
+        "title": "Change email",
+        "emailHint": "Current email: {email}. A 6-digit verification code is sent to the new email.",
+        "newEmail": "New email",
+        "sendCode": "Send code",
+        "codeSent": "Code sent to {email}.",
+        "codeHint": "Enter the code sent to {email}. The code expires in 10 minutes.",
+        "code": "Verification code",
+        "signOutHint": "After the change you are signed out on every device and sign in again with the new email.",
+        "confirm": "Change email",
+        "changed": "Email changed. Sign in again with your new email."
+      },
+      "slackEmail": "Slack email",
+      "slackEmailHint": "Leave empty if your Slack account uses your Lancity email. Slack notifications go to the Slack account with this email.",
       "save": "Save changes",
       "saving": "Saving…",
       "saved": "Profile saved.",
@@ -1727,8 +1774,13 @@
       "saved": "Preferences saved."
     },
     "notifications": {
-      "title": "Email notifications",
-      "description": "Updates on the work items you follow. Turn a kind on to get it by email.",
+      "title": "Notifications",
+      "description": "Updates on the work items you follow. Choose which kinds you get on each channel.",
+      "kind": "Kind of update",
+      "channels": {
+        "email": "Email",
+        "slack": "Slack"
+      },
       "kinds": {
         "property_change": {
           "title": "Property changes",
@@ -1750,7 +1802,10 @@
           "title": "Mentions",
           "description": "Only when someone mentions you in a comment or description."
         }
-      }
+      },
+      "toggle": "{kind} by {channel}",
+      "slackHint": "Slack messages are sent only in workspaces connected to Slack, to the Slack account with the email in your profile.",
+      "saved": "Notification settings saved."
     },
     "security": {
       "changeTitle": "Change password",

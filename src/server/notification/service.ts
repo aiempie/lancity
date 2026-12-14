@@ -7,14 +7,19 @@ import {
   notificationTypeFilter,
   queryNotification as notificationScope
 } from '@/server/notification/queries'
+import { defaultPreferenceFlags } from '@/server/notification/model-rules'
 import { presentNotification } from '@/server/notification/presenters'
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
-import type {
-  NotificationListQuery,
-  NotificationMarkAll,
-  NotificationPreferencesUpdate
+import {
+  NOTIFICATION_CHANNELS,
+  type NotificationChannel,
+  type NotificationListQuery,
+  type NotificationMarkAll,
+  type NotificationPreferencesUpdate,
+  type NotificationSettings,
+  type NotificationSettingsUpdate
 } from '@/types/notification/schema'
 import { EUserRole } from '@/types/permission/schema'
 
@@ -194,26 +199,39 @@ export async function markAllNotificationsRead(db: LancityDb, actor: Actor, slug
       )
     )
 }
-export async function getNotificationPreferences(db: LancityDb, actor: Actor) {
-  await db.run(sql`insert into user_notification_preferences (user_id, created_by_id, updated_by_id)
-    select ${actor.userId}, ${actor.userId}, ${actor.userId} where not exists
-    (select 1 from user_notification_preferences where user_id = ${actor.userId} and workspace_id is null and project_id is null and deleted_at is null)`)
-  const [row] = await db
-    .select()
-    .from(userNotificationPreferences)
-    .where(
-      and(
-        eq(userNotificationPreferences.userId, actor.userId),
-        isNull(userNotificationPreferences.workspaceId),
-        isNull(userNotificationPreferences.projectId),
-        isNull(userNotificationPreferences.deletedAt)
-      )
-    )
-    .limit(1)
+const accountScope = (userId: number, channel: NotificationChannel) =>
+  and(
+    eq(userNotificationPreferences.userId, userId),
+    eq(userNotificationPreferences.channel, channel),
+    isNull(userNotificationPreferences.workspaceId),
+    isNull(userNotificationPreferences.projectId),
+    isNull(userNotificationPreferences.deletedAt)
+  )
+
+/**
+ * The account-level preference row of one channel, created with the channel defaults when missing (Slack starts
+ * off). The REST API (GET /users/me/notification-preferences) reads the email row, as upstream has no channels.
+ */
+export async function getNotificationPreferences(db: LancityDb, actor: Actor, channel: NotificationChannel = 'email') {
+  const flag = (value: boolean) => (value ? 1 : 0)
+  const flags = defaultPreferenceFlags(channel)
+  await db.run(sql`insert or ignore into user_notification_preferences
+    (user_id, created_by_id, updated_by_id, channel, property_change, state_change, comment, mention, issue_completed)
+    select ${actor.userId}, ${actor.userId}, ${actor.userId}, ${channel}, ${flag(flags.propertyChange)},
+      ${flag(flags.stateChange)}, ${flag(flags.comment)}, ${flag(flags.mention)}, ${flag(flags.issueCompleted)}
+    where not exists (select 1 from user_notification_preferences where user_id = ${actor.userId} and channel = ${channel}
+      and workspace_id is null and project_id is null and deleted_at is null)`)
+  const [row] = await db.select().from(userNotificationPreferences).where(accountScope(actor.userId, channel)).limit(1)
   return row
 }
-export async function updateNotificationPreferences(db: LancityDb, actor: Actor, input: NotificationPreferencesUpdate) {
-  const preference = await getNotificationPreferences(db, actor)
+
+export async function updateNotificationPreferences(
+  db: LancityDb,
+  actor: Actor,
+  input: NotificationPreferencesUpdate,
+  channel: NotificationChannel = 'email'
+) {
+  const preference = await getNotificationPreferences(db, actor, channel)
   const [row] = await db
     .update(userNotificationPreferences)
     .set({
@@ -224,15 +242,38 @@ export async function updateNotificationPreferences(db: LancityDb, actor: Actor,
       issueCompleted: input.issue_completed,
       updatedById: actor.userId
     })
-    .where(
-      and(
-        eq(userNotificationPreferences.id, preference.id),
-        eq(userNotificationPreferences.userId, actor.userId),
-        isNull(userNotificationPreferences.workspaceId),
-        isNull(userNotificationPreferences.projectId),
-        isNull(userNotificationPreferences.deletedAt)
-      )
-    )
+    .where(and(eq(userNotificationPreferences.id, preference.id), accountScope(actor.userId, channel)))
     .returning()
   return row
+}
+
+const flagsOf = (row: {
+  propertyChange: boolean
+  stateChange: boolean
+  issueCompleted: boolean
+  comment: boolean
+  mention: boolean
+}) => ({
+  property_change: row.propertyChange,
+  state_change: row.stateChange,
+  issue_completed: row.issueCompleted,
+  comment: row.comment,
+  mention: row.mention
+})
+
+/** Lancity account settings: the flags of every channel. */
+export async function getNotificationSettings(db: LancityDb, actor: Actor): Promise<NotificationSettings> {
+  const entries = []
+  for (const channel of NOTIFICATION_CHANNELS)
+    entries.push([channel, flagsOf(await getNotificationPreferences(db, actor, channel))] as const)
+  return Object.fromEntries(entries) as NotificationSettings
+}
+
+/** Save the flags of the given channels, then return every channel. */
+export async function updateNotificationSettings(db: LancityDb, actor: Actor, input: NotificationSettingsUpdate) {
+  for (const channel of NOTIFICATION_CHANNELS) {
+    const flags = input[channel]
+    if (flags) await updateNotificationPreferences(db, actor, flags, channel)
+  }
+  return getNotificationSettings(db, actor)
 }

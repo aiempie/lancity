@@ -118,6 +118,7 @@ Chỉ ghi các thuật ngữ đã dùng trong giao diện. Khi xuất hiện thu
 | Voice mode / Dictate / Read aloud | Trò chuyện bằng giọng nói / Nói để nhập / Đọc to | 音声モード / 音声で入力 / 読み上げ | Dùng giọng nói của trình duyệt |
 | Document (AI chat) | Tài liệu | ドキュメント | Bảng bên cạnh chat (Artifact). Version: Phiên bản / バージョン. Preview: Xem trước / プレビュー. Save as page: Lưu thành trang / ページとして保存 |
 | Share link (document) | Link chia sẻ | 共有リンク | Ai xem được: Thành viên dự án / Thành viên không gian làm việc / Bất kỳ ai có link. Revoke: Thu hồi / 取り消す. Stop sharing: Ngừng chia sẻ / 共有を停止 |
+| Notification channel | Kênh (thông báo) | チャネル | Email, Slack. Kết nối Slack của không gian làm việc: Kết nối / 連携, Ngắt kết nối / 連携を解除. Bot token giữ nguyên trong tiếng Việt, ja ボットトークン |
 
 Khi cần dịch một thực thể nghiệp vụ lần đầu, chọn một cách dịch, ghi vào bảng trên, rồi dùng nhất quán. Tránh tự đặt từ hiếm. Nếu tiếng Việt đã quen dùng từ gốc (ví dụ "Issue"), có thể giữ nguyên và ghi rõ quyết định đó vào bảng.
 

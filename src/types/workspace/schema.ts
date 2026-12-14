@@ -551,17 +551,6 @@ export type SidebarUser = {
   lastName: string
 }
 
-/** Which work item updates are also sent by email (`user_notification_preferences`). */
-export const EMAIL_NOTIFICATION_KEYS = [
-  'property_change',
-  'state_change',
-  'issue_completed',
-  'comment',
-  'mention'
-] as const
-export type EmailNotificationKey = (typeof EMAIL_NOTIFICATION_KEYS)[number]
-export type EmailNotificationSettings = Record<EmailNotificationKey, boolean>
-
 /** Tabs of the "Your work" page: a summary, the work item lists and the user's activity. */
 export const MY_WORK_TABS = ['summary', 'assigned', 'created', 'subscribed', 'activity'] as const
 export type MyWorkTab = (typeof MY_WORK_TABS)[number]

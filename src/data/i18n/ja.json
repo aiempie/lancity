@@ -101,7 +101,14 @@
     "aiMcpInvalidHeader": "ヘッダー名には英字、数字、ハイフンを使ってください。",
     "aiMcpInvalidUrl": "MCPサーバーのURLはhttp://またはhttps://で始めてください。",
     "aiMcpFieldsMissing": "必須のフィールドに値がありません。既定値またはテスト値を入力して、もう一度お試しください。",
-    "aiMcpConnectFailed": "MCPサーバーに接続できませんでした。URL、ヘッダー、フィールドの値を確認してください。"
+    "aiMcpConnectFailed": "MCPサーバーに接続できませんでした。URL、ヘッダー、フィールドの値を確認してください。",
+    "slackTokenInvalid": "Slackがこのボットトークンを受け付けませんでした。トークンとボットのスコープを確認して、もう一度お試しください。",
+    "slackRequestFailed": "Slackに接続できませんでした。もう一度お試しください。",
+    "slackNotConnected": "このワークスペースはSlackと連携していません。",
+    "slackUserNotFound": "あなたのメールアドレスを持つSlackメンバーが見つかりません。",
+    "emailUnchanged": "新しいメールアドレスは現在のものと異なる必要があります。",
+    "emailTaken": "このメールアドレスは別のアカウントで使われています。",
+    "emailCodeInvalid": "コードが正しくないか、有効期限が切れています。もう一度お試しください。"
   },
   "editor": {
     "emojiPicker": {
@@ -1534,6 +1541,7 @@
       "members": "メンバー",
       "api-tokens": "APIトークン",
       "webhooks": "Webhook",
+      "notifications": "通知",
       "exports": "エクスポート",
       "ai": "AI",
       "shares": "共有ドキュメント"
@@ -1586,6 +1594,30 @@
     "pendingInvitations": "保留中の招待",
     "noInvitations": "保留中の招待はありません。",
     "cancelInvitation": "{email}への招待を取り消す"
+  },
+  "workspaceNotifications": {
+    "title": "通知",
+    "description": "メール以外でメンバーに通知を送るチャネルです。",
+    "slack": {
+      "title": "Slack",
+      "description": "Slackボットが各メンバーにダイレクトメッセージを送信します。メンバーはメールアドレスで照合され、アカウントの通知設定でSlackをオンにする必要があります。",
+      "active": "有効",
+      "inactive": "拒否されました",
+      "connected": "Slackワークスペース「{team}」と連携しています。",
+      "updatedOn": "{date}に更新",
+      "rejected": "Slackがこのトークンを拒否しました。新しいトークンを入力して再度連携してください。",
+      "token": "ボットトークン",
+      "tokenHint": "トークンはxoxb-で始まります。ボットにはchat:writeとusers:read.emailのスコープが必要で、アプリのApp HomeでMessagesタブを有効にする必要があります。",
+      "connect": "連携",
+      "replace": "トークンを変更",
+      "saved": "Slackと連携しました。",
+      "test": "テストメッセージを送信",
+      "testSent": "あなたのSlackアカウントにテストメッセージを送信しました。",
+      "disconnect": "連携を解除",
+      "disconnectTitle": "Slackとの連携を解除しますか？",
+      "disconnectDescription": "このワークスペースからSlackの通知が届かなくなります。トークンは削除されます。",
+      "disconnected": "Slackとの連携を解除しました。"
+    }
   },
   "integrations": {
     "secret": "シークレット",
@@ -1675,7 +1707,7 @@
   "accountSettings": {
     "open": "設定",
     "title": "アカウント設定",
-    "description": "プロフィール、設定、メール通知、パスワード。",
+    "description": "プロフィール、設定、通知、パスワード。",
     "yourProfile": "あなたのプロフィール",
     "tabs": {
       "profile": "プロフィール",
@@ -1689,7 +1721,22 @@
       "lastName": "姓",
       "displayName": "表示名",
       "email": "メールアドレス",
-      "emailHint": "ログイン用のメールアドレスです。ここではまだ変更できません。",
+      "emailHint": "ログインに使うメールアドレスです。変更するには、新しいメールアドレスに届いたコードを入力し、もう一度ログインしてください。",
+      "changeEmail": "メールアドレスを変更",
+      "emailChange": {
+        "title": "メールアドレスを変更",
+        "emailHint": "現在のメールアドレス：{email}。新しいメールアドレスに6桁の確認コードを送信します。",
+        "newEmail": "新しいメールアドレス",
+        "sendCode": "コードを送信",
+        "codeSent": "{email}にコードを送信しました。",
+        "codeHint": "{email}に送信したコードを入力してください。コードの有効期限は10分です。",
+        "code": "確認コード",
+        "signOutHint": "変更すると、すべてのデバイスでログアウトされます。新しいメールアドレスでもう一度ログインしてください。",
+        "confirm": "メールアドレスを変更",
+        "changed": "メールアドレスを変更しました。新しいメールアドレスでもう一度ログインしてください。"
+      },
+      "slackEmail": "Slackのメールアドレス",
+      "slackEmailHint": "SlackアカウントがLancityと同じメールアドレスの場合は空欄のままにしてください。Slackの通知は、このメールアドレスのSlackアカウントに送信されます。",
       "save": "変更を保存",
       "saving": "保存中…",
       "saved": "プロフィールを保存しました。",
@@ -1727,8 +1774,13 @@
       "saved": "設定を保存しました。"
     },
     "notifications": {
-      "title": "メール通知",
-      "description": "フォローしている作業項目の更新です。オンにした種類がメールで届きます。",
+      "title": "通知",
+      "description": "フォローしている作業項目の更新です。チャネルごとに受け取る種類を選んでください。",
+      "kind": "更新の種類",
+      "channels": {
+        "email": "メール",
+        "slack": "Slack"
+      },
       "kinds": {
         "property_change": {
           "title": "プロパティの変更",
@@ -1750,7 +1802,10 @@
           "title": "メンション",
           "description": "コメントや説明で誰かがあなたをメンションしたときだけ。"
         }
-      }
+      },
+      "toggle": "{channel}で{kind}",
+      "slackHint": "Slackのメッセージは、Slackと連携したワークスペースでのみ、プロフィールのメールアドレスを持つSlackアカウントに送信されます。",
+      "saved": "通知設定を保存しました。"
     },
     "security": {
       "changeTitle": "パスワードを変更",

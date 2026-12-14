@@ -9,6 +9,8 @@ import { logException } from '@/server/common/exception-logger'
 import { logJson, type InfraEnv } from '@/server/common/env'
 import { sendMail } from '@/server/common/mail'
 import { linkEmail } from '@/server/common/mail-templates'
+import { queueSlackDirect } from '@/server/notification/direct'
+import { linkSlackMessage } from '@/server/notification/slack'
 import { DataExporter } from '@/server/export/exporter'
 import { loadIssueExportRecords } from '@/server/export/queries'
 import { EXPORT_LINK_DAYS, exportDownloadPath, retentionCutoff } from '@/server/export/model-rules'
@@ -45,13 +47,14 @@ async function notifyInitiator(env: InfraEnv, db: LancityDb, initiatedById: numb
   const [initiator] = await db.select({ email: user.email }).from(user).where(eq(user.id, initiatedById))
   if (!initiator) return
   const base = typeof env.BETTER_AUTH_URL === 'string' ? env.BETTER_AUTH_URL.replace(/\/$/, '') : ''
-  const mail = linkEmail(
-    'Your export is ready',
+  const content = [
     'Your issue export is ready',
     `The export of ${payload.slug} can be downloaded for ${EXPORT_LINK_DAYS} days. Sign in to download it.`,
     'Download export',
     `${base}${exportDownloadPath(payload.slug, payload.exportId)}`
-  )
+  ] as const
+  const mail = linkEmail('Your export is ready', ...content)
+  await queueSlackDirect(env, db, payload.workspaceId, [initiatedById], linkSlackMessage(...content))
   await sendMail({ to: initiator.email, ...mail }, env)
 }
 

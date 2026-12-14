@@ -550,7 +550,16 @@ export type AnalyticsStatsRow = {
 export type WorkItemCounts = { total: number; started: number; backlog: number; unstarted: number; completed: number }
 
 /** Workspace settings sections (`/:slug/settings/...`). */
-export const WORKSPACE_SETTINGS_TABS = ['general', 'members', 'api-tokens', 'webhooks', 'exports', 'ai', 'shares'] as const
+export const WORKSPACE_SETTINGS_TABS = [
+  'general',
+  'members',
+  'api-tokens',
+  'webhooks',
+  'notifications',
+  'exports',
+  'ai',
+  'shares'
+] as const
 export type WorkspaceSettingsTab = (typeof WORKSPACE_SETTINGS_TABS)[number]
 export type WorkspaceGeneral = {
   id: number

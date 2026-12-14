@@ -130,6 +130,20 @@ export async function updateProfile(actor: Actor, input: UpdateProfile) {
   return getProfile(actor)
 }
 
+/** Lancity: the email of the user's Slack account, when it differs from the Lancity email (see `slackEmailOf`). */
+export async function getSlackEmail(actor: Actor): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ slackEmail: profiles.slackEmail })
+    .from(profiles)
+    .where(eq(profiles.userId, actor.userId))
+  return row?.slackEmail ?? null
+}
+
+export async function setSlackEmail(actor: Actor, slackEmail: string | null) {
+  await ensureProfile(actor)
+  await getDb().update(profiles).set({ slackEmail }).where(eq(profiles.userId, actor.userId))
+}
+
 export async function updateUserOnBoarded(actor: Actor, value: boolean) {
   await ensureProfile(actor)
   await getDb().update(profiles).set({ isOnboarded: value }).where(eq(profiles.userId, actor.userId))

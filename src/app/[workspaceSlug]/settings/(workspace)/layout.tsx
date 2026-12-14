@@ -18,6 +18,8 @@ export default async function WorkspaceSettingsLayout({ params, children }: Layo
     'members',
     'api-tokens',
     ...(role === EUserRole.ADMIN ? (['webhooks'] as const) : []),
+    // Delivery channels besides email (the workspace's Slack bot), for workspace admins.
+    ...(role === EUserRole.ADMIN ? (['notifications'] as const) : []),
     'exports',
     // MCP settings of the workspace's AI agents, for workspace admins.
     ...(role === EUserRole.ADMIN ? (['ai'] as const) : []),

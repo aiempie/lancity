@@ -1,0 +1,1 @@
+ALTER TABLE `profiles` ADD `slack_email` text(255);

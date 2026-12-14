@@ -1,5 +1,6 @@
 import { linkto } from '@/data/linkto'
 import { renderEmail, type MailContent } from '@/server/common/mail-templates'
+import { linkSlackMessage, type SlackMessage } from '@/server/notification/slack'
 
 /** Path of the page that lets an invited user accept or decline a project invitation. */
 export const PROJECT_INVITATION_PATH = linkto.invitations
@@ -32,13 +33,10 @@ export function projectInvitationEmail(input: {
   })
 }
 
+type ProjectAddition = { inviter: string; projectName: string; workspaceName: string; projectUrl: string }
+
 /** Upstream `project_add_user_email` task: tells a user that an admin added them to a project. */
-export function projectAdditionEmail(input: {
-  inviter: string
-  projectName: string
-  workspaceName: string
-  projectUrl: string
-}): MailContent {
+export function projectAdditionEmail(input: ProjectAddition): MailContent {
   return renderEmail({
     subject: 'You have been added to a Lancity project',
     heading: `You were added to ${input.projectName}`,
@@ -46,3 +44,12 @@ export function projectAdditionEmail(input: {
     action: { label: 'Open project', url: input.projectUrl }
   })
 }
+
+/** Slack version of `projectAdditionEmail`. */
+export const projectAdditionSlack = (input: ProjectAddition): SlackMessage =>
+  linkSlackMessage(
+    `You were added to ${input.projectName}`,
+    `${input.inviter} added you to the project ${input.projectName} in ${input.workspaceName}.`,
+    'Open project',
+    input.projectUrl
+  )

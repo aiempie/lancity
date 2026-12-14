@@ -3,8 +3,8 @@ import { user } from '@/db/schema/auth'
 import { projectMembers, projects, workspaceMembers, workspaces } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
 import { sqlRole } from '@/server/common/permissions'
-import { appOrigin, queueProjectMail } from '@/server/project/events'
-import { projectAdditionEmail } from '@/server/project/emails'
+import { appOrigin, queueProjectMail, queueProjectSlack } from '@/server/project/events'
+import { projectAdditionEmail, projectAdditionSlack } from '@/server/project/emails'
 import { memberDefaults, userPropertyInsert } from '@/server/project/model-rules'
 import {
   forbidden,
@@ -177,19 +177,14 @@ export async function createProjectMember(
   const rows = written[written.length - 1] as unknown as { id: number; memberId: number; role: number; email: string }[]
   const [inviter] = await db.select({ name: user.name }).from(user).where(eq(user.id, actor.userId))
   const origin = await appOrigin()
-  await Promise.all(
-    rows.map(row =>
-      queueProjectMail(
-        row.email,
-        projectAdditionEmail({
-          inviter: inviter?.name ?? 'A teammate',
-          projectName: project.name,
-          workspaceName: workspace.name,
-          projectUrl: `${origin}/issues?${new URLSearchParams({ slug, projectId: String(projectId) })}`
-        })
-      )
-    )
-  )
+  const addition = {
+    inviter: inviter?.name ?? 'A teammate',
+    projectName: project.name,
+    workspaceName: workspace.name,
+    projectUrl: `${origin}/issues?${new URLSearchParams({ slug, projectId: String(projectId) })}`
+  }
+  await Promise.all(rows.map(row => queueProjectMail(row.email, projectAdditionEmail(addition))))
+  await queueProjectSlack(db, workspace.id, rows.map(row => row.memberId), projectAdditionSlack(addition))
   return rows.map(row => ({ id: row.id, memberId: row.memberId, role: row.role }))
 }
 

@@ -4,8 +4,9 @@ import type { BatchItem } from 'drizzle-orm/batch'
 import * as schema from '@/db/schema'
 import { user } from '@/db/schema/auth'
 import { issueActivities, issueAssignees, issueComments, issueMentions, issueSubscribers, issues, states } from '@/db/schema/issue'
+import { workspaceNotificationChannels } from '@/db/schema/ext-notification'
 import {
-  emailNotificationLogs,
+  notificationLogs,
   notifications as notificationTable,
   userNotificationPreferences
 } from '@/db/schema/notification'
@@ -15,9 +16,10 @@ import { checkJobClaim, jobClaimStatement } from '@/server/common/job-claims'
 import { bulkCreateSubscribers } from '@/server/issue/jobs/issue-activities'
 import { diffMentions, extractMentions as extractHtmlMentions, syncIssueMentions } from '@/server/issue/mention'
 import { NOTIFICATION_JOB } from '@/server/notification/events'
-import { DEFAULT_NOTIFICATION_PREFERENCE } from '@/server/notification/model-rules'
+import { defaultPreferenceFlags, type PreferenceFlags } from '@/server/notification/model-rules'
 import type { JsonValue, LancityDb } from '@/types/database/schema'
 import { notificationIssueJobSchema, type NotificationIssueJob } from '@/types/notification/notification-schema'
+import { NOTIFICATION_CHANNELS, type NotificationChannel } from '@/types/notification/schema'
 
 type Obj = Record<string, unknown>
 
@@ -190,7 +192,7 @@ const issueData = (issue: IssueInfo) => ({
 })
 
 type NotificationInsert = typeof notificationTable.$inferInsert
-type EmailLogInsert = typeof emailNotificationLogs.$inferInsert
+type LogInsert = typeof notificationLogs.$inferInsert
 
 /** Upstream `create_mention_notification` (PD-1208). */
 export function createMentionNotification(
@@ -215,15 +217,17 @@ export function createMentionNotification(
   }
 }
 
-function emailLog(
+function notificationLog(
+  channel: NotificationChannel,
   issue: IssueInfo,
   actorId: number,
   receiverId: number,
   field: string,
   activity: ActivityInfo,
   extra: Obj = {}
-): EmailLogInsert {
+): LogInsert {
   return {
+    channel,
     triggeredById: actorId,
     receiverId,
     entityIdentifier: issue.id,
@@ -237,9 +241,11 @@ function emailLog(
 }
 
 const SQL_CHUNK = 80
+/** A `notification_logs` row binds 7 parameters, so 8 rows stay under D1's limit of 100. */
+const LOG_ROWS_PER_INSERT = 8
 
 async function loadPreferences(db: LancityDb, userIds: number[]) {
-  const found = new Map<number, typeof userNotificationPreferences.$inferSelect>()
+  const found = new Map<string, PreferenceFlags>()
   const ids = [...new Set(userIds)]
   for (let i = 0; i < ids.length; i += SQL_CHUNK) {
     const rows = await db
@@ -253,10 +259,26 @@ async function loadPreferences(db: LancityDb, userIds: number[]) {
           isNull(userNotificationPreferences.deletedAt)
         )
       )
-    for (const row of rows) if (!found.has(row.userId)) found.set(row.userId, row)
+    for (const row of rows) {
+      const key = `${row.userId}:${row.channel}`
+      if (!found.has(key)) found.set(key, row)
+    }
   }
-  // A user without a row keeps the defaults of the table (everything on) instead of failing the whole task.
-  return (userId: number) => found.get(userId) ?? DEFAULT_NOTIFICATION_PREFERENCE
+  // A user without a row keeps the defaults of the channel (email on, Slack off) instead of failing the whole task.
+  return (userId: number, channel: NotificationChannel) =>
+    found.get(`${userId}:${channel}`) ?? defaultPreferenceFlags(channel)
+}
+
+/** Channels the workspace can deliver to: email always, the others once an admin connected them. */
+async function activeChannels(db: LancityDb, workspaceId: number): Promise<NotificationChannel[]> {
+  const rows = await db
+    .select({ channel: workspaceNotificationChannels.channel })
+    .from(workspaceNotificationChannels)
+    .where(
+      and(eq(workspaceNotificationChannels.workspaceId, workspaceId), eq(workspaceNotificationChannels.isActive, true))
+    )
+  const connected = new Set(rows.map(row => row.channel))
+  return NOTIFICATION_CHANNELS.filter(channel => channel === 'email' || connected.has(channel))
 }
 
 /** Rows of the job payload; when the queue message was truncated they are read back by id. */
@@ -277,7 +299,7 @@ async function loadActivities(db: LancityDb, payload: NotificationIssueJob): Pro
 
 /**
  * Upstream `notifications` task (PD-1209), job `notification.issue`: subscribers get an in-app notification and
- * an email log per activity (as their preferences allow), mentioned users get a mention notification, new
+ * a log per activity and channel (as their preferences allow), mentioned users get a mention notification, new
  * mentions are stored and mentioned members subscribe to the issue.
  * Writes happen last, in one batch together with the claim of `jobId`, so a retry after a failed read repeats nothing
  * and a redelivery after success is skipped.
@@ -420,8 +442,9 @@ export async function notifications(env: InfraEnv, raw: unknown, jobId?: string)
   }
 
   const preference = await loadPreferences(db, [...new Set([...subscribers, ...newMentions, ...commentMentions])])
+  const channels = await activeChannels(db, row.workspaceId)
   const bulkNotifications: NotificationInsert[] = []
-  const bulkEmailLogs: EmailLogInsert[] = []
+  const bulkLogs: LogInsert[] = []
 
   for (const subscriberId of [...new Set(subscribers)]) {
     const sender =
@@ -430,17 +453,22 @@ export async function notifications(env: InfraEnv, raw: unknown, jobId?: string)
         : assignees.has(subscriberId) && !(row.issue.createdById !== null && assignees.has(row.issue.createdById))
           ? 'in_app:issue_activities:assigned'
           : 'in_app:issue_activities:subscribed'
-    const pref = preference(subscriberId)
     for (const activity of activities) {
       // An activity on another issue (blocking, relation) is not a reason to notify the subscribers of this one.
       if (activity.issueId !== issueId) continue
       // The description update has its own mention flow.
       if (activity.field === 'description') continue
-      const sendEmail =
-        (activity.field === 'state' && pref.stateChange) ||
-        (activity.field === 'state' && pref.issueCompleted && (await isCompletedState(activity.newIdentifier))) ||
-        (activity.field === 'comment' && pref.comment) ||
-        pref.propertyChange
+      const sendOn: NotificationChannel[] = []
+      for (const channel of channels) {
+        const pref = preference(subscriberId, channel)
+        if (
+          (activity.field === 'state' && pref.stateChange) ||
+          (activity.field === 'state' && pref.issueCompleted && (await isCompletedState(activity.newIdentifier))) ||
+          (activity.field === 'comment' && pref.comment) ||
+          pref.propertyChange
+        )
+          sendOn.push(channel)
+      }
       const issueComment = activity.issueCommentId === null ? null : (comments.get(activity.issueCommentId) ?? null)
       const extra = { issue_comment: pyStr(issueComment ?? '') }
       bulkNotifications.push({
@@ -457,8 +485,8 @@ export async function notifications(env: InfraEnv, raw: unknown, jobId?: string)
           issue_activity: activityData(activity, extra)
         } as unknown as JsonValue
       })
-      if (sendEmail)
-        bulkEmailLogs.push(emailLog(issue, actorId, subscriberId, activity.field ?? 'None', activity, extra))
+      for (const channel of sendOn)
+        bulkLogs.push(notificationLog(channel, issue, actorId, subscriberId, activity.field ?? 'None', activity, extra))
     }
   }
 
@@ -478,7 +506,9 @@ export async function notifications(env: InfraEnv, raw: unknown, jobId?: string)
           activity
         )
       )
-      if (preference(mentionId).mention) bulkEmailLogs.push(emailLog(issue, actorId, mentionId, 'mention', activity))
+      for (const channel of channels)
+        if (preference(mentionId, channel).mention)
+          bulkLogs.push(notificationLog(channel, issue, actorId, mentionId, 'mention', activity))
     }
   }
 
@@ -489,7 +519,9 @@ export async function notifications(env: InfraEnv, raw: unknown, jobId?: string)
     const relatedActivities = descriptionActivity ? [descriptionActivity] : activities
     for (const activity of relatedActivities) {
       bulkNotifications.push(createMentionNotification(project, message, issue, actorId, mentionId, activity))
-      if (preference(mentionId).mention) bulkEmailLogs.push(emailLog(issue, actorId, mentionId, 'mention', activity))
+      for (const channel of channels)
+        if (preference(mentionId, channel).mention)
+          bulkLogs.push(notificationLog(channel, issue, actorId, mentionId, 'mention', activity))
     }
   }
 
@@ -519,11 +551,11 @@ export async function notifications(env: InfraEnv, raw: unknown, jobId?: string)
       ))
     )
   }
-  // 100 bound parameters per D1 statement: 5 notification rows or 8 email log rows each.
+  // 100 bound parameters per D1 statement: 5 notification rows or LOG_ROWS_PER_INSERT log rows each.
   for (let i = 0; i < bulkNotifications.length; i += 5)
     statements.push(db.insert(notificationTable).values(bulkNotifications.slice(i, i + 5)))
-  for (let i = 0; i < bulkEmailLogs.length; i += 8)
-    statements.push(db.insert(emailNotificationLogs).values(bulkEmailLogs.slice(i, i + 8)))
+  for (let i = 0; i < bulkLogs.length; i += LOG_ROWS_PER_INSERT)
+    statements.push(db.insert(notificationLogs).values(bulkLogs.slice(i, i + LOG_ROWS_PER_INSERT)))
   if (statements.length) {
     const [first, ...rest] = statements
     await db.batch([first, ...rest])
