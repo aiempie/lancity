@@ -104,8 +104,12 @@ Chỉ ghi các thuật ngữ đã dùng trong giao diện. Khi xuất hiện thu
 | MCP server / Tool | MCP server / Tool | MCPサーバー / ツール | Giữ "MCP server" và "tool" trong tiếng Việt |
 | Function (AI) | Function | 関数 | Thao tác trong Lancity mà agent được gọi. Không dịch trong tiếng Việt |
 | Field (MCP) | Trường | フィールド | Giá trị cấu hình như API key. Secret: Bí mật / シークレット |
+| Added MCP servers | MCP tự thêm / MCP server của không gian làm việc, của dự án, của bạn | 追加されたMCPサーバー | Server do admin không gian làm việc, admin dự án hoặc thành viên thêm trong cài đặt. Công tắc agent: "Cho dùng MCP tự thêm" / 追加されたMCPサーバーを使う |
+| Preset (MCP) | Mẫu | テンプレート | Cấu hình MCP server dựng sẵn (GitHub, Slack). "Dùng mẫu" / テンプレートを使う |
 | Chat (AI) | Chat / Cuộc trò chuyện | チャット | Trang `/chat`. Một chat: "cuộc trò chuyện" / チャット. Approve tool: Cho phép / 許可, Decline: Từ chối / 拒否 |
 | Summary (AI) | Tóm tắt | 要約 | "Tóm tắt bằng AI" / AIで要約 |
+| Triage (intake, AI) | Phân loại | 仕分け | "Phân loại bằng AI" / AIで仕分け. Suggestions: Gợi ý của AI / AIの提案 |
+| Review (cycle, AI) | Tổng kết | 振り返り | "Tổng kết bằng AI" / AIで振り返り |
 | Context (AI) | Ngữ cảnh | コンテキスト | Context window: Cửa sổ ngữ cảnh / コンテキストウィンドウ |
 | Compact (context) | Nén ngữ cảnh | (コンテキストを)圧縮 | Lệnh `/compact` giữ nguyên. Tự động nén / 自動圧縮 |
 | Attach (file) | Đính kèm | 添付 | "Đính kèm tệp" / ファイルを添付. Tệp: tệp / ファイル |

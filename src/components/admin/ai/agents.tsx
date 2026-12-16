@@ -181,6 +181,7 @@ export function AdminAiAgentForm({
   const [servers, setServers] = useState<{ serverId: number; tools: AiAgentMcpTools }[]>(agent?.mcpServers ?? [])
   const [enabledFunctions, setEnabledFunctions] = useState<string[]>(agent?.functions ?? [])
   const [isActive, setIsActive] = useState(agent?.isActive ?? true)
+  const [allowCustomMcp, setAllowCustomMcp] = useState(agent?.allowCustomMcp ?? false)
   const [imageModelId, setImageModelId] = useState(agent?.imageModelId ?? null)
   const byId = new Map(modelOptions.map(model => [model.id, model]))
   const temperatureValue = temperature === '' ? null : Number(temperature)
@@ -202,6 +203,7 @@ export function AdminAiAgentForm({
           skillIds,
           mcpServers: servers,
           functions: enabledFunctions,
+          allowCustomMcp,
           isActive
         }),
       id => {
@@ -550,6 +552,14 @@ export function AdminAiAgentForm({
             </div>
           )
         })}
+      </fieldset>
+
+      <fieldset disabled={pending} className='flex items-center justify-between gap-4 rounded-lg border px-4 py-3'>
+        <div>
+          <Label htmlFor='agent-custom-mcp'>{t('customMcpLabel')}</Label>
+          <p className='text-xs text-muted-foreground'>{t('customMcpHint')}</p>
+        </div>
+        <Switch id='agent-custom-mcp' checked={allowCustomMcp} onCheckedChange={setAllowCustomMcp} />
       </fieldset>
 
       <fieldset disabled={pending} className='flex items-center justify-between gap-4 rounded-lg border px-4 py-3'>

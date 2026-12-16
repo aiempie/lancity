@@ -280,7 +280,6 @@ function ModelDialog({
         >
           <DialogHeader>
             <DialogTitle>{model ? t('editTitle') : t('addTitle')}</DialogTitle>
-            <DialogDescription>{t('priceHint')}</DialogDescription>
           </DialogHeader>
           {/* A fieldset does not shrink as a flex item, so a div does the scrolling. It takes its content height and
               only shrinks (and scrolls) when the dialog reaches its maximum height. `pb-2` holds the switches' larger
@@ -290,7 +289,6 @@ function ModelDialog({
               <div className='grid gap-4 sm:grid-cols-2'>
                 <TextField
                   label={t('modelId')}
-                  hint={t('modelIdHint')}
                   value={modelId}
                   onChange={setModelId}
                   placeholder='gpt-6.1-terra'
@@ -306,9 +304,6 @@ function ModelDialog({
                     placeholder={String(AI_DEFAULT_CONTEXT_WINDOW)}
                     onChange={event => setContextWindow(event.target.value.replace(/\D/g, '').slice(0, 9))}
                   />
-                  <p className='text-xs text-muted-foreground'>
-                    {t('contextWindowHint', { tokens: AI_DEFAULT_CONTEXT_WINDOW })}
-                  </p>
                 </div>
                 <div className='space-y-1.5'>
                   <Label htmlFor='model-image-price'>{t('imagePrice')}</Label>
@@ -319,7 +314,6 @@ function ModelDialog({
                     value={imagePrice}
                     onChange={event => setImagePrice(event.target.value.replace(/[^\d.]/g, ''))}
                   />
-                  <p className='text-xs text-muted-foreground'>{t('imagePriceHint')}</p>
                 </div>
               </div>
               <div className='space-y-2'>
@@ -394,10 +388,7 @@ function ModelDialog({
               </div>
               <div className='space-y-3 rounded-lg border p-3'>
                 <div className='flex items-center justify-between gap-2'>
-                  <div>
-                    <p className='text-sm font-medium'>{t('tiers')}</p>
-                    <p className='text-xs text-muted-foreground'>{t('tiersHint')}</p>
-                  </div>
+                  <p className='text-sm font-medium'>{t('tiers')}</p>
                   <Button
                     type='button'
                     size='sm'
@@ -459,7 +450,6 @@ function ModelDialog({
                   {t('activeLabel')}
                 </label>
               </div>
-              <p className='-mt-3 text-xs text-muted-foreground'>{t('supportsWebSearchHint')}</p>
             </fieldset>
           </div>
           <DialogFooter>

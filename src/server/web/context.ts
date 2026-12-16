@@ -26,7 +26,7 @@ import {
 } from '@/server/ai/admin'
 import { aiFunctionViews } from '@/server/ai/functions'
 import { getChat, listChats } from '@/server/ai/chat'
-import { agentMcpEditors, getMcpServer, listMcpServers, workspaceMcpEditors } from '@/server/ai/mcp'
+import { agentMcpEditors, customMcpEnabled, getMcpServer, listMcpServers, workspaceMcpEditors } from '@/server/ai/mcp'
 import { getMemberAiOptions, workspaceHasAi } from '@/server/ai/member'
 import { sharedDocument, workspaceShares } from '@/server/ai/shares'
 import { aiIdSchema, aiUsageQuerySchema } from '@/types/ai/schema'
@@ -316,7 +316,9 @@ export const loadAdminAiSkills = cache(async () => {
 /** MCP servers page. */
 export const loadAdminAiMcpServers = cache(async () => {
   await requireInstanceAdminAccess()
-  return listMcpServers(getDb())
+  const db = getDb()
+  const [servers, customEnabled] = await Promise.all([listMcpServers(db), customMcpEnabled(db)])
+  return { servers, customEnabled }
 })
 
 /** One MCP server's page (`new` for the create form), with its default values. */

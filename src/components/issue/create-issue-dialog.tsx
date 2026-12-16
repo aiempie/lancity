@@ -13,6 +13,7 @@ import type { IssueRow } from '@/types/issue/view-schema'
 import { hasEditorContent, hasPendingUploads, IssueTextEditor } from './description-editor'
 import { DatePicker, EstimatePicker, LabelsPicker, MembersPicker, PriorityPicker, StatePicker } from './pickers'
 import { useIssueView } from './view-context'
+import { WorkItemDraftField } from '@/components/ai/planner/work-item-draft'
 
 /** "Create work item" modal. "Create more" keeps it open with the same properties for the next item. */
 export function CreateIssueDialog() {
@@ -44,8 +45,9 @@ function CreateIssueForm({ defaults, onDone }: { defaults: Partial<IssueRow>; on
   const [value, setValue] = useState(initial)
   const [more, setMore] = useState(false)
   const [pending, setPending] = useState(false)
-  // A new key empties the description editor for the next item.
+  // A new key empties the description editor for the next item, or loads the one AI wrote (`seed`).
   const [round, setRound] = useState(0)
+  const [seed, setSeed] = useState('')
   const set = (patch: Partial<typeof value>) => setValue(previous => ({ ...previous, ...patch }))
 
   async function submit(event: React.FormEvent) {
@@ -67,6 +69,7 @@ function CreateIssueForm({ defaults, onDone }: { defaults: Partial<IssueRow>; on
     if (id === null) return
     if (more) {
       set({ name: '', description: '' })
+      setSeed('')
       setRound(previous => previous + 1)
     } else onDone()
   }
@@ -79,6 +82,24 @@ function CreateIssueForm({ defaults, onDone }: { defaults: Partial<IssueRow>; on
           {t('createTitle')}
         </DialogTitle>
       </DialogHeader>
+      <WorkItemDraftField
+        slug={slug}
+        projectId={project.id}
+        onDraft={draft => {
+          // Fields the text did not mention keep what the form had (the view's defaults).
+          set({
+            name: draft.name,
+            description: draft.descriptionHtml ?? '',
+            priority: draft.priority === 'none' ? value.priority : draft.priority,
+            assigneeIds: draft.assigneeIds.length ? draft.assigneeIds : value.assigneeIds,
+            labelIds: draft.labelIds.length ? draft.labelIds : value.labelIds,
+            startDate: draft.startDate ?? value.startDate,
+            targetDate: draft.targetDate ?? value.targetDate
+          })
+          setSeed(draft.descriptionHtml ?? '')
+          setRound(previous => previous + 1)
+        }}
+      />
       <div className='space-y-1.5'>
         <Label htmlFor='issue-title' className='sr-only'>
           {t('properties.title')}
@@ -101,7 +122,7 @@ function CreateIssueForm({ defaults, onDone }: { defaults: Partial<IssueRow>; on
           variant='rich'
           scope={{ workspaceSlug: slug, projectId: project.id, entityType: EFileAssetType.ISSUE_DESCRIPTION }}
           members={options.members}
-          initialValue=''
+          initialValue={seed}
           editable
           placeholder={t('descriptionPlaceholder')}
           onChange={description => set({ description })}

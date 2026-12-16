@@ -76,6 +76,7 @@ export default async function ProjectPagePage({
             userId={actor.userId}
             role={role}
             afterDelete={linkto.projectPagesTab(workspaceSlug, project.id, 'archived')}
+            aiOptions={{ members: options.members, labels: options.labels }}
           />
         }
       />
@@ -93,6 +94,7 @@ export default async function ProjectPagePage({
           projectIdentifier={project.identifier}
           page={page}
           editable={canEdit}
+          initialEditing={firstParam(query.edit) === '1'}
           canCreatePages={role >= EUserRole.MEMBER && !page.archivedAt}
           user={{ id: actor.userId, name: me.display_name }}
           members={options.members}

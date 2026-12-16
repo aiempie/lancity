@@ -8,12 +8,15 @@ import {
   LinkIcon,
   LockIcon,
   LockOpenIcon,
+  SparkleIcon,
   StarIcon,
   TrashIcon
 } from '@phosphor-icons/react'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { useAiEnabled } from '@/components/ai/ai-enabled'
+import { PageWorkItemsDialog } from '@/components/ai/planner/page-work-items'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/custom/confirm-dialog'
 import {
@@ -35,6 +38,8 @@ import {
 } from '@/server/web/actions/page'
 import { pagePermissions } from '@/lib/page/permissions'
 import type { PageListItem } from '@/types/content/schema'
+import type { LabelOption, MemberOption } from '@/types/issue/view-schema'
+import { EUserRole } from '@/types/permission/schema'
 
 export function PageMenu({
   slug,
@@ -42,7 +47,8 @@ export function PageMenu({
   page,
   userId,
   role,
-  afterDelete
+  afterDelete,
+  aiOptions
 }: {
   slug: string
   projectId: number
@@ -51,12 +57,17 @@ export function PageMenu({
   role: number
   /** Where to go after the page is deleted (the list stays where it is). */
   afterDelete?: string
+  /** Members and labels of the project: with them (and AI on), "Create work items with AI" is offered. */
+  aiOptions?: { members: MemberOption[]; labels: LabelOption[] }
 }) {
   const t = useTranslations('page')
   const tc = useTranslations('common')
   const router = useRouter()
   const { pending, run } = useServerAction()
   const [confirming, setConfirming] = useState(false)
+  const [planning, setPlanning] = useState(false)
+  const aiEnabled = useAiEnabled()
+  const ta = useTranslations('ai.planner.page')
   const can = pagePermissions(page, userId, role)
   const scope = { slug, projectId, pageId: page.id }
   const archived = Boolean(page.archivedAt)
@@ -83,6 +94,12 @@ export function PageMenu({
             <LinkIcon />
             {tc('copyLink')}
           </DropdownMenuItem>
+          {aiEnabled && aiOptions && !archived && role >= EUserRole.MEMBER && (
+            <DropdownMenuItem onClick={() => setPlanning(true)}>
+              <SparkleIcon />
+              {ta('menu')}
+            </DropdownMenuItem>
+          )}
           {can.canFavorite && !archived && (
             <DropdownMenuItem onClick={() => run(() => setPageFavoriteAction(scope, !page.isFavorite))}>
               <StarIcon weight={page.isFavorite ? 'fill' : 'regular'} />
@@ -125,6 +142,16 @@ export function PageMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {planning && aiOptions && (
+        <PageWorkItemsDialog
+          slug={slug}
+          projectId={projectId}
+          pageId={page.id}
+          members={aiOptions.members}
+          labels={aiOptions.labels}
+          onClose={() => setPlanning(false)}
+        />
+      )}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

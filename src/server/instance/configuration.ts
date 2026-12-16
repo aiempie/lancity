@@ -49,7 +49,9 @@ const CONFIGURATION_CATALOG: Record<string, { category: string; encrypted?: bool
   EMAIL_FROM: { category: 'SMTP' },
   EMAIL_USE_TLS: { category: 'SMTP' },
   EMAIL_USE_SSL: { category: 'SMTP' },
-  UNSPLASH_ACCESS_KEY: { category: 'UNSPLASH', encrypted: true }
+  UNSPLASH_ACCESS_KEY: { category: 'UNSPLASH', encrypted: true },
+  /** Whether MCP servers may be added in workspace, project and user settings (on when no row exists). */
+  ENABLE_CUSTOM_MCP: { category: 'AI' }
 }
 const EMAIL_KEYS = ['EMAIL_HOST', 'EMAIL_HOST_USER', 'EMAIL_HOST_PASSWORD', 'ENABLE_SMTP', 'EMAIL_PORT', 'EMAIL_FROM']
 

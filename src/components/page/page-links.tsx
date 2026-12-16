@@ -312,7 +312,9 @@ export function SubPages({
             variant='ghost'
             disabled={pending}
             onClick={() =>
-              void create().then(page => page && router.push(linkto.projectPage(slug, projectId, page.id)))
+              void create().then(
+                page => page && router.push(linkto.projectPage(slug, projectId, page.id, { edit: true }))
+              )
             }
           >
             <PlusIcon />

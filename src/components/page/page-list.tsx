@@ -97,7 +97,7 @@ export function PageList({
               onClick={() =>
                 run(
                   () => createPageAction({ slug, projectId }, { name: '', access: tab === 'private' ? 1 : 0 }),
-                  pageId => router.push(linkto.projectPage(slug, projectId, pageId))
+                  pageId => router.push(linkto.projectPage(slug, projectId, pageId, { edit: true }))
                 )
               }
             >

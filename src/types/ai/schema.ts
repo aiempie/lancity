@@ -14,7 +14,7 @@ export const AI_PROVIDER_LABELS: Record<AiProviderType, string> = {
 }
 
 /** Places in Lancity that use AI. Each member picks an agent and model per place and workspace. */
-export const AI_SLOTS = ['chat', 'writer', 'issue-summary'] as const
+export const AI_SLOTS = ['chat', 'writer', 'issue-summary', 'planner'] as const
 export type AiSlot = (typeof AI_SLOTS)[number]
 export const aiSlotSchema = z.enum(AI_SLOTS)
 
@@ -158,6 +158,8 @@ export const aiAgentFormSchema = z
     functions: z.array(z.string().min(1).max(100)).max(100),
     /** The model the agent makes images with in chat; null for none. */
     imageModelId: idSchema.nullable(),
+    /** Whether the agent also gets the MCP servers added in workspace, project and user settings. */
+    allowCustomMcp: z.boolean(),
     isActive: z.boolean()
   })
   .strict()
@@ -183,6 +185,7 @@ export type AiAgentView = {
   mcpServers: { serverId: number; tools: AiAgentMcpTools }[]
   functions: string[]
   imageModelId: number | null
+  allowCustomMcp: boolean
   workspaceCount: number
 }
 
@@ -292,9 +295,27 @@ export type AiSkillView = AiSkillFormValues & { id: number; agentCount: number }
 export const AI_MCP_TRANSPORTS = ['http', 'sse'] as const
 export type AiMcpTransport = (typeof AI_MCP_TRANSPORTS)[number]
 
-/** Levels an MCP field value can be set at, most specific last. A call uses user > workspace > agent > default. */
-export const AI_MCP_SCOPES = ['default', 'agent', 'workspace', 'user'] as const
+/**
+ * Levels an MCP field value can be set at, most specific last. A call uses user > project > workspace > agent >
+ * default.
+ */
+export const AI_MCP_SCOPES = ['default', 'agent', 'workspace', 'project', 'user'] as const
 export type AiMcpScope = (typeof AI_MCP_SCOPES)[number]
+
+/** Who added an MCP server: an instance admin, or someone in workspace, project or user settings. */
+export const AI_MCP_OWNER_SCOPES = ['instance', 'workspace', 'project', 'user'] as const
+export type AiMcpOwnerScope = (typeof AI_MCP_OWNER_SCOPES)[number]
+
+/**
+ * Where MCP servers are added outside the admin console. The user level is reached from the account AI tab of a
+ * workspace; its servers follow the user into every workspace where they are a member.
+ */
+export const aiMcpOwnerSchema = z.discriminatedUnion('scope', [
+  z.object({ scope: z.literal('workspace'), workspaceSlug: z.string().min(1).max(48) }).strict(),
+  z.object({ scope: z.literal('project'), workspaceSlug: z.string().min(1).max(48), projectId: idSchema }).strict(),
+  z.object({ scope: z.literal('user'), workspaceSlug: z.string().min(1).max(48) }).strict()
+])
+export type AiMcpOwner = z.infer<typeof aiMcpOwnerSchema>
 
 /** A setting the admin declares for an MCP server, used as `{{key}}` in its URL and headers. */
 export type AiMcpField = { key: string; label: string; type: 'text' | 'secret'; required: boolean; description: string }
@@ -355,6 +376,59 @@ export const aiMcpServerFormSchema = z
   })
 export type AiMcpServerFormValues = z.infer<typeof aiMcpServerFormSchema>
 
+/** Ready-made MCP server setups an admin can start a new server from. */
+export const AI_MCP_PRESET_IDS = [
+  'github',
+  'linear',
+  'atlassian',
+  'notion',
+  'slack',
+  'supabase',
+  'cloudflare',
+  'render',
+  'stripe',
+  'context7',
+  'exa',
+  'firecrawl',
+  'tinyfish',
+  'wix',
+  'metricool',
+  'windsor',
+  'vidiq'
+] as const
+export type AiMcpPresetId = (typeof AI_MCP_PRESET_IDS)[number]
+/** Message key under `ai.mcp.presets.fields` with the field's `label` and `description`. */
+export type AiMcpPresetFieldText =
+  | 'githubToken'
+  | 'githubToolsets'
+  | 'githubReadonly'
+  | 'linearKey'
+  | 'atlassianAuth'
+  | 'notionToken'
+  | 'slackToken'
+  | 'supabaseToken'
+  | 'cloudflareToken'
+  | 'renderKey'
+  | 'stripeKey'
+  | 'context7Key'
+  | 'exaKey'
+  | 'firecrawlKey'
+  | 'tinyfishKey'
+  | 'wixKey'
+  | 'wixAccountId'
+  | 'metricoolKey'
+  | 'windsorKey'
+  | 'vidiqKey'
+export type AiMcpPreset = {
+  id: AiMcpPresetId
+  name: string
+  transport: AiMcpTransport
+  url: string
+  headers: AiMcpHeader[]
+  fields: (Pick<AiMcpField, 'key' | 'type' | 'required'> & { text: AiMcpPresetFieldText })[]
+  docsUrl: string
+}
+
 /** A field value as shown to an editor: secrets are never sent back, only whether one is set. */
 export type AiMcpFieldValue = { value: string; isSet: boolean }
 export type AiMcpServerView = {
@@ -382,6 +456,8 @@ export const aiMcpValuesSchema = z
     /** Agent id for `agent`; ignored for `default`. Workspace and user come from the request. */
     agentId: idSchema.optional(),
     workspaceSlug: z.string().min(1).max(48).optional(),
+    /** Project id for `project`. */
+    projectId: idSchema.optional(),
     values: z.record(fieldKey, z.string().max(10_000))
   })
   .strict()
@@ -395,6 +471,15 @@ export type AiMcpValueEditor = {
   values: Record<string, AiMcpFieldValue>
   /** Whether a less specific level (or this one) already sets the field, so leaving it blank still works. */
   inherited: Record<string, boolean>
+}
+
+/** MCP servers added at one place (workspace, project or user settings), with their values at that place. */
+export type AiMcpOwnedServers = {
+  /** Instance admins can turn adding servers outside the admin console off. */
+  enabled: boolean
+  canEdit: boolean
+  servers: AiMcpServerView[]
+  editors: AiMcpValueEditor[]
 }
 
 // ---------------------------------------------------------------- functions
@@ -663,6 +748,116 @@ export const aiDocumentPageSchema = z
   })
   .strict()
 export type AiDocumentPageInput = z.infer<typeof aiDocumentPageSchema>
+
+// ---------------------------------------------------------------- planner (work items, intake, pages, cycles)
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+const LOCALES = ['vi', 'en', 'ja'] as const
+/**
+ * A work item the AI proposes, before anyone creates it: what the model fills in (Markdown description, ids from the
+ * lists it was given). The server drops ids that are not in the project.
+ */
+export const aiWorkItemProposalSchema = z.object({
+  name: z.string().trim().min(1).max(255).describe('Short, starting with a verb or the object, without the project key'),
+  description: z
+    .string()
+    .max(20_000)
+    .optional()
+    .describe('Markdown: the details, steps or acceptance criteria the text gives; leave out when there are none'),
+  priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']).optional(),
+  assigneeIds: z.array(z.number().int().positive()).max(10).optional().describe('Member ids from the list'),
+  labelIds: z.array(z.number().int().positive()).max(10).optional().describe('Label ids from the list'),
+  startDate: isoDay.optional().describe('YYYY-MM-DD'),
+  targetDate: isoDay.optional().describe('Due date, YYYY-MM-DD')
+})
+export type AiWorkItemProposal = z.infer<typeof aiWorkItemProposalSchema>
+/** A proposed work item as the page shows it: the description as HTML, only ids of the project. */
+export type AiWorkItemDraft = {
+  name: string
+  descriptionHtml: string | null
+  priority: 'urgent' | 'high' | 'medium' | 'low' | 'none'
+  assigneeIds: number[]
+  labelIds: number[]
+  startDate: string | null
+  targetDate: string | null
+}
+/** Fill the "Create work item" form from one sentence. */
+export const aiDraftWorkItemSchema = z
+  .object({
+    workspaceSlug: z.string().min(1).max(48),
+    projectId: idSchema,
+    text: z.string().trim().min(1).max(4000)
+  })
+  .strict()
+/** Work items the AI proposes from a page. */
+export const aiPageWorkItemsSchema = z
+  .object({
+    workspaceSlug: z.string().min(1).max(48),
+    projectId: idSchema,
+    pageId: idSchema,
+    locale: z.enum(LOCALES)
+  })
+  .strict()
+/** Create the proposals the member kept (and changed); each goes through the normal work item checks. */
+export const aiCreateWorkItemsSchema = z
+  .object({
+    workspaceSlug: z.string().min(1).max(48),
+    projectId: idSchema,
+    items: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1).max(255),
+            descriptionHtml: z.string().max(100_000).nullable(),
+            priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']),
+            assigneeIds: z.array(idSchema).max(10),
+            labelIds: z.array(idSchema).max(10),
+            startDate: isoDay.nullable(),
+            targetDate: isoDay.nullable()
+          })
+          .strict()
+      )
+      .min(1)
+      .max(30)
+  })
+  .strict()
+export type AiCreateWorkItemsInput = z.infer<typeof aiCreateWorkItemsSchema>
+/** Triage an intake item with AI: what to set, likely duplicates and a reply to the requester. */
+export const aiIntakeTriageSchema = z
+  .object({
+    workspaceSlug: z.string().min(1).max(48),
+    projectId: idSchema,
+    issueId: idSchema,
+    locale: z.enum(LOCALES)
+  })
+  .strict()
+export const aiIntakeTriageProposalSchema = z.object({
+  summary: z.string().max(600).describe('One or two sentences: what is asked and how urgent it is'),
+  priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']),
+  labelIds: z.array(z.number().int().positive()).max(10).describe('Label ids from the list; empty when none fits'),
+  assigneeIds: z
+    .array(z.number().int().positive())
+    .max(3)
+    .describe('Member ids from the list who usually handle such work; empty when unclear'),
+  duplicates: z
+    .array(z.object({ id: z.number().int().positive(), reason: z.string().max(200) }))
+    .max(5)
+    .describe('Existing work items (ids from the list) that ask for the same thing; empty when none'),
+  reply: z.string().max(3000).describe('A short, polite reply to the person who sent the request')
+})
+/** The triage proposal as the intake pane shows it. */
+export type AiIntakeTriage = Omit<z.infer<typeof aiIntakeTriageProposalSchema>, 'duplicates'> & {
+  duplicates: { id: number; sequenceId: number; name: string; reason: string }[]
+}
+/** A cycle review written by AI. */
+export const aiCycleReviewSchema = z
+  .object({
+    workspaceSlug: z.string().min(1).max(48),
+    projectId: idSchema,
+    cycleId: idSchema,
+    locale: z.enum(LOCALES)
+  })
+  .strict()
 
 /** Who may open a shared document: members of the chat's project, of the workspace, or anyone with the link. */
 export const AI_SHARE_AUDIENCES = ['project', 'workspace', 'public'] as const

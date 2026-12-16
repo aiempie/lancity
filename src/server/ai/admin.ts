@@ -326,6 +326,7 @@ export async function listAgents(db: LancityDb): Promise<AiAgentView[]> {
     temperature: agent.temperature,
     maxOutputTokens: agent.maxOutputTokens,
     imageModelId: agent.imageModelId,
+    allowCustomMcp: agent.allowCustomMcp,
     isActive: agent.isActive,
     models: links
       .filter(link => link.agentId === agent.id)
@@ -363,8 +364,12 @@ export async function saveAgent(db: LancityDb, actor: Actor, agentId: number | n
   const serverIds = [...new Set(input.mcpServers.map(item => item.serverId))]
   if (
     serverIds.length &&
-    (await db.select({ id: aiMcpServers.id }).from(aiMcpServers).where(inArray(aiMcpServers.id, serverIds))).length !==
-      serverIds.length
+    (
+      await db
+        .select({ id: aiMcpServers.id })
+        .from(aiMcpServers)
+        .where(and(inArray(aiMcpServers.id, serverIds), eq(aiMcpServers.ownerScope, 'instance')))
+    ).length !== serverIds.length
   )
     throw notFound('MCP server')
   const known = new Set(AI_FUNCTIONS.map(item => item.name))
@@ -377,6 +382,7 @@ export async function saveAgent(db: LancityDb, actor: Actor, agentId: number | n
     maxOutputTokens: input.maxOutputTokens,
     functions,
     imageModelId: input.imageModelId,
+    allowCustomMcp: input.allowCustomMcp,
     isActive: input.isActive,
     updatedById: actor.userId
   }

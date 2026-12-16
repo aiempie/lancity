@@ -26,6 +26,8 @@ const knownCodes: Record<string, string> = {
   AI_MCP_CONNECT_FAILED: 'aiMcpConnectFailed',
   AI_MCP_REDIRECT: 'aiMcpConnectFailed',
   AI_MCP_URL_INVALID: 'aiMcpInvalidUrl',
+  AI_MCP_HTTPS_REQUIRED: 'aiMcpHttpsRequired',
+  AI_CUSTOM_MCP_DISABLED: 'aiCustomMcpDisabled',
   DECRYPTION_FAILED: 'decryptionFailed',
   WORKSPACE_CREATION_DISABLED: 'workspaceCreationDisabled',
   PROJECT_EXISTS: 'projectTaken',

@@ -14,6 +14,7 @@ import {
 import { useFormatter, useTranslations } from 'next-intl'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { IntakeTriage } from '@/components/ai/planner/intake-triage'
 import { IssueTextEditor } from '@/components/issue/description-editor'
 import { PriorityIcon } from '@/components/issue/icons'
 import { RelativeTime } from '@/components/issue/issue-detail'
@@ -398,6 +399,23 @@ function IntakeDetailPane({
         className='h-auto border-transparent px-1 text-xl font-semibold shadow-none hover:border-input'
       />
       <IntakeDescription slug={slug} projectId={project.id} detail={detail} members={members} editable={canEdit} />
+      {canEdit && open && (
+        <IntakeTriage
+          key={detail.issueId}
+          slug={slug}
+          projectId={project.id}
+          projectIdentifier={project.identifier}
+          issueId={detail.issueId}
+          members={members}
+          labels={labels}
+          canTriage={canTriage}
+          onApply={next => {
+            setFields(next)
+            editIssue({ priority: next.priority, label_ids: next.labelIds, assignee_ids: next.assigneeIds })
+          }}
+          onDuplicate={duplicateTo => triage({ status: INTAKE_STATUSES.duplicate, duplicate_to: duplicateTo })}
+        />
+      )}
       <dl className='grid grid-cols-[8rem_1fr] items-center gap-x-3 gap-y-1.5 rounded-lg border p-3 text-sm'>
         <dt className='text-muted-foreground'>{t('priority')}</dt>
         <dd>

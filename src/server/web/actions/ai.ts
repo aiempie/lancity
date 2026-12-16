@@ -32,14 +32,21 @@ import {
 } from '@/server/ai/chat'
 import {
   deleteMcpServer,
+  deleteOwnedMcpServer,
+  listOwnedMcpServers,
   loadMcpTools,
+  loadOwnedMcpTools,
   memberMcpEditors,
   saveMcpServer,
   saveMcpValues,
+  saveOwnedMcpServer,
   serverInWorkspace,
   workspaceMcpEditors
 } from '@/server/ai/mcp'
+import { ownedValuesTarget, resolveMcpOwner } from '@/server/ai/mcp-access'
+import { updateInstanceConfiguration } from '@/server/instance/configuration'
 import { saveDocumentAsPage } from '@/server/ai/documents'
+import { createWorkItems, draftWorkItem, pageWorkItems, reviewCycle, triageIntake } from '@/server/ai/planner'
 import { countChatShares, revokeShare, shareDocument, unshareDocument, workspaceShares } from '@/server/ai/shares'
 import { getUserInstructions, saveUserInstructions } from '@/server/ai/instructions'
 import { getMemberAiOptions, saveAiPreference } from '@/server/ai/member'
@@ -55,10 +62,16 @@ import {
   aiChatListQuerySchema,
   aiChatMessageRefSchema,
   aiChatUpdateSchema,
+  aiCreateWorkItemsSchema,
+  aiCycleReviewSchema,
   aiDocumentPageSchema,
   aiDocumentShareSchema,
+  aiDraftWorkItemSchema,
+  aiIntakeTriageSchema,
+  aiPageWorkItemsSchema,
   aiDocumentUnshareSchema,
   aiIdSchema,
+  aiMcpOwnerSchema,
   aiMcpServerFormSchema,
   aiMcpValuesSchema,
   aiModelFormSchema,
@@ -73,7 +86,10 @@ import {
   type AiChatListPage,
   type AiCatalogPrices,
   type AiDocumentShare,
+  type AiIntakeTriage,
+  type AiWorkItemDraft,
   type AiWorkspaceShare,
+  type AiMcpOwnedServers,
   type AiMcpTool,
   type AiMcpValueEditor,
   type AiMemberOptions,
@@ -329,8 +345,15 @@ export async function loadAiMcpToolsAction(serverId: unknown, testValues: unknow
 export async function saveAiMcpValuesAction(input: unknown): Promise<ActionResult> {
   const parsed = aiMcpValuesSchema.safeParse(input)
   if (!parsed.success) return invalidInput
-  const { serverId, scope, agentId, workspaceSlug, values } = parsed.data
+  const { serverId, scope, agentId, workspaceSlug, projectId, values } = parsed.data
   return runAction(async (db, actor) => {
+    // Servers added in workspace, project or user settings have their own rules.
+    const owned = await ownedValuesTarget(db, actor, serverId, scope, { workspaceSlug, projectId })
+    if (owned) {
+      await saveMcpValues(db, actor, serverId, scope, owned, values)
+      return undefined
+    }
+    if (scope === 'project') throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
     if (scope === 'default' || scope === 'agent') {
       await requireInstanceAdmin(db, actor)
       if (scope === 'agent' && !agentId) throw new ServiceError(400, 'VALIDATION_ERROR', 'Missing agent')
@@ -369,6 +392,72 @@ export async function getMemberMcpEditorsAction(workspaceSlug: unknown): Promise
   return runAction(async (db, actor) => {
     const { workspace } = await getWorkspace(db, actor, slug.data)
     return memberMcpEditors(db, workspace.id, actor.userId)
+  })
+}
+
+/** `ENABLE_CUSTOM_MCP`: whether MCP servers may be added in workspace, project and user settings. */
+export async function setCustomMcpEnabledAction(enabled: unknown): Promise<ActionResult> {
+  const parsed = z.boolean().safeParse(enabled)
+  if (!parsed.success) return invalidInput
+  const result = await runAction(async (db, actor) => {
+    await updateInstanceConfiguration(db, actor, { ENABLE_CUSTOM_MCP: parsed.data ? '1' : '0' })
+    return undefined
+  })
+  if (result.ok) refresh()
+  return result
+}
+
+/** MCP servers added at one place (workspace, project or user settings), with their values there. */
+export async function getOwnedMcpServersAction(owner: unknown): Promise<ActionResult<AiMcpOwnedServers>> {
+  const parsed = aiMcpOwnerSchema.safeParse(owner)
+  if (!parsed.success) return invalidInput
+  return runAction(async (db, actor) => {
+    const { ref, canEdit } = await resolveMcpOwner(db, actor, parsed.data, 'view')
+    return listOwnedMcpServers(db, ref, canEdit)
+  })
+}
+
+/** Create (`serverId` null) or update an MCP server at one place. Returns its id. */
+export async function saveOwnedMcpServerAction(
+  owner: unknown,
+  serverId: unknown,
+  input: unknown
+): Promise<ActionResult<number>> {
+  const where = aiMcpOwnerSchema.safeParse(owner)
+  const id = optionalId.safeParse(serverId)
+  const parsed = aiMcpServerFormSchema.safeParse(input)
+  if (!where.success || !id.success) return invalidInput
+  if (!parsed.success) return { ok: false, error: mcpFormError(parsed.error) }
+  return runAction(async (db, actor) => {
+    const { ref } = await resolveMcpOwner(db, actor, where.data, 'edit')
+    return saveOwnedMcpServer(db, actor, ref, id.data, parsed.data)
+  })
+}
+
+export async function deleteOwnedMcpServerAction(owner: unknown, serverId: unknown): Promise<ActionResult> {
+  const where = aiMcpOwnerSchema.safeParse(owner)
+  const id = aiIdSchema.safeParse(serverId)
+  if (!where.success || !id.success) return invalidInput
+  return runAction(async (db, actor) => {
+    const { ref } = await resolveMcpOwner(db, actor, where.data, 'edit')
+    await deleteOwnedMcpServer(db, ref, id.data)
+    return undefined
+  })
+}
+
+/** Connect an MCP server of one place with its values there plus `testValues` (not stored) and cache its tools. */
+export async function loadOwnedMcpToolsAction(
+  owner: unknown,
+  serverId: unknown,
+  testValues: unknown
+): Promise<ActionResult<AiMcpTool[]>> {
+  const where = aiMcpOwnerSchema.safeParse(owner)
+  const id = aiIdSchema.safeParse(serverId)
+  const values = z.record(z.string().max(50), z.string().max(10_000)).safeParse(testValues ?? {})
+  if (!where.success || !id.success || !values.success) return invalidInput
+  return runAction(async (db, actor) => {
+    const { ref } = await resolveMcpOwner(db, actor, where.data, 'edit')
+    return loadOwnedMcpTools(db, ref, id.data, values.data)
   })
 }
 
@@ -508,4 +597,46 @@ export async function revokeAiDocumentShareAction(workspaceSlug: unknown, shareI
     revalidatePath(linkto.workspaceSettings(slug.data, 'shares'))
     return undefined
   })
+}
+
+// ---------------------------------------------------------------- planner
+
+/** Fill the "Create work item" form from one sentence; nothing is created. */
+export async function draftAiWorkItemAction(input: unknown): Promise<ActionResult<AiWorkItemDraft>> {
+  const parsed = aiDraftWorkItemSchema.safeParse(input)
+  if (!parsed.success) return invalidInput
+  return runAction((db, actor) => draftWorkItem(db, actor, parsed.data))
+}
+
+/** Work items proposed from the action items of a page; nothing is created. */
+export async function proposeAiPageWorkItemsAction(input: unknown): Promise<ActionResult<AiWorkItemDraft[]>> {
+  const parsed = aiPageWorkItemsSchema.safeParse(input)
+  if (!parsed.success) return invalidInput
+  return runAction((db, actor) => pageWorkItems(db, actor, parsed.data))
+}
+
+/** Create the proposed work items the member kept; returns the ones created. */
+export async function createAiWorkItemsAction(
+  input: unknown
+): Promise<ActionResult<{ id: number; sequenceId: number; name: string }[]>> {
+  const parsed = aiCreateWorkItemsSchema.safeParse(input)
+  if (!parsed.success) return invalidInput
+  const { workspaceSlug, projectId } = parsed.data
+  const result = await runAction((db, actor) => createWorkItems(db, actor, parsed.data))
+  if (result.ok) revalidatePath(linkto.projectIssues(workspaceSlug, projectId))
+  return result
+}
+
+/** Triage an intake request with AI: what to set, likely duplicates and a reply; nothing changes. */
+export async function triageAiIntakeAction(input: unknown): Promise<ActionResult<AiIntakeTriage>> {
+  const parsed = aiIntakeTriageSchema.safeParse(input)
+  if (!parsed.success) return invalidInput
+  return runAction((db, actor) => triageIntake(db, actor, parsed.data))
+}
+
+/** A cycle review in Markdown, written by AI. */
+export async function reviewAiCycleAction(input: unknown): Promise<ActionResult<{ title: string; markdown: string }>> {
+  const parsed = aiCycleReviewSchema.safeParse(input)
+  if (!parsed.success) return invalidInput
+  return runAction((db, actor) => reviewCycle(db, actor, parsed.data))
 }

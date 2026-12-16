@@ -10,7 +10,7 @@ import { saveAiMcpValuesAction } from '@/server/web/actions/ai'
 import type { AiMcpScope, AiMcpValueEditor } from '@/types/ai/schema'
 
 /**
- * Field values of one MCP server at one level (default, agent, workspace or member). A blank text field clears this
+ * Field values of one MCP server at one level (default, agent, workspace, project or member). A blank text field clears this
  * level's value so the less specific level applies; a blank secret keeps the stored one, and "Clear" removes it.
  */
 export function McpValuesEditor({
@@ -18,12 +18,14 @@ export function McpValuesEditor({
   scope,
   agentId,
   workspaceSlug,
+  projectId,
   title
 }: {
   editor: AiMcpValueEditor
   scope: AiMcpScope
   agentId?: number
   workspaceSlug?: string
+  projectId?: number
   /** Heading; defaults to the server name. */
   title?: string
 }) {
@@ -41,7 +43,8 @@ export function McpValuesEditor({
 
   function store(next: Record<string, string>, onDone?: () => void) {
     run(
-      () => saveAiMcpValuesAction({ serverId: editor.serverId, scope, agentId, workspaceSlug, values: next }),
+      () =>
+        saveAiMcpValuesAction({ serverId: editor.serverId, scope, agentId, workspaceSlug, projectId, values: next }),
       () => {
         toast.success(t('saved'))
         setIsSet(current => {

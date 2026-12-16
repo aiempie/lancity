@@ -108,7 +108,9 @@
     "slackUserNotFound": "Không tìm thấy thành viên Slack nào có email của bạn.",
     "emailUnchanged": "Email mới phải khác email hiện tại.",
     "emailTaken": "Email này đã có tài khoản khác dùng.",
-    "emailCodeInvalid": "Mã không đúng hoặc đã hết hạn. Vui lòng thử lại."
+    "emailCodeInvalid": "Mã không đúng hoặc đã hết hạn. Vui lòng thử lại.",
+    "aiMcpHttpsRequired": "URL của MCP server phải bắt đầu bằng https://.",
+    "aiCustomMcpDisabled": "Quản trị viên hệ thống đã tắt việc tự thêm MCP server."
   },
   "editor": {
     "emojiPicker": {
@@ -532,7 +534,8 @@
         "title": "Thu thập",
         "description": "Nhận công việc gửi từ bên ngoài và duyệt trước khi đưa vào dự án."
       }
-    }
+    },
+    "ai": "AI"
   },
   "issue": {
     "stateGroup": {
@@ -902,7 +905,9 @@
     "subPagesCount": "{count, plural, other {# trang con}}",
     "createSubPage": "Tạo trang con",
     "backTo": "Quay lại {name}",
-    "backToList": "Quay lại danh sách trang"
+    "backToList": "Quay lại danh sách trang",
+    "editPage": "Chỉnh sửa trang",
+    "finishEditing": "Hoàn thành"
   },
   "invitation": {
     "title": "Lời mời tham gia",
@@ -1714,7 +1719,8 @@
       "preferences": "Tuỳ chọn",
       "notifications": "Thông báo",
       "security": "Bảo mật",
-      "ai": "AI"
+      "ai": "AI",
+      "mcp": "MCP"
     },
     "profile": {
       "firstName": "Tên",
@@ -1999,7 +2005,7 @@
       "description": "Mô hình của nhà cung cấp {type} và giá của từng mô hình.",
       "search": "Tìm mô hình",
       "fetchPrices": "Tải giá",
-      "fetchPricesHint": "Tải giá lấy giá công khai từ models.dev và chỉ điền vào các ô, chưa lưu. \"Tự động\" tra theo chính nhà cung cấp này, rồi thử OpenAI, Anthropic và Google AI nếu không có. Với proxy tính giá riêng, hãy chọn nguồn cụ thể. ID có tiền tố như \"codex/\" vẫn tìm được; chỉ nhập ID trong danh mục khi tên khác hẳn.",
+      "fetchPricesHint": "Lấy giá công khai từ models.dev và điền vào các ô, chưa lưu. Chọn nguồn cụ thể nếu dùng proxy có giá riêng.",
       "priceSource": "Nguồn giá",
       "searchSource": "Tìm nhà cung cấp trong models.dev",
       "sourceAuto": "Tự động",
@@ -2029,22 +2035,17 @@
       "editTitle": "Sửa mô hình",
       "addTitle": "Thêm mô hình",
       "modelId": "ID mô hình",
-      "modelIdHint": "Đúng ID mà API của nhà cung cấp dùng.",
       "label": "Tên hiển thị",
       "contextWindow": "Cửa sổ ngữ cảnh (token)",
-      "contextWindowHint": "Số token input tối đa mô hình nhận. Để trống thì dùng {tokens, number} token. \"Tải giá\" cũng điền ô này.",
       "contextWindowShort": "Ngữ cảnh",
       "contextWindowDefault": "Mặc định (chưa nhập)",
       "imagePrice": "Giá mỗi ảnh (USD)",
-      "imagePriceHint": "Dùng khi agent tạo ảnh bằng mô hình này. Để trống là miễn phí.",
       "tiers": "Giá theo độ dài ngữ cảnh",
-      "tiersHint": "Áp dụng khi số token input đạt mức đã nhập. Ô trống dùng giá cơ bản.",
       "addTier": "Thêm mức",
       "tierFrom": "Từ số token input",
       "removeTier": "Xóa mức giá",
       "supportsTools": "Hỗ trợ gọi tool",
       "supportsWebSearch": "Hỗ trợ tìm kiếm web",
-      "supportsWebSearchHint": "Dùng công cụ tìm kiếm web của nhà cung cấp: OpenAI và endpoint tương thích OpenAI qua Responses API (endpoint phải hỗ trợ /responses), Anthropic và Google. Chỉ bật khi mô hình hỗ trợ.",
       "webSearchBadge": "Tìm web",
       "activeLabel": "Bật mô hình",
       "importTitle": "Nhập mô hình từ API",
@@ -2132,7 +2133,9 @@
       "needsApproval": "Cần xác nhận",
       "noToolList": "Chưa tải danh sách tool. Mở trang của MCP server và bấm Tải danh sách tool.",
       "agentMcpValues": "Giá trị MCP của agent",
-      "agentMcpValuesHint": "Ghi đè giá trị mặc định của server cho mọi không gian làm việc dùng agent này. Lưu agent trước khi đổi danh sách server."
+      "agentMcpValuesHint": "Ghi đè giá trị mặc định của server cho mọi không gian làm việc dùng agent này. Lưu agent trước khi đổi danh sách server.",
+      "customMcpLabel": "Cho dùng MCP tự thêm",
+      "customMcpHint": "Agent dùng thêm mọi tool của các MCP server được thêm trong cài đặt không gian làm việc, dự án và tài khoản. Tool không đánh dấu chỉ đọc vẫn cần xác nhận."
     },
     "usage": {
       "title": "Mức sử dụng AI",
@@ -2170,12 +2173,14 @@
       "slots": {
         "chat": "Chat",
         "writer": "Viết nội dung",
-        "issue-summary": "Tóm tắt công việc"
+        "issue-summary": "Tóm tắt công việc",
+        "planner": "Tạo và sắp xếp công việc"
       },
       "slotHints": {
         "chat": "Trang chat với AI.",
         "writer": "Viết tiếp hoặc sửa văn bản trong trình soạn thảo.",
-        "issue-summary": "Nút tóm tắt trong trang công việc."
+        "issue-summary": "Nút tóm tắt trong trang công việc.",
+        "planner": "Tạo công việc từ một câu hoặc từ trang, phân loại yêu cầu thu thập, tổng kết chu kỳ."
       },
       "agent": "Agent cho {place}",
       "model": "Mô hình cho {place}",
@@ -2186,6 +2191,8 @@
       "notifyUnsupported": "Trình duyệt này không hỗ trợ thông báo.",
       "instructionsTitle": "Hướng dẫn riêng",
       "instructionsDescription": "Cho AI biết về bạn và cách bạn muốn được trả lời. Áp dụng cho chat ở mọi không gian làm việc, sau hướng dẫn mà quản trị viên đặt cho agent.",
+      "mcpTabTitle": "MCP server",
+      "mcpTabDescription": "Kết nối công cụ bên ngoài cho AI: điền giá trị riêng cho các server bạn dùng được và thêm server của riêng bạn.",
       "mcpTitle": "Cài đặt MCP của bạn",
       "mcpDescription": "Giá trị riêng của bạn, ví dụ token cá nhân. Áp dụng ở mọi không gian làm việc và ưu tiên hơn giá trị chung."
     },
@@ -2286,7 +2293,133 @@
       "approval": "Khi gọi",
       "readOnly": "Chỉ đọc",
       "needsApproval": "Cần xác nhận",
-      "noTools": "Chưa có tool nào."
+      "noTools": "Chưa có tool nào.",
+      "presets": {
+        "title": "Mẫu MCP server",
+        "hint": "Cấu hình dựng sẵn cho các MCP server phổ biến. Chọn \"Dùng mẫu\" để mở form đã điền sẵn URL, header và trường.",
+        "search": "Tìm mẫu",
+        "use": "Dùng mẫu",
+        "applied": "Đã điền sẵn từ mẫu {name}. Bạn vẫn sửa được trước khi lưu.",
+        "docs": "Xem tài liệu MCP server của {name}",
+        "github": "Repository, issue, pull request và các dữ liệu khác trên GitHub.",
+        "linear": "Issue, project và tài liệu trong Linear.",
+        "atlassian": "Jira, Confluence, Bitbucket và các ứng dụng Atlassian Cloud khác.",
+        "notion": "Tìm, đọc và tạo trang, cơ sở dữ liệu trong Notion.",
+        "slack": "Tìm, đọc và gửi tin nhắn, canvas trong Slack.",
+        "supabase": "Quản lý project và truy vấn cơ sở dữ liệu Supabase.",
+        "cloudflare": "Gọi API Cloudflare để quản lý Workers, DNS và các tài nguyên khác.",
+        "render": "Xem và quản lý service, log và cơ sở dữ liệu trên Render.",
+        "stripe": "Khách hàng, thanh toán, hóa đơn và tài liệu của Stripe.",
+        "context7": "Tài liệu và ví dụ mã mới nhất của các thư viện lập trình.",
+        "exa": "Tìm kiếm web cho AI agent.",
+        "firecrawl": "Tìm kiếm, cào và trích xuất dữ liệu web.",
+        "tinyfish": "Tìm kiếm, lấy nội dung trang và chạy tác vụ web tự động.",
+        "wix": "Quản lý site, nội dung và cửa hàng trên Wix.",
+        "metricool": "Phân tích và lên lịch bài đăng mạng xã hội.",
+        "windsor": "Báo cáo marketing và quản lý quảng cáo.",
+        "vidiq": "Phân tích kênh YouTube, ý tưởng và từ khóa cho video.",
+        "fields": {
+          "githubToken": {
+            "label": "GitHub personal access token",
+            "description": "Tạo tại github.com/settings/personal-access-tokens với quyền trên các repository cần dùng. Nên để mỗi người dùng điền token của mình."
+          },
+          "githubToolsets": {
+            "label": "Toolset",
+            "description": "Các toolset cần bật, cách nhau bằng dấu phẩy, ví dụ repos,issues,pull_requests. Để trống để dùng bộ mặc định."
+          },
+          "githubReadonly": {
+            "label": "Chỉ đọc",
+            "description": "Điền true để chỉ bật tool đọc dữ liệu. Để trống để bật cả tool ghi."
+          },
+          "linearKey": {
+            "label": "Linear API key",
+            "description": "Tạo trong Linear ở Settings → Security & access. Key chỉ có quyền Read thì chỉ đọc được dữ liệu."
+          },
+          "atlassianAuth": {
+            "label": "Giá trị Authorization",
+            "description": "Điền \"Basic \" và chuỗi base64 của email:api_token, hoặc \"Bearer \" và key của service account. Admin của tổ chức phải bật xác thực bằng API token cho Rovo MCP."
+          },
+          "notionToken": {
+            "label": "Notion MCP token",
+            "description": "Chủ workspace tạo bằng \"New MCP token\" trong Developer portal của Notion. Chỉ có ở gói Business và Enterprise."
+          },
+          "slackToken": {
+            "label": "Slack user token",
+            "description": "User OAuth Token (xoxp-…) của Slack app nội bộ, lấy ở trang OAuth & Permissions. App cần các user scope như search:read.public, channels:history, chat:write."
+          },
+          "supabaseToken": {
+            "label": "Supabase personal access token",
+            "description": "Tạo tại supabase.com/dashboard/account/tokens. Thêm ?project_ref=PROJECT_REF&read_only=true vào URL để giới hạn một project và chỉ đọc."
+          },
+          "cloudflareToken": {
+            "label": "Cloudflare API token",
+            "description": "Tạo tại dash.cloudflare.com/profile/api-tokens, chỉ cấp các quyền cần dùng."
+          },
+          "renderKey": {
+            "label": "Render API key",
+            "description": "Tạo ở Account Settings → API Keys trong dashboard Render."
+          },
+          "stripeKey": {
+            "label": "Stripe agent API key",
+            "description": "Tạo agent API key (có nhãn Agent) trong Stripe Dashboard với các quyền cần dùng. Từ ngày 11/1/2027, Stripe MCP không nhận secret key thường."
+          },
+          "context7Key": {
+            "label": "Context7 API key",
+            "description": "Tạo miễn phí tại context7.com/dashboard."
+          },
+          "exaKey": {
+            "label": "Exa API key",
+            "description": "Tạo tại dashboard.exa.ai/api-keys. Để trống để dùng tìm kiếm miễn phí với hạn mức thấp."
+          },
+          "firecrawlKey": {
+            "label": "Firecrawl API key",
+            "description": "Lấy ở trang API keys trong tài khoản Firecrawl."
+          },
+          "tinyfishKey": {
+            "label": "TinyFish API key",
+            "description": "Tạo tại agent.tinyfish.ai/api-keys, có dạng sk-tinyfish-…"
+          },
+          "wixKey": {
+            "label": "Wix API key",
+            "description": "Chủ tài khoản Wix tạo trong API Keys Manager, chọn quyền và các site được truy cập."
+          },
+          "wixAccountId": {
+            "label": "Wix account ID",
+            "description": "ID của tài khoản Wix sở hữu các site."
+          },
+          "metricoolKey": {
+            "label": "Metricool API key",
+            "description": "Lấy ở Account Settings → API trong Metricool. Có thể cần gói Advanced."
+          },
+          "windsorKey": {
+            "label": "Windsor.ai API key",
+            "description": "Lấy ở onboard.windsor.ai, phần API Access."
+          },
+          "vidiqKey": {
+            "label": "vidIQ API key",
+            "description": "Tạo tại app.vidiq.com/account/settings/mcp. Kết nối bằng key chỉ đọc được, không đăng hay sửa video."
+          }
+        }
+      },
+      "customLabel": "Cho phép tự thêm MCP server",
+      "customHint": "Admin của không gian làm việc, admin của dự án và thành viên được thêm MCP server trong phần cài đặt của họ. Chỉ các agent bật \"Cho dùng MCP tự thêm\" mới dùng các server này.",
+      "httpsOnly": "Chỉ chấp nhận URL https://."
+    },
+    "ownedMcp": {
+      "workspaceTitle": "MCP server của không gian làm việc",
+      "workspaceDescription": "Server thêm ở đây dùng được trong mọi cuộc trò chuyện của không gian làm việc, với các agent cho phép MCP tự thêm.",
+      "projectTitle": "MCP server của dự án",
+      "projectDescription": "Server thêm ở đây dùng được trong các cuộc trò chuyện của dự án này, với các agent cho phép MCP tự thêm.",
+      "userTitle": "MCP server của bạn",
+      "userDescription": "Chỉ bạn dùng được các server này, trong mọi không gian làm việc mà bạn là thành viên.",
+      "valuesTitle": "Giá trị các trường",
+      "workspaceValuesHint": "Dùng cho cả không gian làm việc. Mỗi thành viên có thể điền giá trị riêng trong tab AI của tài khoản.",
+      "projectValuesHint": "Dùng cho mọi cuộc trò chuyện trong dự án.",
+      "userValuesHint": "Chỉ dùng cho bạn.",
+      "disabled": "Quản trị viên hệ thống đã tắt việc tự thêm MCP server. Các server bên dưới tạm thời không được dùng.",
+      "readOnly": "Chỉ admin của dự án hoặc admin của không gian làm việc mới thêm, sửa hoặc xóa được.",
+      "empty": "Chưa có MCP server nào.",
+      "deleteDescription": "Server và mọi giá trị đã lưu của nó bị xóa. Thao tác này không hoàn tác được."
     },
     "mcpValues": {
       "saved": "Đã lưu giá trị.",
@@ -2599,6 +2732,48 @@
       "revokeDescription": "Ai mở link sẽ không xem được nữa. Thao tác này không hoàn tác được.",
       "revoked": "Đã thu hồi link.",
       "empty": "Chưa có tài liệu nào được chia sẻ."
+    },
+    "planner": {
+      "draft": {
+        "label": "Điền bằng AI",
+        "placeholder": "Mô tả công việc bằng một câu, ví dụ: Sửa lỗi đăng nhập Google cho An, gấp, hạn thứ Sáu",
+        "fill": "Điền",
+        "filled": "AI đã điền các trường. Kiểm tra lại trước khi tạo."
+      },
+      "page": {
+        "menu": "Tạo công việc bằng AI",
+        "title": "Tạo công việc từ trang",
+        "description": "AI đề xuất các việc cần làm trong trang. Bỏ chọn hoặc sửa trước khi tạo.",
+        "reading": "AI đang đọc trang…",
+        "empty": "Không tìm thấy việc cần làm nào trong trang.",
+        "name": "Tên công việc",
+        "create": "Tạo {count, plural, other {# công việc}}",
+        "created": "Đã tạo {count, plural, other {# công việc}}.",
+        "view": "Xem"
+      },
+      "intake": {
+        "triage": "Phân loại bằng AI",
+        "triaging": "AI đang phân loại…",
+        "title": "Gợi ý của AI",
+        "suggested": "Đề xuất",
+        "apply": "Áp dụng đề xuất",
+        "applied": "Đã áp dụng đề xuất.",
+        "duplicates": "Có thể trùng với",
+        "markDuplicate": "Đánh dấu trùng",
+        "reply": "Trả lời người gửi",
+        "hide": "Ẩn gợi ý"
+      },
+      "cycle": {
+        "review": "Tổng kết bằng AI",
+        "title": "Tổng kết chu kỳ {name}",
+        "writing": "AI đang tổng kết chu kỳ…",
+        "rewrite": "Viết lại",
+        "saveAsPage": "Lưu thành trang",
+        "pageTitle": "Tổng kết {name}",
+        "saved": "Đã lưu thành trang.",
+        "openPage": "Mở trang"
+      },
+      "retry": "Thử lại"
     }
   }
 }

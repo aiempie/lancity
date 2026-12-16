@@ -108,7 +108,9 @@
     "slackUserNotFound": "あなたのメールアドレスを持つSlackメンバーが見つかりません。",
     "emailUnchanged": "新しいメールアドレスは現在のものと異なる必要があります。",
     "emailTaken": "このメールアドレスは別のアカウントで使われています。",
-    "emailCodeInvalid": "コードが正しくないか、有効期限が切れています。もう一度お試しください。"
+    "emailCodeInvalid": "コードが正しくないか、有効期限が切れています。もう一度お試しください。",
+    "aiMcpHttpsRequired": "MCPサーバーのURLはhttps://で始める必要があります。",
+    "aiCustomMcpDisabled": "インスタンス管理者がMCPサーバーの追加をオフにしています。"
   },
   "editor": {
     "emojiPicker": {
@@ -532,7 +534,8 @@
         "title": "インテーク",
         "description": "外部から作業項目を受け付けてトリアージします。"
       }
-    }
+    },
+    "ai": "AI"
   },
   "issue": {
     "stateGroup": {
@@ -902,7 +905,9 @@
     "subPagesCount": "{count, plural, other {#件のサブページ}}",
     "createSubPage": "サブページを作成",
     "backTo": "「{name}」に戻る",
-    "backToList": "ページ一覧に戻る"
+    "backToList": "ページ一覧に戻る",
+    "editPage": "ページを編集",
+    "finishEditing": "完了"
   },
   "invitation": {
     "title": "招待",
@@ -1714,7 +1719,8 @@
       "preferences": "設定",
       "notifications": "通知",
       "security": "セキュリティ",
-      "ai": "AI"
+      "ai": "AI",
+      "mcp": "MCP"
     },
     "profile": {
       "firstName": "名",
@@ -1999,7 +2005,7 @@
       "description": "{type}のモデルとそれぞれの価格です。",
       "search": "モデルを検索",
       "fetchPrices": "価格を取得",
-      "fetchPricesHint": "「価格を取得」はmodels.devの公開価格を入力するだけで、まだ保存しません。「自動」はまずこのプロバイダーを使い、見つからなければOpenAI、Anthropic、Google AIを試します。独自価格のプロキシでは取得元を指定してください。「codex/」などの接頭辞付きIDも見つかります。名前がまったく異なる場合のみカタログでのIDを入力してください。",
+      "fetchPricesHint": "models.devの公開価格を入力します（まだ保存しません）。独自価格のプロキシでは取得元を指定してください。",
       "priceSource": "価格の取得元",
       "searchSource": "models.devのプロバイダーを検索",
       "sourceAuto": "自動",
@@ -2029,22 +2035,17 @@
       "editTitle": "モデルを編集",
       "addTitle": "モデルを追加",
       "modelId": "モデルID",
-      "modelIdHint": "プロバイダーのAPIが使うIDをそのまま入力してください。",
       "label": "表示名",
       "contextWindow": "コンテキストウィンドウ（トークン）",
-      "contextWindowHint": "モデルが受け付ける入力トークンの上限です。空欄の場合は{tokens, number}トークンを使います。「価格を取得」でも入力されます。",
       "contextWindowShort": "コンテキスト",
       "contextWindowDefault": "既定値（未設定）",
       "imagePrice": "画像1枚あたりの価格（USD）",
-      "imagePriceHint": "エージェントがこのモデルで画像を作成するときに使います。空欄は無料です。",
       "tiers": "コンテキスト長による価格",
-      "tiersHint": "入力トークン数が指定した値に達すると適用されます。空欄は基本価格を使います。",
       "addTier": "段階を追加",
       "tierFrom": "入力トークン数（以上）",
       "removeTier": "段階を削除",
       "supportsTools": "ツール呼び出しに対応",
       "supportsWebSearch": "ウェブ検索に対応",
-      "supportsWebSearchHint": "プロバイダーのウェブ検索を使います。OpenAIとOpenAI互換エンドポイントはResponses API経由です（エンドポイントが/responsesに対応している必要があります）。AnthropicとGoogleにも対応します。対応しているモデルでのみオンにしてください。",
       "webSearchBadge": "ウェブ検索",
       "activeLabel": "モデルを有効にする",
       "importTitle": "APIからモデルを取り込む",
@@ -2132,7 +2133,9 @@
       "needsApproval": "承認が必要",
       "noToolList": "ツール一覧はまだ取得していません。MCPサーバーのページで「ツール一覧を取得」を押してください。",
       "agentMcpValues": "エージェントのMCP設定値",
-      "agentMcpValuesHint": "このエージェントを使うすべてのワークスペースで、サーバーの既定値を上書きします。サーバーを変更する前にエージェントを保存してください。"
+      "agentMcpValuesHint": "このエージェントを使うすべてのワークスペースで、サーバーの既定値を上書きします。サーバーを変更する前にエージェントを保存してください。",
+      "customMcpLabel": "追加されたMCPサーバーを使う",
+      "customMcpHint": "ワークスペース、プロジェクト、アカウントの設定で追加されたMCPサーバーのすべてのツールもエージェントが使えるようになります。読み取り専用でないツールは引き続き承認が必要です。"
     },
     "usage": {
       "title": "AIの使用量",
@@ -2170,12 +2173,14 @@
       "slots": {
         "chat": "チャット",
         "writer": "文章の作成",
-        "issue-summary": "作業項目の要約"
+        "issue-summary": "作業項目の要約",
+        "planner": "作業項目の計画"
       },
       "slotHints": {
         "chat": "AIチャットのページです。",
         "writer": "エディターで文章の続きを書いたり修正したりします。",
-        "issue-summary": "作業項目ページの要約ボタンです。"
+        "issue-summary": "作業項目ページの要約ボタンです。",
+        "planner": "一文やページから作業項目を作成し、インテークの依頼を仕分け、サイクルを振り返ります。"
       },
       "agent": "{place}のエージェント",
       "model": "{place}のモデル",
@@ -2186,6 +2191,8 @@
       "notifyUnsupported": "このブラウザーは通知に対応していません。",
       "instructionsTitle": "カスタム指示",
       "instructionsDescription": "自分のことや回答の好みをAIに伝えます。すべてのワークスペースのチャットに適用され、管理者がエージェントに設定した指示の後に追加されます。",
+      "mcpTabTitle": "MCPサーバー",
+      "mcpTabDescription": "AIに外部ツールを接続します。使えるサーバーに自分用の値を入力したり、自分のサーバーを追加したりできます。",
       "mcpTitle": "あなたのMCP設定",
       "mcpDescription": "個人トークンなど、あなた専用の値です。すべてのワークスペースで共有の値より優先されます。"
     },
@@ -2286,7 +2293,133 @@
       "approval": "呼び出し時",
       "readOnly": "読み取り専用",
       "needsApproval": "承認が必要",
-      "noTools": "ツールはまだありません。"
+      "noTools": "ツールはまだありません。",
+      "presets": {
+        "title": "MCPサーバーのテンプレート",
+        "hint": "よく使われるMCPサーバーの設定済みテンプレートです。「テンプレートを使う」を選ぶと、URL、ヘッダー、フィールドが入力された状態でフォームが開きます。",
+        "search": "テンプレートを検索",
+        "use": "テンプレートを使う",
+        "applied": "{name}のテンプレートから入力しました。保存する前に変更できます。",
+        "docs": "{name}のMCPサーバーのドキュメントを見る",
+        "github": "GitHubのリポジトリ、Issue、プルリクエストなどを扱います。",
+        "linear": "LinearのIssue、プロジェクト、ドキュメントを扱います。",
+        "atlassian": "Jira、Confluence、BitbucketなどのAtlassian Cloudアプリを扱います。",
+        "notion": "Notionのページやデータベースを検索、閲覧、作成します。",
+        "slack": "Slackのメッセージやキャンバスを検索、閲覧、送信します。",
+        "supabase": "Supabaseのプロジェクトを管理し、データベースにクエリを実行します。",
+        "cloudflare": "Cloudflare APIでWorkers、DNSなどのリソースを管理します。",
+        "render": "Renderのサービス、ログ、データベースを確認、管理します。",
+        "stripe": "Stripeの顧客、支払い、請求書、ドキュメントを扱います。",
+        "context7": "プログラミングライブラリの最新ドキュメントとコード例を取得します。",
+        "exa": "AIエージェント向けのウェブ検索です。",
+        "firecrawl": "ウェブデータを検索、スクレイピング、抽出します。",
+        "tinyfish": "ウェブ検索、ページ取得、ウェブ作業の自動実行を行います。",
+        "wix": "Wixのサイト、コンテンツ、ストアを管理します。",
+        "metricool": "SNS投稿の分析と予約を行います。",
+        "windsor": "マーケティングレポートと広告管理を行います。",
+        "vidiq": "YouTubeチャンネルの分析、動画のアイデアやキーワードを扱います。",
+        "fields": {
+          "githubToken": {
+            "label": "GitHub personal access token",
+            "description": "github.com/settings/personal-access-tokensで、使うリポジトリへの権限を付けて作成します。ユーザーごとに自分のトークンを入力することをおすすめします。"
+          },
+          "githubToolsets": {
+            "label": "ツールセット",
+            "description": "有効にするツールセットをカンマ区切りで入力します。例：repos,issues,pull_requests。空欄の場合は既定のセットを使います。"
+          },
+          "githubReadonly": {
+            "label": "読み取り専用",
+            "description": "trueと入力すると、データを読み取るツールだけが有効になります。空欄の場合は書き込み用のツールも有効になります。"
+          },
+          "linearKey": {
+            "label": "Linear APIキー",
+            "description": "Linearの「Settings → Security & access」で作成します。Read権限だけのキーでは読み取りのみできます。"
+          },
+          "atlassianAuth": {
+            "label": "Authorizationの値",
+            "description": "「Basic 」とemail:api_tokenのbase64、または「Bearer 」とサービスアカウントのキーを入力します。組織の管理者がRovo MCPのAPIトークン認証を有効にする必要があります。"
+          },
+          "notionToken": {
+            "label": "Notion MCPトークン",
+            "description": "ワークスペースのオーナーがNotionのDeveloper portalで「New MCP token」から作成します。BusinessプランとEnterpriseプランのみです。"
+          },
+          "slackToken": {
+            "label": "Slackユーザートークン",
+            "description": "社内Slackアプリの「OAuth & Permissions」ページにあるUser OAuth Token（xoxp-…）です。search:read.public、channels:history、chat:writeなどのユーザースコープが必要です。"
+          },
+          "supabaseToken": {
+            "label": "Supabaseパーソナルアクセストークン",
+            "description": "supabase.com/dashboard/account/tokensで作成します。URLに?project_ref=PROJECT_REF&read_only=trueを付けると、1つのプロジェクトに限定し読み取り専用にできます。"
+          },
+          "cloudflareToken": {
+            "label": "Cloudflare APIトークン",
+            "description": "dash.cloudflare.com/profile/api-tokensで、必要な権限だけを付けて作成します。"
+          },
+          "renderKey": {
+            "label": "Render APIキー",
+            "description": "Renderダッシュボードの「Account Settings → API Keys」で作成します。"
+          },
+          "stripeKey": {
+            "label": "Stripeエージェント用APIキー",
+            "description": "Stripeダッシュボードで、必要な権限を付けたエージェント用APIキー（Agentラベル付き）を作成します。2027年1月11日以降、Stripe MCPは通常のシークレットキーを受け付けません。"
+          },
+          "context7Key": {
+            "label": "Context7 APIキー",
+            "description": "context7.com/dashboardで無料で作成できます。"
+          },
+          "exaKey": {
+            "label": "Exa APIキー",
+            "description": "dashboard.exa.ai/api-keysで作成します。空欄の場合は、低い上限の無料検索を使います。"
+          },
+          "firecrawlKey": {
+            "label": "Firecrawl APIキー",
+            "description": "FirecrawlアカウントのAPIキーページで確認します。"
+          },
+          "tinyfishKey": {
+            "label": "TinyFish APIキー",
+            "description": "agent.tinyfish.ai/api-keysで作成します。sk-tinyfish-で始まります。"
+          },
+          "wixKey": {
+            "label": "Wix APIキー",
+            "description": "WixアカウントのオーナーがAPI Keys Managerで作成し、権限とアクセスできるサイトを選びます。"
+          },
+          "wixAccountId": {
+            "label": "WixアカウントID",
+            "description": "サイトを所有するWixアカウントのIDです。"
+          },
+          "metricoolKey": {
+            "label": "Metricool APIキー",
+            "description": "Metricoolの「Account Settings → API」で確認します。Advancedプランが必要な場合があります。"
+          },
+          "windsorKey": {
+            "label": "Windsor.ai APIキー",
+            "description": "onboard.windsor.aiの「API Access」で確認します。"
+          },
+          "vidiqKey": {
+            "label": "vidIQ APIキー",
+            "description": "app.vidiq.com/account/settings/mcpで作成します。キーによる接続は読み取り専用で、動画の公開や編集はできません。"
+          }
+        }
+      },
+      "customLabel": "MCPサーバーの追加を許可する",
+      "customHint": "ワークスペース管理者、プロジェクト管理者、メンバーが各自の設定でMCPサーバーを追加できます。「追加されたMCPサーバーを使う」をオンにしたエージェントだけがこれらのサーバーを使います。",
+      "httpsOnly": "https://のURLのみ使用できます。"
+    },
+    "ownedMcp": {
+      "workspaceTitle": "ワークスペースのMCPサーバー",
+      "workspaceDescription": "ここで追加したサーバーは、追加されたMCPサーバーを許可するエージェントで、ワークスペースのすべてのチャットに使われます。",
+      "projectTitle": "プロジェクトのMCPサーバー",
+      "projectDescription": "ここで追加したサーバーは、追加されたMCPサーバーを許可するエージェントで、このプロジェクトのチャットに使われます。",
+      "userTitle": "あなたのMCPサーバー",
+      "userDescription": "これらのサーバーはあなただけが、メンバーであるすべてのワークスペースで使えます。",
+      "valuesTitle": "フィールドの値",
+      "workspaceValuesHint": "ワークスペース全体で使います。各メンバーはアカウントのAIタブで自分の値を設定できます。",
+      "projectValuesHint": "プロジェクトのすべてのチャットで使います。",
+      "userValuesHint": "あなただけに使います。",
+      "disabled": "インスタンス管理者がMCPサーバーの追加をオフにしています。下のサーバーは現在使われません。",
+      "readOnly": "サーバーの追加、編集、削除はプロジェクト管理者とワークスペース管理者のみ行えます。",
+      "empty": "MCPサーバーはまだありません。",
+      "deleteDescription": "サーバーと保存済みの値はすべて削除されます。元に戻せません。"
     },
     "mcpValues": {
       "saved": "値を保存しました。",
@@ -2599,6 +2732,48 @@
       "revokeDescription": "リンクを開いてもドキュメントは表示されなくなります。この操作は元に戻せません。",
       "revoked": "リンクを取り消しました。",
       "empty": "共有されたドキュメントはまだありません。"
+    },
+    "planner": {
+      "draft": {
+        "label": "AIで入力",
+        "placeholder": "作業項目を一文で説明してください。例：Anさん担当でGoogleログインの不具合を修正、至急、期限は金曜日",
+        "fill": "入力",
+        "filled": "AIが項目を入力しました。作成する前に確認してください。"
+      },
+      "page": {
+        "menu": "AIで作業項目を作成",
+        "title": "ページから作業項目を作成",
+        "description": "AIがページ内のタスクを提案します。作成する前に選択を外したり編集したりできます。",
+        "reading": "AIがページを読んでいます…",
+        "empty": "ページにタスクが見つかりませんでした。",
+        "name": "作業項目名",
+        "create": "{count, plural, other {#件}}の作業項目を作成",
+        "created": "{count, plural, other {#件}}の作業項目を作成しました。",
+        "view": "表示"
+      },
+      "intake": {
+        "triage": "AIで仕分け",
+        "triaging": "AIが仕分けています…",
+        "title": "AIの提案",
+        "suggested": "提案",
+        "apply": "提案を適用",
+        "applied": "提案を適用しました。",
+        "duplicates": "重複の可能性",
+        "markDuplicate": "重複としてマーク",
+        "reply": "送信者への返信",
+        "hide": "提案を隠す"
+      },
+      "cycle": {
+        "review": "AIで振り返り",
+        "title": "サイクル「{name}」の振り返り",
+        "writing": "AIがサイクルを振り返っています…",
+        "rewrite": "書き直す",
+        "saveAsPage": "ページとして保存",
+        "pageTitle": "{name}の振り返り",
+        "saved": "ページとして保存しました。",
+        "openPage": "ページを開く"
+      },
+      "retry": "再試行"
     }
   }
 }

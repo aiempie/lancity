@@ -1,12 +1,14 @@
 import { createMCPClient, type MCPClient } from '@ai-sdk/mcp'
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { aiAgentMcpServers, aiMcpServers, aiMcpValues, workspaceAiAgents } from '@/db/schema/ai'
 import { ServiceError } from '@/server/common/errors'
 import { decryptValue, encryptData } from '@/server/instance/encryption'
+import { getConfigurationValue } from '@/server/instance/instance-value'
 import type { Actor } from '@/types/auth/schema'
 import type {
   AiMcpField,
   AiMcpFieldValue,
+  AiMcpOwnedServers,
   AiMcpScope,
   AiMcpServerFormValues,
   AiMcpServerView,
@@ -18,9 +20,9 @@ import type { LancityDb } from '@/types/database/schema'
 type ServerRow = typeof aiMcpServers.$inferSelect
 
 /** Where a call happens; each level's values override the ones before it. */
-export type McpTarget = { agentId?: number; workspaceId?: number; userId?: number }
+export type McpTarget = { agentId?: number; workspaceId?: number; projectId?: number; userId?: number }
 
-const SCOPE_ORDER: AiMcpScope[] = ['default', 'agent', 'workspace', 'user']
+const SCOPE_ORDER: AiMcpScope[] = ['default', 'agent', 'workspace', 'project', 'user']
 
 const scopeId = (scope: AiMcpScope, target: McpTarget) =>
   scope === 'default'
@@ -29,7 +31,9 @@ const scopeId = (scope: AiMcpScope, target: McpTarget) =>
       ? target.agentId
       : scope === 'workspace'
         ? target.workspaceId
-        : target.userId
+        : scope === 'project'
+          ? target.projectId
+          : target.userId
 
 // ---------------------------------------------------------------- templates and values
 
@@ -54,7 +58,10 @@ async function valueRows(db: LancityDb, serverIds: number[], target: McpTarget) 
     .where(and(inArray(aiMcpValues.serverId, serverIds), or(...levels)))
 }
 
-/** The value of every field for a call: user, then workspace, then agent, then default. Secrets are decrypted. */
+/**
+ * The value of every field for a call: user, then project, then workspace, then agent, then default. Secrets are
+ * decrypted.
+ */
 export async function resolveMcpValues(db: LancityDb, server: Pick<ServerRow, 'id' | 'fields'>, target: McpTarget) {
   const rows = await valueRows(db, [server.id], target)
   const values: Record<string, string> = {}
@@ -163,6 +170,7 @@ export async function listMcpServers(db: LancityDb): Promise<AiMcpServerView[]> 
       agentCount: sql<number>`(select count(*) from ai_agent_mcp_servers a where a.server_id = ai_mcp_servers.id)`
     })
     .from(aiMcpServers)
+    .where(eq(aiMcpServers.ownerScope, 'instance'))
     .orderBy(asc(aiMcpServers.name), asc(aiMcpServers.id))
   return rows.map(row => serverView(row.server, Number(row.agentCount)))
 }
@@ -171,7 +179,7 @@ export async function listMcpServers(db: LancityDb): Promise<AiMcpServerView[]> 
 export async function getMcpServer(db: LancityDb, serverId: number) {
   const server = (await listMcpServers(db)).find(item => item.id === serverId)
   if (!server) throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
-  const [row] = await db.select().from(aiMcpServers).where(eq(aiMcpServers.id, serverId))
+  const [row] = await db.select().from(aiMcpServers).where(instanceServer(serverId))
   return { server, defaults: await valueEditor(db, row, 'default', {}) }
 }
 
@@ -192,10 +200,15 @@ export async function saveMcpServer(
   const [updated] = await db
     .update(aiMcpServers)
     .set(values)
-    .where(eq(aiMcpServers.id, serverId))
+    .where(instanceServer(serverId))
     .returning({ id: aiMcpServers.id })
   if (!updated) throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
-  // Values of fields that no longer exist are dropped.
+  await dropStaleValues(db, serverId, input)
+  return updated.id
+}
+
+/** Values of fields that no longer exist are dropped. */
+async function dropStaleValues(db: LancityDb, serverId: number, input: AiMcpServerFormValues) {
   const keys = input.fields.map(field => field.key)
   await db.delete(aiMcpValues).where(
     and(
@@ -208,12 +221,13 @@ export async function saveMcpServer(
         : undefined
     )
   )
-  return updated.id
 }
 
 export async function deleteMcpServer(db: LancityDb, serverId: number) {
-  await db.delete(aiMcpServers).where(eq(aiMcpServers.id, serverId))
+  await db.delete(aiMcpServers).where(instanceServer(serverId))
 }
+
+const instanceServer = (serverId: number) => and(eq(aiMcpServers.id, serverId), eq(aiMcpServers.ownerScope, 'instance'))
 
 // ---------------------------------------------------------------- connecting
 
@@ -264,10 +278,21 @@ export async function loadMcpTools(
   serverId: number,
   testValues: Record<string, string> = {}
 ): Promise<AiMcpTool[]> {
-  const [server] = await db.select().from(aiMcpServers).where(eq(aiMcpServers.id, serverId))
+  const [server] = await db.select().from(aiMcpServers).where(instanceServer(serverId))
   if (!server) throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
+  return listAndCacheTools(db, server, {}, testValues)
+}
+
+/** Connect with the values of `target` plus `testValues` (not stored) and cache the server's tool list. */
+async function listAndCacheTools(
+  db: LancityDb,
+  server: ServerRow,
+  target: McpTarget,
+  testValues: Record<string, string>
+): Promise<AiMcpTool[]> {
+  const serverId = server.id
   const values = {
-    ...(await resolveMcpValues(db, server, {})),
+    ...(await resolveMcpValues(db, server, target)),
     ...Object.fromEntries(Object.entries(testValues).filter(([, value]) => value))
   }
   const client = await connectMcp(server, values)
@@ -305,13 +330,20 @@ export async function agentMcpEditors(db: LancityDb, agentId: number) {
   return Promise.all(servers.map(({ server }) => valueEditor(db, server, 'agent', { agentId })))
 }
 
-/** Active servers of the agents assigned to a workspace, once each. */
+/** Active instance servers of the agents assigned to a workspace, once each. */
 async function workspaceServers(db: LancityDb, workspaceId: number) {
   const rows = await db
     .selectDistinct({ server: aiMcpServers })
     .from(workspaceAiAgents)
     .innerJoin(aiAgentMcpServers, eq(aiAgentMcpServers.agentId, workspaceAiAgents.agentId))
-    .innerJoin(aiMcpServers, and(eq(aiMcpServers.id, aiAgentMcpServers.serverId), eq(aiMcpServers.isActive, true)))
+    .innerJoin(
+      aiMcpServers,
+      and(
+        eq(aiMcpServers.id, aiAgentMcpServers.serverId),
+        eq(aiMcpServers.isActive, true),
+        eq(aiMcpServers.ownerScope, 'instance')
+      )
+    )
     .where(eq(workspaceAiAgents.workspaceId, workspaceId))
     .orderBy(asc(aiMcpServers.name))
   return rows.map(row => row.server)
@@ -323,13 +355,189 @@ export async function workspaceMcpEditors(db: LancityDb, workspaceId: number) {
   return Promise.all(servers.map(server => valueEditor(db, server, 'workspace', { workspaceId })))
 }
 
-/** Value editors at the member level, for the account AI tab. They apply in every workspace. */
+/**
+ * Value editors at the member level, for the account AI tab: the instance servers of the workspace's agents (they
+ * apply in every workspace) and the servers added in the workspace's settings, so each member can use their own key.
+ */
 export async function memberMcpEditors(db: LancityDb, workspaceId: number, userId: number) {
-  const servers = await workspaceServers(db, workspaceId)
+  const servers = [
+    ...(await workspaceServers(db, workspaceId)),
+    ...((await customMcpEnabled(db))
+      ? await db
+          .select()
+          .from(aiMcpServers)
+          .where(and(ownerCondition({ scope: 'workspace', workspaceId }), eq(aiMcpServers.isActive, true)))
+          .orderBy(asc(aiMcpServers.name))
+      : [])
+  ]
   return Promise.all(servers.map(server => valueEditor(db, server, 'user', { workspaceId, userId })))
 }
 
 /** Whether the server is used by an agent of the workspace (members and workspace admins may only edit those). */
 export async function serverInWorkspace(db: LancityDb, serverId: number, workspaceId: number) {
   return (await workspaceServers(db, workspaceId)).some(server => server.id === serverId)
+}
+
+// ---------------------------------------------------------------- servers added in workspace, project and user settings
+
+/** A place outside the admin console where MCP servers are added, resolved to ids. */
+export type McpOwnerRef =
+  | { scope: 'workspace'; workspaceId: number }
+  | { scope: 'project'; workspaceId: number; projectId: number }
+  | { scope: 'user'; userId: number }
+
+/** `ENABLE_CUSTOM_MCP`: whether servers may be added outside the admin console (on unless an admin turns it off). */
+export async function customMcpEnabled(db: LancityDb) {
+  const [value] = await getConfigurationValue(db, [{ key: 'ENABLE_CUSTOM_MCP', default: '1' }])
+  return value !== '0'
+}
+
+function ownerCondition(owner: McpOwnerRef): SQL {
+  if (owner.scope === 'workspace')
+    return and(
+      eq(aiMcpServers.ownerScope, 'workspace'),
+      eq(aiMcpServers.workspaceId, owner.workspaceId),
+      isNull(aiMcpServers.projectId)
+    )!
+  if (owner.scope === 'project')
+    return and(
+      eq(aiMcpServers.ownerScope, 'project'),
+      eq(aiMcpServers.workspaceId, owner.workspaceId),
+      eq(aiMcpServers.projectId, owner.projectId)
+    )!
+  return and(eq(aiMcpServers.ownerScope, 'user'), eq(aiMcpServers.userId, owner.userId))!
+}
+
+const ownerColumns = (owner: McpOwnerRef) => ({
+  ownerScope: owner.scope,
+  workspaceId: owner.scope === 'user' ? null : owner.workspaceId,
+  projectId: owner.scope === 'project' ? owner.projectId : null,
+  userId: owner.scope === 'user' ? owner.userId : null
+})
+
+/** The level an owner stores its server's values at. */
+export const ownerTarget = (owner: McpOwnerRef): McpTarget =>
+  owner.scope === 'workspace'
+    ? { workspaceId: owner.workspaceId }
+    : owner.scope === 'project'
+      ? { workspaceId: owner.workspaceId, projectId: owner.projectId }
+      : { userId: owner.userId }
+
+/** The owner of a server added outside the admin console, from its row; null for instance servers. */
+export function rowOwner(
+  row: Pick<ServerRow, 'ownerScope' | 'workspaceId' | 'projectId' | 'userId'>
+): McpOwnerRef | null {
+  if (row.ownerScope === 'workspace' && row.workspaceId) return { scope: 'workspace', workspaceId: row.workspaceId }
+  if (row.ownerScope === 'project' && row.workspaceId && row.projectId)
+    return { scope: 'project', workspaceId: row.workspaceId, projectId: row.projectId }
+  if (row.ownerScope === 'user' && row.userId) return { scope: 'user', userId: row.userId }
+  return null
+}
+
+async function ownedServer(db: LancityDb, owner: McpOwnerRef, serverId: number) {
+  const [row] = await db
+    .select()
+    .from(aiMcpServers)
+    .where(and(eq(aiMcpServers.id, serverId), ownerCondition(owner)))
+  if (!row) throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
+  return row
+}
+
+/** A server of any owner by id, for checking who may change its values. */
+export async function getMcpServerRow(db: LancityDb, serverId: number) {
+  const [row] = await db.select().from(aiMcpServers).where(eq(aiMcpServers.id, serverId))
+  if (!row) throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
+  return row
+}
+
+/** The servers of one owner with the values stored at its level. */
+export async function listOwnedMcpServers(
+  db: LancityDb,
+  owner: McpOwnerRef,
+  canEdit: boolean
+): Promise<AiMcpOwnedServers> {
+  const rows = await db
+    .select()
+    .from(aiMcpServers)
+    .where(ownerCondition(owner))
+    .orderBy(asc(aiMcpServers.name), asc(aiMcpServers.id))
+  return {
+    enabled: await customMcpEnabled(db),
+    canEdit,
+    servers: rows.map(row => serverView(row, 0)),
+    editors: await Promise.all(rows.map(row => valueEditor(db, row, owner.scope, ownerTarget(owner))))
+  }
+}
+
+/**
+ * Servers added outside the admin console run with what a workspace admin, project admin or member typed, so only
+ * https URLs are accepted and the switch must be on.
+ */
+async function assertCustomAllowed(db: LancityDb, input?: AiMcpServerFormValues) {
+  if (!(await customMcpEnabled(db)))
+    throw new ServiceError(403, 'AI_CUSTOM_MCP_DISABLED', 'Adding MCP servers is turned off')
+  if (input && !/^https:\/\//.test(input.url))
+    throw new ServiceError(400, 'AI_MCP_HTTPS_REQUIRED', 'The MCP server URL must start with https://')
+}
+
+/** Create (`serverId` null) or update a server of one owner. Returns its id. */
+export async function saveOwnedMcpServer(
+  db: LancityDb,
+  actor: Actor,
+  owner: McpOwnerRef,
+  serverId: number | null,
+  input: AiMcpServerFormValues
+) {
+  await assertCustomAllowed(db, input)
+  const values = { ...input, updatedById: actor.userId }
+  if (serverId === null) {
+    const [created] = await db
+      .insert(aiMcpServers)
+      .values({ ...values, ...ownerColumns(owner), createdById: actor.userId })
+      .returning({ id: aiMcpServers.id })
+    return created.id
+  }
+  await ownedServer(db, owner, serverId)
+  await db.update(aiMcpServers).set(values).where(eq(aiMcpServers.id, serverId))
+  await dropStaleValues(db, serverId, input)
+  return serverId
+}
+
+export async function deleteOwnedMcpServer(db: LancityDb, owner: McpOwnerRef, serverId: number) {
+  await ownedServer(db, owner, serverId)
+  await db.delete(aiMcpServers).where(eq(aiMcpServers.id, serverId))
+}
+
+/** List and cache the tools of a server of one owner, with the owner's values plus `testValues`. */
+export async function loadOwnedMcpTools(
+  db: LancityDb,
+  owner: McpOwnerRef,
+  serverId: number,
+  testValues: Record<string, string> = {}
+) {
+  await assertCustomAllowed(db)
+  return listAndCacheTools(db, await ownedServer(db, owner, serverId), ownerTarget(owner), testValues)
+}
+
+/**
+ * Active servers added outside the admin console that a chat reaches: the workspace's, the chat project's and, when
+ * `withUser`, the member's own. Empty when the switch is off.
+ */
+export async function customMcpServersFor(
+  db: LancityDb,
+  call: { workspaceId: number; projectId: number | null; userId: number; withUser: boolean }
+) {
+  if (!(await customMcpEnabled(db))) return []
+  const owners: McpOwnerRef[] = [
+    { scope: 'workspace', workspaceId: call.workspaceId },
+    ...(call.projectId
+      ? [{ scope: 'project' as const, workspaceId: call.workspaceId, projectId: call.projectId }]
+      : []),
+    ...(call.withUser ? [{ scope: 'user' as const, userId: call.userId }] : [])
+  ]
+  return db
+    .select()
+    .from(aiMcpServers)
+    .where(and(eq(aiMcpServers.isActive, true), or(...owners.map(ownerCondition))))
+    .orderBy(asc(aiMcpServers.id))
 }

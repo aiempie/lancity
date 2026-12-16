@@ -14,7 +14,8 @@ export function SettingsNav({ slug, projectId }: { slug: string; projectId: numb
     { href: linkto.projectSettings(slug, projectId, 'members'), label: t('members') },
     { href: linkto.projectSettings(slug, projectId, 'states'), label: t('states') },
     { href: linkto.projectSettings(slug, projectId, 'labels'), label: t('labels') },
-    { href: linkto.projectSettings(slug, projectId, 'estimates'), label: t('estimates') }
+    { href: linkto.projectSettings(slug, projectId, 'estimates'), label: t('estimates') },
+    { href: linkto.projectSettings(slug, projectId, 'ai'), label: t('ai') }
   ]
   return (
     <nav aria-label={t('title')} className='flex shrink-0 gap-1 overflow-x-auto md:w-48 md:flex-col'>

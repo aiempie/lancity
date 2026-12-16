@@ -3,6 +3,7 @@
 import { PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
+import { CycleReviewButton } from '@/components/ai/planner/cycle-review'
 import { useIssueView } from '@/components/issue/view-context'
 import { OptionPicker, useDayLabel } from '@/components/issue/pickers'
 import { Button } from '@/components/ui/button'
@@ -63,6 +64,7 @@ export function CycleSummary({ cycle }: { cycle: CycleView }) {
               }
             />
           )}
+          <CycleReviewButton slug={slug} projectId={project.id} cycleId={cycle.id} cycleName={cycle.name} />
           <Button size='sm' variant='secondary' onClick={() => setEditing(true)}>
             <PencilSimpleIcon />
             {tc('edit')}

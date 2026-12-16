@@ -1,10 +1,12 @@
 'use client'
 
 import {
+  CheckIcon,
   CheckSquareOffsetIcon,
   CloudCheckIcon,
   CloudSlashIcon,
   FileTextIcon,
+  PencilSimpleIcon,
   SpinnerGapIcon
 } from '@phosphor-icons/react'
 import dynamic from 'next/dynamic'
@@ -13,6 +15,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { CollaborationState, TEmbedConfig, TMentionHandler, TUserDetails } from '@/components/editor'
 import { StateGroupIcon } from '@/components/issue/icons'
 import { useMemberMentions, useMemberMetaData } from '@/components/issue/description-editor'
+import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/custom/link'
 import {
   PageBackButton,
@@ -65,7 +68,10 @@ type PageEditorProps = {
   projectIdentifier: string
   /** The page: its id, and its access for the sub pages created from it. */
   page: Pick<PageListItem, 'id' | 'access'>
+  /** The user may edit the page (not locked, not archived, enough rights). */
   editable: boolean
+  /** Open in edit mode (`?edit=1`, a page just created). Otherwise the page opens read only. */
+  initialEditing?: boolean
   /** The user may create pages in the project (sub pages included). */
   canCreatePages: boolean
   user: { id: number; name: string }
@@ -104,7 +110,8 @@ function PageEditorContent({
   projectId,
   projectIdentifier,
   page,
-  editable,
+  editable: canEdit,
+  initialEditing = false,
   canCreatePages,
   user,
   members,
@@ -115,6 +122,10 @@ function PageEditorContent({
 }: PageEditorProps) {
   const t = useTranslations('page')
   const pageId = page.id
+  // The page opens read only (text can be selected, links and mentions open); the pencil turns editing on and the
+  // check turns it off. Changes sync live, so leaving edit mode saves nothing extra.
+  const [editing, setEditing] = useState(initialEditing && canEdit)
+  const editable = canEdit && editing
   const { latest } = usePageLinks()
   const { create: createChild } = useCreateChildPage(page, user.id)
   useRestorePageScroll(pageId)
@@ -212,12 +223,35 @@ function PageEditorContent({
   return (
     // `page-content-container` is the id the editor CSS centres the title and blocks in.
     <div id='page-content-container' className='relative min-h-0 flex-1 overflow-y-auto pb-24'>
-      {/* Back on the left and the sync status on the right, both staying at the top while the page scrolls. */}
+      {/* Back on the left; the sync status and the edit toggle on the right; all stay at the top while the page scrolls. */}
       <div className='pointer-events-none sticky top-0 z-10 flex items-center justify-between gap-2 px-2 py-1'>
         <span className='pointer-events-auto'>
           <PageBackButton slug={slug} projectId={projectId} pageId={pageId} from={back.from} parent={back.parent} />
         </span>
-        <ConnectionStatus state={state} />
+        <span className='pointer-events-auto flex items-center gap-1'>
+          <ConnectionStatus state={state} />
+          {canEdit &&
+            (editing ? (
+              <Button
+                size='icon-sm'
+                aria-label={t('finishEditing')}
+                title={t('finishEditing')}
+                onClick={() => setEditing(false)}
+              >
+                <CheckIcon />
+              </Button>
+            ) : (
+              <Button
+                size='icon-sm'
+                variant='secondary'
+                aria-label={t('editPage')}
+                title={t('editPage')}
+                onClick={() => setEditing(true)}
+              >
+                <PencilSimpleIcon />
+              </Button>
+            ))}
+        </span>
       </div>
       {url && (
         <CollaborativeDocumentEditor
@@ -237,7 +271,7 @@ function PageEditorContent({
           aiHandler={aiHandler}
         />
       )}
-      <SubPages parent={page} userId={user.id} canCreate={editable && canCreatePages} />
+      <SubPages parent={page} userId={user.id} canCreate={canEdit && canCreatePages} />
       <PageBacklinks pages={backlinks} />
     </div>
   )

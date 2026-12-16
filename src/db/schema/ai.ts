@@ -17,6 +17,7 @@ import type {
   AiDocumentKind,
   AiMcpField,
   AiMcpHeader,
+  AiMcpOwnerScope,
   AiMcpScope,
   AiMcpTool,
   AiMcpTransport,
@@ -102,6 +103,8 @@ export const aiAgents = sqliteTable('ai_agents', {
   functions: text('functions', { mode: 'json' }).$type<string[]>().notNull().default([]),
   /** The model the agent makes images with in chat (`generate_image`); null means it cannot make images. */
   imageModelId: integer('image_model_id').references((): AnySQLiteColumn => aiModels.id, { onDelete: 'set null' }),
+  /** Whether the agent also gets the MCP servers added in workspace, project and user settings. */
+  allowCustomMcp: integer('allow_custom_mcp', { mode: 'boolean' }).notNull().default(false),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0)
 })
@@ -246,6 +249,10 @@ export const aiAgentSkills = sqliteTable(
  * Remote MCP servers (Streamable HTTP or SSE). `url` and header values may hold `{{field}}` placeholders for the
  * fields the admin declares; their values come from `ai_mcp_values`. `tools` caches the server's tool list from the
  * last "load tools", for choosing tools per agent.
+ *
+ * `owner_scope` says who added the server: `instance` servers are added by instance admins and linked to agents;
+ * `workspace`, `project` and `user` servers are added in those settings (owner in `workspace_id`, `project_id` with
+ * its `workspace_id`, or `user_id`) and reach every agent that allows them.
  */
 export const aiMcpServers = sqliteTable(
   'ai_mcp_servers',
@@ -253,6 +260,10 @@ export const aiMcpServers = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     ...auditTimestamps(),
     ...auditUsers(),
+    ownerScope: text('owner_scope').$type<AiMcpOwnerScope>().notNull().default('instance'),
+    workspaceId: integer('workspace_id').references((): AnySQLiteColumn => workspaces.id, { onDelete: 'cascade' }),
+    projectId: integer('project_id').references((): AnySQLiteColumn => projects.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').references((): AnySQLiteColumn => user.id, { onDelete: 'cascade' }),
     name: text('name', { length: 255 }).notNull(),
     description: text('description').notNull().default(''),
     transport: text('transport').$type<AiMcpTransport>().notNull().default('http'),
@@ -266,13 +277,14 @@ export const aiMcpServers = sqliteTable(
   table => [
     check('ai_mcp_servers_headers_json', sql`json_valid(${table.headers})`),
     check('ai_mcp_servers_fields_json', sql`json_valid(${table.fields})`),
-    check('ai_mcp_servers_tools_json', sql`json_valid(${table.tools})`)
+    check('ai_mcp_servers_tools_json', sql`json_valid(${table.tools})`),
+    index('ai_mcp_servers_owner_idx').on(table.ownerScope, table.workspaceId, table.projectId, table.userId)
   ]
 )
 
 /**
- * Values of an MCP server's fields at one level: `default` (scope_id 0), an `agent`, a `workspace` or a `user`.
- * A call uses the most specific value: user, then workspace, then agent, then default. Secret fields are encrypted
+ * Values of an MCP server's fields at one level: `default` (scope_id 0), an `agent`, a `workspace`, a `project` or a
+ * `user`. A call uses the most specific value: user, then project, then workspace, then agent, then default. Secret fields are encrypted
  * with `INSTANCE_ENCRYPTION_KEY`.
  */
 export const aiMcpValues = sqliteTable(

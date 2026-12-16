@@ -1,19 +1,27 @@
 'use client'
 
-import { BellSimpleIcon, LockIcon, SlidersHorizontalIcon, SparkleIcon, UserCircleIcon } from '@phosphor-icons/react'
+import {
+  BellSimpleIcon,
+  LockIcon,
+  PlugsConnectedIcon,
+  SlidersHorizontalIcon,
+  SparkleIcon,
+  UserCircleIcon
+} from '@phosphor-icons/react'
 import { useTranslations } from 'next-intl'
 import { useRef, type ReactNode } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { AiTab } from './ai-tab'
+import { McpTab } from './mcp-tab'
 import { NotificationsTab } from './notifications-tab'
 import { PreferencesTab } from './preferences-tab'
 import { ProfileTab } from './profile-tab'
 import { SecurityTab } from './security-tab'
 import type { SidebarUser } from '@/types/workspace/schema'
 
-export const ACCOUNT_SETTINGS_TABS = ['profile', 'preferences', 'notifications', 'security', 'ai'] as const
+export const ACCOUNT_SETTINGS_TABS = ['profile', 'preferences', 'notifications', 'security', 'ai', 'mcp'] as const
 export type AccountSettingsTab = (typeof ACCOUNT_SETTINGS_TABS)[number]
 
 const TAB_ICONS: Record<AccountSettingsTab, ReactNode> = {
@@ -21,7 +29,8 @@ const TAB_ICONS: Record<AccountSettingsTab, ReactNode> = {
   preferences: <SlidersHorizontalIcon />,
   notifications: <BellSimpleIcon />,
   security: <LockIcon />,
-  ai: <SparkleIcon />
+  ai: <SparkleIcon />,
+  mcp: <PlugsConnectedIcon />
 }
 
 /**
@@ -35,7 +44,7 @@ export function AccountSettingsDialog({
   workspaceSlug
 }: {
   user: SidebarUser
-  /** The workspace the dialog opened from; the AI tab shows its agents. Without it the AI tab is hidden. */
+  /** The workspace the dialog opened from; the AI and MCP tabs show its agents and servers. Without it they are hidden. */
   workspaceSlug?: string
   /** The open tab, or `null` while the dialog is closed. Kept in memory only: a reload closes it. */
   tab: AccountSettingsTab | null
@@ -43,7 +52,7 @@ export function AccountSettingsDialog({
 }) {
   const t = useTranslations('accountSettings')
   const active = useRef<HTMLButtonElement>(null)
-  const tabs = ACCOUNT_SETTINGS_TABS.filter(item => item !== 'ai' || workspaceSlug)
+  const tabs = ACCOUNT_SETTINGS_TABS.filter(item => (item !== 'ai' && item !== 'mcp') || workspaceSlug)
 
   return (
     <Dialog open={tab !== null} onOpenChange={open => !open && onTabChange(null)}>
@@ -92,12 +101,17 @@ export function AccountSettingsDialog({
             </div>
           </div>
           {tabs.map(item => (
-            <TabsContent key={item} value={item} className='min-h-0 min-w-0 overflow-y-auto p-6 md:p-8'>
+            <TabsContent
+              key={item}
+              value={item}
+              className='scrollbar-sm min-h-0 min-w-0 overflow-y-auto [scrollbar-gutter:stable] p-6 md:p-8'
+            >
               {item === 'profile' && <ProfileTab user={user} />}
               {item === 'preferences' && <PreferencesTab />}
               {item === 'notifications' && <NotificationsTab />}
               {item === 'security' && <SecurityTab />}
               {item === 'ai' && workspaceSlug && <AiTab workspaceSlug={workspaceSlug} />}
+              {item === 'mcp' && workspaceSlug && <McpTab workspaceSlug={workspaceSlug} />}
             </TabsContent>
           ))}
         </Tabs>

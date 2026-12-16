@@ -108,7 +108,9 @@
     "slackUserNotFound": "No Slack member has your email address.",
     "emailUnchanged": "The new email must differ from your current email.",
     "emailTaken": "Another account already uses this email.",
-    "emailCodeInvalid": "The code is wrong or has expired. Try again."
+    "emailCodeInvalid": "The code is wrong or has expired. Try again.",
+    "aiMcpHttpsRequired": "The MCP server URL must start with https://.",
+    "aiCustomMcpDisabled": "An instance admin has turned off adding MCP servers."
   },
   "editor": {
     "emojiPicker": {
@@ -532,7 +534,8 @@
         "title": "Intake",
         "description": "Receive work items from outside and triage them."
       }
-    }
+    },
+    "ai": "AI"
   },
   "issue": {
     "stateGroup": {
@@ -902,7 +905,9 @@
     "subPagesCount": "{count, plural, one {# sub page} other {# sub pages}}",
     "createSubPage": "New sub page",
     "backTo": "Back to {name}",
-    "backToList": "Back to pages"
+    "backToList": "Back to pages",
+    "editPage": "Edit page",
+    "finishEditing": "Done"
   },
   "invitation": {
     "title": "Invitations",
@@ -1714,7 +1719,8 @@
       "preferences": "Preferences",
       "notifications": "Notifications",
       "security": "Security",
-      "ai": "AI"
+      "ai": "AI",
+      "mcp": "MCP"
     },
     "profile": {
       "firstName": "First name",
@@ -1999,7 +2005,7 @@
       "description": "{type} models and the price of each.",
       "search": "Search models",
       "fetchPrices": "Fetch prices",
-      "fetchPricesHint": "Fetch prices looks up public prices on models.dev and only fills in the fields; nothing is saved yet. \"Automatic\" uses this provider first, then tries OpenAI, Anthropic and Google AI. For a proxy with its own prices, pick a specific source. IDs with a prefix such as \"codex/\" are still found; enter a catalog ID only when the name is entirely different.",
+      "fetchPricesHint": "Fills in public prices from models.dev; nothing is saved yet. Pick a specific source for a proxy with its own prices.",
       "priceSource": "Price source",
       "searchSource": "Search models.dev providers",
       "sourceAuto": "Automatic",
@@ -2029,22 +2035,17 @@
       "editTitle": "Edit model",
       "addTitle": "Add model",
       "modelId": "Model ID",
-      "modelIdHint": "Exactly the ID the provider's API uses.",
       "label": "Display name",
       "contextWindow": "Context window (tokens)",
-      "contextWindowHint": "The most input tokens the model accepts. Blank uses {tokens, number} tokens. \"Fetch prices\" also fills it in.",
       "contextWindowShort": "Context",
       "contextWindowDefault": "Default (not set)",
       "imagePrice": "Price per image (USD)",
-      "imagePriceHint": "Used when an agent makes images with this model. Blank is free.",
       "tiers": "Context length pricing",
-      "tiersHint": "Applies once input tokens reach the amount entered. Blank fields use the base price.",
       "addTier": "Add tier",
       "tierFrom": "From input tokens",
       "removeTier": "Remove tier",
       "supportsTools": "Supports tool calls",
       "supportsWebSearch": "Supports web search",
-      "supportsWebSearchHint": "Uses the provider's own web search: OpenAI and OpenAI-compatible endpoints through the Responses API (the endpoint must serve /responses), Anthropic and Google. Turn it on only for models that support it.",
       "webSearchBadge": "Web search",
       "activeLabel": "Model on",
       "importTitle": "Import models from API",
@@ -2132,7 +2133,9 @@
       "needsApproval": "Needs approval",
       "noToolList": "The tool list isn't loaded yet. Open the MCP server's page and click Load tools.",
       "agentMcpValues": "Agent MCP values",
-      "agentMcpValuesHint": "Override the server defaults for every workspace that uses this agent. Save the agent before changing its servers."
+      "agentMcpValuesHint": "Override the server defaults for every workspace that uses this agent. Save the agent before changing its servers.",
+      "customMcpLabel": "Use added MCP servers",
+      "customMcpHint": "The agent also gets every tool of the MCP servers added in workspace, project and account settings. Tools not marked read only still need approval."
     },
     "usage": {
       "title": "AI usage",
@@ -2170,12 +2173,14 @@
       "slots": {
         "chat": "Chat",
         "writer": "Writing",
-        "issue-summary": "Work item summary"
+        "issue-summary": "Work item summary",
+        "planner": "Plan work items"
       },
       "slotHints": {
         "chat": "The AI chat page.",
         "writer": "Continue or edit text in the editor.",
-        "issue-summary": "The summary button on a work item."
+        "issue-summary": "The summary button on a work item.",
+        "planner": "Create work items from a sentence or a page, triage intake requests, review cycles."
       },
       "agent": "Agent for {place}",
       "model": "Model for {place}",
@@ -2186,6 +2191,8 @@
       "notifyUnsupported": "This browser doesn't support notifications.",
       "instructionsTitle": "Custom instructions",
       "instructionsDescription": "Tell the AI about yourself and how you want replies. Applies to chat in every workspace, after the instructions an admin set for the agent.",
+      "mcpTabTitle": "MCP servers",
+      "mcpTabDescription": "Connect outside tools to AI: fill in your own values for the servers you can use, and add servers of your own.",
       "mcpTitle": "Your MCP settings",
       "mcpDescription": "Your own values, such as a personal token. They apply in every workspace and win over shared values."
     },
@@ -2286,7 +2293,133 @@
       "approval": "When called",
       "readOnly": "Read only",
       "needsApproval": "Needs approval",
-      "noTools": "No tools yet."
+      "noTools": "No tools yet.",
+      "presets": {
+        "title": "MCP server presets",
+        "hint": "Ready-made setups for common MCP servers. Choose \"Use preset\" to open the form with the URL, headers and fields filled in.",
+        "search": "Search presets",
+        "use": "Use preset",
+        "applied": "Filled in from the {name} preset. You can still change it before saving.",
+        "docs": "Read the {name} MCP server docs",
+        "github": "Repositories, issues, pull requests and more on GitHub.",
+        "linear": "Issues, projects and documents in Linear.",
+        "atlassian": "Jira, Confluence, Bitbucket and other Atlassian Cloud apps.",
+        "notion": "Search, read and create Notion pages and databases.",
+        "slack": "Search, read and send Slack messages and canvases.",
+        "supabase": "Manage Supabase projects and query their databases.",
+        "cloudflare": "Call the Cloudflare API to manage Workers, DNS and other resources.",
+        "render": "View and manage services, logs and databases on Render.",
+        "stripe": "Stripe customers, payments, invoices and docs.",
+        "context7": "Up-to-date docs and code examples for programming libraries.",
+        "exa": "Web search for AI agents.",
+        "firecrawl": "Search, scrape and extract web data.",
+        "tinyfish": "Search, fetch pages and run automated web tasks.",
+        "wix": "Manage Wix sites, content and stores.",
+        "metricool": "Analyze and schedule social media posts.",
+        "windsor": "Marketing reports and ad management.",
+        "vidiq": "YouTube channel analytics, video ideas and keywords.",
+        "fields": {
+          "githubToken": {
+            "label": "GitHub personal access token",
+            "description": "Create one at github.com/settings/personal-access-tokens with access to the repositories you need. Best set by each user with their own token."
+          },
+          "githubToolsets": {
+            "label": "Toolsets",
+            "description": "Toolsets to turn on, separated by commas, for example repos,issues,pull_requests. Leave empty for the default set."
+          },
+          "githubReadonly": {
+            "label": "Read only",
+            "description": "Enter true to turn on only the tools that read data. Leave empty to turn on write tools too."
+          },
+          "linearKey": {
+            "label": "Linear API key",
+            "description": "Create one in Linear under Settings → Security & access. A key with only the Read permission can only read data."
+          },
+          "atlassianAuth": {
+            "label": "Authorization value",
+            "description": "Enter \"Basic \" followed by the base64 of email:api_token, or \"Bearer \" followed by a service account key. An organization admin must turn on API token authentication for Rovo MCP."
+          },
+          "notionToken": {
+            "label": "Notion MCP token",
+            "description": "A workspace owner creates it with \"New MCP token\" in the Notion Developer portal. Business and Enterprise plans only."
+          },
+          "slackToken": {
+            "label": "Slack user token",
+            "description": "The User OAuth Token (xoxp-…) of an internal Slack app, from its OAuth & Permissions page. The app needs user scopes such as search:read.public, channels:history and chat:write."
+          },
+          "supabaseToken": {
+            "label": "Supabase personal access token",
+            "description": "Create one at supabase.com/dashboard/account/tokens. Add ?project_ref=PROJECT_REF&read_only=true to the URL to limit it to one project, read only."
+          },
+          "cloudflareToken": {
+            "label": "Cloudflare API token",
+            "description": "Create one at dash.cloudflare.com/profile/api-tokens with only the permissions you need."
+          },
+          "renderKey": {
+            "label": "Render API key",
+            "description": "Create one under Account Settings → API Keys in the Render dashboard."
+          },
+          "stripeKey": {
+            "label": "Stripe agent API key",
+            "description": "Create an agent API key (marked Agent) in the Stripe Dashboard with the permissions you need. From January 11, 2027, Stripe MCP no longer accepts regular secret keys."
+          },
+          "context7Key": {
+            "label": "Context7 API key",
+            "description": "Create one for free at context7.com/dashboard."
+          },
+          "exaKey": {
+            "label": "Exa API key",
+            "description": "Create one at dashboard.exa.ai/api-keys. Leave empty to use free search at a low rate limit."
+          },
+          "firecrawlKey": {
+            "label": "Firecrawl API key",
+            "description": "Find it on the API keys page of your Firecrawl account."
+          },
+          "tinyfishKey": {
+            "label": "TinyFish API key",
+            "description": "Create one at agent.tinyfish.ai/api-keys. It starts with sk-tinyfish-."
+          },
+          "wixKey": {
+            "label": "Wix API key",
+            "description": "The Wix account owner creates it in the API Keys Manager, choosing its permissions and the sites it can reach."
+          },
+          "wixAccountId": {
+            "label": "Wix account ID",
+            "description": "ID of the Wix account that owns the sites."
+          },
+          "metricoolKey": {
+            "label": "Metricool API key",
+            "description": "Find it under Account Settings → API in Metricool. May need the Advanced plan."
+          },
+          "windsorKey": {
+            "label": "Windsor.ai API key",
+            "description": "Find it at onboard.windsor.ai under API Access."
+          },
+          "vidiqKey": {
+            "label": "vidIQ API key",
+            "description": "Create one at app.vidiq.com/account/settings/mcp. A key connection is read only and can’t publish or edit videos."
+          }
+        }
+      },
+      "customLabel": "Allow adding MCP servers",
+      "customHint": "Workspace admins, project admins and members can add MCP servers in their settings. Only agents with \"Use added MCP servers\" on get these servers.",
+      "httpsOnly": "Only https:// URLs are accepted."
+    },
+    "ownedMcp": {
+      "workspaceTitle": "Workspace MCP servers",
+      "workspaceDescription": "Servers added here work in every chat in the workspace, with agents that allow added MCP servers.",
+      "projectTitle": "Project MCP servers",
+      "projectDescription": "Servers added here work in this project’s chats, with agents that allow added MCP servers.",
+      "userTitle": "Your MCP servers",
+      "userDescription": "Only you can use these servers, in every workspace you’re a member of.",
+      "valuesTitle": "Field values",
+      "workspaceValuesHint": "Used for the whole workspace. Each member can set their own values in the AI tab of their account.",
+      "projectValuesHint": "Used in every chat in the project.",
+      "userValuesHint": "Used only for you.",
+      "disabled": "An instance admin has turned off adding MCP servers. The servers below aren’t used for now.",
+      "readOnly": "Only project admins and workspace admins can add, edit or delete servers.",
+      "empty": "No MCP servers yet.",
+      "deleteDescription": "The server and all its saved values are deleted. This can’t be undone."
     },
     "mcpValues": {
       "saved": "Values saved.",
@@ -2599,6 +2732,48 @@
       "revokeDescription": "People who open the link will no longer see the document. This cannot be undone.",
       "revoked": "Link revoked.",
       "empty": "No documents have been shared yet."
+    },
+    "planner": {
+      "draft": {
+        "label": "Fill in with AI",
+        "placeholder": "Describe the work item in one sentence, e.g. Fix Google sign-in for An, urgent, due Friday",
+        "fill": "Fill in",
+        "filled": "AI filled in the fields. Check them before you create the work item."
+      },
+      "page": {
+        "menu": "Create work items with AI",
+        "title": "Create work items from the page",
+        "description": "AI proposes the tasks it finds in the page. Unselect or edit them before you create them.",
+        "reading": "AI is reading the page…",
+        "empty": "No tasks found in the page.",
+        "name": "Work item name",
+        "create": "Create {count, plural, one {# work item} other {# work items}}",
+        "created": "Created {count, plural, one {# work item} other {# work items}}.",
+        "view": "View"
+      },
+      "intake": {
+        "triage": "Triage with AI",
+        "triaging": "AI is triaging…",
+        "title": "AI suggestions",
+        "suggested": "Suggested",
+        "apply": "Apply suggestions",
+        "applied": "Suggestions applied.",
+        "duplicates": "Possible duplicates",
+        "markDuplicate": "Mark as duplicate",
+        "reply": "Reply to the sender",
+        "hide": "Hide suggestions"
+      },
+      "cycle": {
+        "review": "Review with AI",
+        "title": "Review of cycle {name}",
+        "writing": "AI is reviewing the cycle…",
+        "rewrite": "Write again",
+        "saveAsPage": "Save as page",
+        "pageTitle": "Review of {name}",
+        "saved": "Saved as a page.",
+        "openPage": "Open page"
+      },
+      "retry": "Retry"
     }
   }
 }

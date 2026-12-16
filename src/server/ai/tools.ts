@@ -1,6 +1,6 @@
 import type { MCPClient } from '@ai-sdk/mcp'
 import { generateImage, tool, type ToolSet } from 'ai'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   aiAgentMcpServers,
@@ -12,6 +12,7 @@ import {
   aiSkills,
   workspaceAiAgents
 } from '@/db/schema/ai'
+import { workspaceMembers } from '@/db/schema/workspace'
 import { storeChatFile } from '@/server/ai/files'
 import { admitCall, type MeterContext } from '@/server/ai/metering'
 import { usdToPico } from '@/server/ai/money'
@@ -20,10 +21,11 @@ import { getEnv } from '@/server/common/env'
 import { decryptValue } from '@/server/instance/encryption'
 import { skillCommands } from '@/lib/ai/commands'
 import { AI_FUNCTIONS, type AiFunctionContext } from '@/server/ai/functions'
-import { connectMcp, missingFields, resolveMcpValues } from '@/server/ai/mcp'
+import { connectMcp, customMcpServersFor, missingFields, resolveMcpValues, rowOwner } from '@/server/ai/mcp'
 import { aiChartSchema, type AiApprovalMode } from '@/types/ai/schema'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 /** What `streamText` / `generateText` need for an agent's tools. Close the MCP clients when the call ends. */
 export type AgentTools = {
@@ -128,7 +130,9 @@ const toolName = (prefix: string, name: string) => `${prefix}__${name}`.replace(
 /**
  * The tools an agent may use for one member in one workspace: its Lancity functions, a `load_skill` tool for its
  * skills, and the allowed tools of its MCP servers with field values resolved for this agent, workspace and member.
- * A server whose required values are missing, or that cannot be reached, is left out and named in `instructions`.
+ * An agent that allows it also gets every tool of the servers added in the workspace's settings, the chat project's
+ * settings and (for members, not guests) the member's own settings. A server whose required values are missing, or
+ * that cannot be reached, is left out and named in `instructions`.
  */
 export async function buildAgentTools(
   db: LancityDb,
@@ -137,7 +141,11 @@ export async function buildAgentTools(
 ): Promise<AgentTools> {
   const [[agent], skills, servers] = await Promise.all([
     db
-      .select({ functions: aiAgents.functions, imageModelId: aiAgents.imageModelId })
+      .select({
+        functions: aiAgents.functions,
+        imageModelId: aiAgents.imageModelId,
+        allowCustomMcp: aiAgents.allowCustomMcp
+      })
       .from(aiAgents)
       .where(eq(aiAgents.id, call.agentId)),
     db
@@ -149,7 +157,14 @@ export async function buildAgentTools(
     db
       .select({ server: aiMcpServers, allowed: aiAgentMcpServers.tools })
       .from(aiAgentMcpServers)
-      .innerJoin(aiMcpServers, and(eq(aiMcpServers.id, aiAgentMcpServers.serverId), eq(aiMcpServers.isActive, true)))
+      .innerJoin(
+        aiMcpServers,
+        and(
+          eq(aiMcpServers.id, aiAgentMcpServers.serverId),
+          eq(aiMcpServers.isActive, true),
+          eq(aiMcpServers.ownerScope, 'instance')
+        )
+      )
       .where(eq(aiAgentMcpServers.agentId, call.agentId))
       .orderBy(asc(aiMcpServers.id))
   ])
@@ -202,11 +217,23 @@ export async function buildAgentTools(
     )
   }
 
-  for (const { server, allowed } of servers) {
+  const custom = agent?.allowCustomMcp
+    ? await customMcpServersFor(db, {
+        workspaceId: call.workspaceId,
+        projectId: call.projectId,
+        userId: actor.userId,
+        withUser: (await memberRole(db, call.workspaceId, actor.userId)) >= EUserRole.MEMBER
+      })
+    : []
+  const all = [...servers, ...custom.map(server => ({ server, allowed: { all: true, names: [] as string[] } }))]
+  const prefixes = new Set<string>()
+  for (const { server, allowed } of all) {
     try {
+      const owner = rowOwner(server)
       const values = await resolveMcpValues(db, server, {
         agentId: call.agentId,
         workspaceId: call.workspaceId,
+        projectId: owner?.scope === 'project' ? owner.projectId : undefined,
         userId: actor.userId
       })
       if (missingFields(server.fields, values).length) {
@@ -216,11 +243,14 @@ export async function buildAgentTools(
       const client = await connectMcp(server, values)
       clients.push(client)
       const remote = await client.tools()
-      const prefix =
+      const base =
         server.name
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, '_')
           .replace(/^_|_$/g, '') || `mcp${server.id}`
+      // Two servers with the same name (an admin's GitHub and a member's) must not overwrite each other's tools.
+      const prefix = prefixes.has(base) ? `${base}_${server.id}` : base
+      prefixes.add(prefix)
       for (const [name, item] of Object.entries(remote)) {
         if (!allowed.all && !allowed.names.includes(name)) continue
         const key = toolName(prefix, name)
@@ -247,6 +277,22 @@ export async function buildAgentTools(
       await Promise.all(clients.map(client => client.close().catch(() => undefined)))
     }
   }
+}
+
+/** The member's active role in the workspace, 0 when they are not a member. */
+async function memberRole(db: LancityDb, workspaceId: number, userId: number) {
+  const [row] = await db
+    .select({ role: workspaceMembers.role })
+    .from(workspaceMembers)
+    .where(
+      and(
+        eq(workspaceMembers.workspaceId, workspaceId),
+        eq(workspaceMembers.memberId, userId),
+        eq(workspaceMembers.isActive, true),
+        isNull(workspaceMembers.deletedAt)
+      )
+    )
+  return row?.role ?? 0
 }
 
 /**

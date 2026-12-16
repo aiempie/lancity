@@ -10,9 +10,8 @@ import { AiInstructions } from '@/components/account/ai-instructions'
 import { NOTIFY_KEY } from '@/components/ai/chat/notify'
 import { Switch } from '@/components/ui/switch'
 import { useStoredChoice } from '@/hooks/use-stored-choice'
-import { McpValuesEditor } from '@/components/ai/mcp-values-editor'
-import { getMemberAiOptionsAction, getMemberMcpEditorsAction, saveAiPreferenceAction } from '@/server/web/actions/ai'
-import { AI_SLOTS, type AiMcpValueEditor, type AiMemberOptions, type AiSlot } from '@/types/ai/schema'
+import { getMemberAiOptionsAction, saveAiPreferenceAction } from '@/server/web/actions/ai'
+import { AI_SLOTS, type AiMemberOptions, type AiSlot } from '@/types/ai/schema'
 
 /**
  * AI tab: for each place that uses AI (chat, writing, work item summaries), the agent and model this member uses in
@@ -22,12 +21,9 @@ export function AiTab({ workspaceSlug }: { workspaceSlug: string }) {
   const t = useTranslations('ai.member')
   const { pending, run } = useServerAction()
   const [options, setOptions] = useState<AiMemberOptions | null>(null)
-  const [mcpEditors, setMcpEditors] = useState<AiMcpValueEditor[]>([])
 
   useEffect(() => {
     run(() => getMemberAiOptionsAction(workspaceSlug), setOptions)
-    // Loaded apart from `run`, which allows one pending action at a time.
-    void getMemberMcpEditorsAction(workspaceSlug).then(result => result.ok && setMcpEditors(result.data))
     // Load once per workspace.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceSlug])
@@ -102,19 +98,6 @@ export function AiTab({ workspaceSlug }: { workspaceSlug: string }) {
         </div>
         <AiInstructions />
       </section>
-      {mcpEditors.some(editor => editor.fields.length) && (
-        <section className='space-y-3 border-t pt-6'>
-          <div className='space-y-0.5'>
-            <h3 className='text-sm font-medium'>{t('mcpTitle')}</h3>
-            <p className='text-xs text-muted-foreground'>{t('mcpDescription')}</p>
-          </div>
-          {mcpEditors
-            .filter(editor => editor.fields.length)
-            .map(editor => (
-              <McpValuesEditor key={editor.serverId} editor={editor} scope='user' workspaceSlug={workspaceSlug} />
-            ))}
-        </section>
-      )}
     </div>
   )
 }

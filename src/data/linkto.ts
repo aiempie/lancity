@@ -1,4 +1,5 @@
 import { analyticsSearch } from '@/lib/analytics/chart'
+import type { AiMcpPresetId } from '@/types/ai/schema'
 import type { AdminAiTab, AdminOauthProvider, AdminSettingsTab } from '@/types/instance/schema'
 import type { AnalyticsFilters, AnalyticsTab, WorkspaceSettingsTab } from '@/types/issue/view-schema'
 import type { MyWorkTab } from '@/types/workspace/schema'
@@ -57,8 +58,9 @@ export const linkto = {
   /** Workspace views: a built-in one (`all-issues`, `assigned`, `created`, `subscribed`) or a saved view id. */
   workspaceViews: (slug: string, view: string | number = 'all-issues') =>
     `/${encodeURIComponent(slug)}/workspace-views/${view}`,
-  projectPage: (slug: string, projectId: number, pageId: number) =>
-    `/${encodeURIComponent(slug)}/projects/${projectId}/pages/${pageId}`,
+  /** A page; `edit` opens it in edit mode (a page just created), otherwise it opens read only. */
+  projectPage: (slug: string, projectId: number, pageId: number, options: { edit?: boolean } = {}) =>
+    `/${encodeURIComponent(slug)}/projects/${projectId}/pages/${pageId}${options.edit ? '?edit=1' : ''}`,
   /** Work item page by its readable id, e.g. `/acme/browse/WEB-12`. */
   workItem: (slug: string, identifier: string) =>
     `/${encodeURIComponent(slug)}/browse/${encodeURIComponent(identifier)}`,
@@ -71,7 +73,7 @@ export const linkto = {
   sharedDocuments: '/artifact',
   workspaceSettings: (slug: string, tab: WorkspaceSettingsTab = 'general') =>
     `/${encodeURIComponent(slug)}/settings${tab === 'general' ? '' : `/${tab}`}`,
-  projectSettings: (slug: string, projectId: number, tab?: 'members' | 'states' | 'labels' | 'estimates') =>
+  projectSettings: (slug: string, projectId: number, tab?: 'members' | 'states' | 'labels' | 'estimates' | 'ai') =>
     `/${encodeURIComponent(slug)}/settings/projects/${projectId}${tab ? `/${tab}` : ''}`,
   /** Instance admin console (upstream `apps/admin`, served there under `/god-mode`). */
   admin: '/admin',
@@ -90,8 +92,9 @@ export const linkto = {
   adminAiProvider: (providerId: number) => `/admin/ai/providers/${providerId}`,
   /** An agent's settings page; `new` creates one. */
   adminAiAgent: (agentId: number | 'new') => `/admin/ai/agents/${agentId}`,
-  /** An MCP server's settings page; `new` creates one. */
-  adminAiMcpServer: (serverId: number | 'new') => `/admin/ai/mcp/${serverId}`,
+  /** An MCP server's settings page; `new` creates one, filled from `preset` when given. */
+  adminAiMcpServer: (serverId: number | 'new', preset?: AiMcpPresetId) =>
+    `/admin/ai/mcp/${serverId}${preset ? `?preset=${preset}` : ''}`,
   users: '/users',
   authApi: '/api/auth',
   apiV1: '/api/v1',
