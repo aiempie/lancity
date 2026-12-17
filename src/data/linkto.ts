@@ -2,7 +2,7 @@ import { analyticsSearch } from '@/lib/analytics/chart'
 import type { AiMcpPresetId } from '@/types/ai/schema'
 import type { AdminAiTab, AdminOauthProvider, AdminSettingsTab } from '@/types/instance/schema'
 import type { AnalyticsFilters, AnalyticsTab, WorkspaceSettingsTab } from '@/types/issue/view-schema'
-import type { MyWorkTab } from '@/types/workspace/schema'
+import type { MyWorkCompletionFilter, MyWorkTab } from '@/types/workspace/schema'
 
 export const linkto = {
   home: '/',
@@ -14,7 +14,16 @@ export const linkto = {
   invitations: '/invitations',
   workspace: (slug: string) => `/${encodeURIComponent(slug)}`,
   /** Upstream's "Your work": `/:slug/my-work/:tab`, the summary by default. */
-  workspaceMyWork: (slug: string, tab: MyWorkTab = 'summary') => `/${encodeURIComponent(slug)}/my-work/${tab}`,
+  workspaceMyWork: (slug: string, tab: MyWorkTab = 'summary', page = 1, completion?: MyWorkCompletionFilter) => {
+    const query = new URLSearchParams()
+    if (page > 1) query.set('page', String(page))
+    if (completion && completion.range !== 'last3Months') query.set('range', completion.range)
+    if (completion?.range === 'custom') {
+      query.set('from', completion.from)
+      query.set('to', completion.to)
+    }
+    return `/${encodeURIComponent(slug)}/my-work/${tab}${query.size ? `?${query}` : ''}`
+  },
   /** The user's stickies, shown as notes. */
   workspaceStickies: (slug: string) => `/${encodeURIComponent(slug)}/stickies`,
   /** AI chat of the member; without `chatId`, a new chat. */
@@ -38,7 +47,14 @@ export const linkto = {
   /** Upstream's inbox; the filters live in the query string so the server loads the right list. */
   workspaceNotifications: (
     slug: string,
-    filters: { tab?: 'all' | 'mentions'; type?: string[]; unread?: boolean; archived?: boolean; snoozed?: boolean } = {}
+    filters: {
+      tab?: 'all' | 'mentions'
+      type?: string[]
+      unread?: boolean
+      archived?: boolean
+      snoozed?: boolean
+    } = {},
+    page = 1
   ) => {
     const query = new URLSearchParams()
     if (filters.tab === 'mentions') query.set('tab', 'mentions')
@@ -46,6 +62,7 @@ export const linkto = {
     if (filters.unread) query.set('unread', '1')
     if (filters.archived) query.set('archived', '1')
     if (filters.snoozed) query.set('snoozed', '1')
+    if (page > 1) query.set('page', String(page))
     const search = query.toString()
     return `/${encodeURIComponent(slug)}/notifications${search ? `?${search}` : ''}`
   },
@@ -56,8 +73,8 @@ export const linkto = {
     `/${encodeURIComponent(slug)}/projects/${projectId}/analytics${analyticsSearch(filters)}`,
   projectViews: (slug: string, projectId: number) => `/${encodeURIComponent(slug)}/projects/${projectId}/views`,
   /** Workspace views: a built-in one (`all-issues`, `assigned`, `created`, `subscribed`) or a saved view id. */
-  workspaceViews: (slug: string, view: string | number = 'all-issues') =>
-    `/${encodeURIComponent(slug)}/workspace-views/${view}`,
+  workspaceViews: (slug: string, view: string | number = 'all-issues', page = 1) =>
+    `/${encodeURIComponent(slug)}/workspace-views/${view}${page > 1 ? `?page=${page}` : ''}`,
   /** A page; `edit` opens it in edit mode (a page just created), otherwise it opens read only. */
   projectPage: (slug: string, projectId: number, pageId: number, options: { edit?: boolean } = {}) =>
     `/${encodeURIComponent(slug)}/projects/${projectId}/pages/${pageId}${options.edit ? '?edit=1' : ''}`,

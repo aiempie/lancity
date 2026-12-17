@@ -22,6 +22,8 @@ import { decryptValue } from '@/server/instance/encryption'
 import { skillCommands } from '@/lib/ai/commands'
 import { AI_FUNCTIONS, type AiFunctionContext } from '@/server/ai/functions'
 import { connectMcp, customMcpServersFor, missingFields, resolveMcpValues, rowOwner } from '@/server/ai/mcp'
+import { requireProjectRole } from '@/server/common/permissions'
+import { getWorkspace } from '@/server/workspace/service'
 import { aiChartSchema, type AiApprovalMode } from '@/types/ai/schema'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
@@ -32,6 +34,8 @@ export type AgentTools = {
   tools: ToolSet
   /** Tools that wait for the member's approval: Lancity write functions and MCP tools not marked read-only. */
   approval: Record<string, 'user-approval'>
+  /** Tools requiring approval in every mode. */
+  requiredApproval: Record<string, 'user-approval'>
   /** Added to the system prompt: the skills the agent can load and MCP servers it could not reach. */
   instructions: string
   /** The agent's skills, for messages that run one as `/command`. */
@@ -170,6 +174,7 @@ export async function buildAgentTools(
   ])
   const tools: ToolSet = {}
   const approval: Record<string, 'user-approval'> = {}
+  const requiredApproval: Record<string, 'user-approval'> = {}
   const notes: string[] = []
   const clients: MCPClient[] = []
 
@@ -240,7 +245,16 @@ export async function buildAgentTools(
         notes.push(`The ${server.name} tools are unavailable: some of its settings are not filled in.`)
         continue
       }
-      const client = await connectMcp(server, values)
+      const checkAccess = owner && (async () => {
+        if (owner.scope === 'project') {
+          await requireProjectRole(db, actor, call.workspaceSlug, owner.projectId,
+            [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST])
+        } else {
+          await getWorkspace(db, actor, call.workspaceSlug,
+            owner.scope === 'user' ? EUserRole.MEMBER : EUserRole.GUEST)
+        }
+      })
+      const client = await connectMcp(db, server, values, checkAccess ?? undefined)
       clients.push(client)
       const remote = await client.tools()
       const base =
@@ -249,21 +263,24 @@ export async function buildAgentTools(
           .replace(/[^a-z0-9]+/g, '_')
           .replace(/^_|_$/g, '') || `mcp${server.id}`
       // Two servers with the same name (an admin's GitHub and a member's) must not overwrite each other's tools.
-      const prefix = prefixes.has(base) ? `${base}_${server.id}` : base
+      const prefix = owner
+        ? `custom_mcp_${server.id}_${server.connectionRevision.slice(0, 13)}`
+        : prefixes.has(base) ? `${base}_${server.id}` : base
       prefixes.add(prefix)
       for (const [name, item] of Object.entries(remote)) {
         if (!allowed.all && !allowed.names.includes(name)) continue
         const key = toolName(prefix, name)
+        if (Object.hasOwn(tools, key)) continue
         // The chat shows the title: the server's own, else the tool name in words, with the server's name.
         tools[key] = { ...item, title: `${item.title || humanize(name)} · ${server.name}` }
         const readOnly =
           (item as { metadata?: { annotations?: { readOnlyHint?: boolean } } }).metadata?.annotations?.readOnlyHint ===
           true
-        // Server hints are untrusted: only tools marked read-only run without approval.
-        if (!readOnly) approval[key] = 'user-approval'
+        if (owner) requiredApproval[key] = 'user-approval'
+        else if (!readOnly) approval[key] = 'user-approval'
       }
     } catch (error) {
-      console.error('[ai-tools] MCP server unavailable', { serverId: server.id, error: String(error) })
+      console.error('[ai-tools] MCP server unavailable', { serverId: server.id, error: error instanceof Error ? error.name : 'unknown' })
       notes.push(`The ${server.name} tools are unavailable right now.`)
     }
   }
@@ -271,6 +288,7 @@ export async function buildAgentTools(
   return {
     tools,
     approval,
+    requiredApproval,
     instructions: notes.join('\n'),
     skills: skillCommands(skills).map(skill => ({ name: skill.name, command: skill.command, content: skill.content })),
     close: async () => {
@@ -297,12 +315,12 @@ async function memberRole(db: LancityDb, workspaceId: number, userId: number) {
 
 /**
  * The approvals of one reply for the chat's approval mode: `ask` before every function and MCP tool (loading a skill
- * only reads the agent's own instructions and a chart only shows data, so they never ask), `auto` only before the ones that change data, `yolo`
- * never.
+ * only reads the agent's own instructions and a chart only shows data), `auto` for writes and `yolo` for tools
+ * that always require approval. Custom MCP tools require approval in every mode.
  */
 export function approvalsFor(tools: AgentTools, mode: AiApprovalMode): Record<string, 'user-approval'> {
-  if (mode === 'yolo') return {}
-  if (mode === 'auto') return tools.approval
+  if (mode === 'yolo') return tools.requiredApproval
+  if (mode === 'auto') return { ...tools.approval, ...tools.requiredApproval }
   return Object.fromEntries(
     Object.keys(tools.tools)
       .filter(name => name !== 'load_skill' && name !== CHART_TOOL)

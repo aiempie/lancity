@@ -7,13 +7,18 @@ import { getDb } from '../src/db/client'
 import {
   customMcpServersFor,
   deleteMcpServer,
+  getMcpServerRow,
   listMcpServers,
   listOwnedMcpServers,
+  loadOwnedMcpTools,
+  resolveMcpValues,
   saveMcpServer,
+  saveMcpValues,
   saveOwnedMcpServer,
   type McpOwnerRef
 } from '../src/server/ai/mcp'
 import { ownedValuesTarget, resolveMcpOwner } from '../src/server/ai/mcp-access'
+import { customMcpUrl, mcpFetch } from '../src/server/ai/mcp-network'
 import { ServiceError } from '../src/server/common/errors'
 import type { AiMcpServerFormValues } from '../src/types/ai/schema'
 import type { Actor } from '../src/types/auth/schema'
@@ -194,5 +199,108 @@ test("a chat reaches the workspace's, its project's and (for members) the user's
     assert.deepEqual(await reach({ projectId: 10, withUser: true }), [])
   } finally {
     raw.close()
+  }
+})
+
+test('MCP literal headers are write-only and project viewers receive no endpoint details or field values', async () => {
+  const { raw, db } = openDb()
+  try {
+    const owner: McpOwnerRef = { scope: 'project', workspaceId: 1, projectId: 10 }
+    const input = { ...server(), headers: [{ name: 'Authorization', value: 'Bearer example-secret' }] }
+    const id = await saveOwnedMcpServer(db, as(5), owner, null, input)
+    const stored = await getMcpServerRow(db, id)
+    assert.equal(stored.headers[0].encrypted, true)
+    assert.ok(!stored.headers[0].value.includes('example-secret'))
+
+    // Legacy literals also stay out of the response. Saving a blank masked value retains it in encrypted form.
+    raw.prepare('update ai_mcp_servers set headers = ? where id = ?').run(JSON.stringify(input.headers), id)
+    const [editable] = (await listOwnedMcpServers(db, owner, true)).servers
+    assert.deepEqual(editable.headers, [{ name: 'Authorization', value: '', isSet: true }])
+    const readOnly = await listOwnedMcpServers(db, owner, false)
+    assert.equal(readOnly.servers[0].url, 'https://mcp.example.com')
+    assert.deepEqual(readOnly.servers[0].headers, [])
+    assert.deepEqual(readOnly.editors, [])
+    await saveOwnedMcpServer(db, as(5), owner, id, {
+      ...input,
+      headers: [{ name: 'Authorization', value: '' }],
+      connectionRevision: editable.connectionRevision
+    })
+    assert.equal((await getMcpServerRow(db, id)).headers[0].encrypted, true)
+  } finally {
+    raw.close()
+  }
+})
+
+test('fields referenced by authentication headers are saved as secrets', async () => {
+  const { raw, db } = openDb()
+  try {
+    const owner: McpOwnerRef = { scope: 'workspace', workspaceId: 1 }
+    const input = server()
+    input.fields[0].type = 'text'
+    const id = await saveOwnedMcpServer(db, as(1), owner, null, input)
+    await saveMcpValues(db, as(1), id, 'workspace', { workspaceId: 1 }, { token: 'example-secret' })
+    const [editor] = (await listOwnedMcpServers(db, owner, true)).editors
+    assert.equal(editor.fields[0].type, 'secret')
+    assert.deepEqual(editor.values.token, { value: '', isSet: true })
+    const row = raw.prepare('select value, is_encrypted from ai_mcp_values where server_id = ?').get(id)
+    assert.equal(row?.is_encrypted, 1)
+    assert.notEqual(row?.value, 'example-secret')
+  } finally {
+    raw.close()
+  }
+})
+
+test('changing the MCP endpoint clears saved credentials and rejects forms from the old connection', async () => {
+  const { raw, db } = openDb()
+  try {
+    const owner: McpOwnerRef = { scope: 'workspace', workspaceId: 1 }
+    const target = { workspaceId: 1, userId: 2 }
+    const input = { ...server(), headers: [{ name: 'Authorization', value: 'Bearer example-secret' }] }
+    const id = await saveOwnedMcpServer(db, as(1), owner, null, input)
+    const previous = await getMcpServerRow(db, id)
+    await saveMcpValues(db, as(2), id, 'user', target, { token: 'member-key' }, previous.connectionRevision)
+    assert.deepEqual(await resolveMcpValues(db, previous, target), { token: 'member-key' })
+
+    await saveOwnedMcpServer(db, as(1), owner, id, {
+      ...input,
+      url: 'https://new.example.com/mcp',
+      headers: [{ name: 'Authorization', value: '' }],
+      connectionRevision: previous.connectionRevision
+    })
+    const current = await getMcpServerRow(db, id)
+    assert.deepEqual(await resolveMcpValues(db, current, target), {})
+    assert.equal(current.headers[0].value, '')
+    await rejects(
+      saveMcpValues(db, as(2), id, 'user', target, { token: 'old-key' }, previous.connectionRevision),
+      'AI_MCP_CONNECTION_CHANGED'
+    )
+    await rejects(
+      loadOwnedMcpTools(db, owner, id, { token: 'old-key' }, previous.connectionRevision),
+      'AI_MCP_CONNECTION_CHANGED'
+    )
+    await saveMcpValues(db, as(2), id, 'user', target, { token: 'new-key' }, current.connectionRevision)
+    assert.deepEqual(await resolveMcpValues(db, previous, target), {})
+    assert.deepEqual(await resolveMcpValues(db, current, target), { token: 'new-key' })
+  } finally {
+    raw.close()
+  }
+})
+
+test('MCP accepts public HTTPS URLs and refuses private addresses, cross-origin requests and redirects', async () => {
+  assert.equal(customMcpUrl('https://elsewhere.example/mcp').origin, 'https://elsewhere.example')
+  assert.throws(() => customMcpUrl('https://127.0.0.1/mcp'), { code: 'AI_MCP_ORIGIN_DENIED' })
+  const url = customMcpUrl('https://mcp.example.com/mcp')
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, {
+    status: 302, headers: { location: 'https://new.example.com/mcp' }
+  }))
+  try {
+    const outbound = mcpFetch(url, async () => undefined)
+    await rejects(outbound('https://new.example.com/mcp'), 'AI_MCP_ORIGIN_DENIED')
+    assert.equal(fetchMock.mock.calls.length, 0)
+    await rejects(outbound('https://mcp.example.com/mcp/messages'), 'AI_MCP_REDIRECT')
+    assert.equal(fetchMock.mock.calls.length, 1)
+    assert.equal(fetchMock.mock.calls[0][1]?.redirect, 'manual')
+  } finally {
+    fetchMock.mockRestore()
   }
 })

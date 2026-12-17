@@ -195,11 +195,12 @@ export function AdminAiMcpServerForm({
   const router = useRouter()
   return (
     <McpServerForm
+      key={server?.connectionRevision}
       server={server}
       presetId={presetId}
       onSave={input => saveAiMcpServerAction(server?.id ?? null, input)}
       onSaved={id => (server ? router.refresh() : router.replace(linkto.adminAiMcpServer(id)))}
-      loadTools={(id, test) => loadAiMcpToolsAction(id, test)}
+      loadTools={(id, test) => loadAiMcpToolsAction(id, test, server?.connectionRevision)}
       onToolsLoaded={() => router.refresh()}
       back={
         <Button variant='secondary' nativeButton={false} render={<Link href={linkto.adminAi('mcp')} />}>

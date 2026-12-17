@@ -607,3 +607,4 @@ export type ExportItem = {
   /** False once the 7 day link has expired or before the file is ready. */
   downloadable: boolean
 }
+export type IssueEmbedItem = Pick<IssueRow, 'id' | 'name' | 'sequenceId' | 'stateId'>

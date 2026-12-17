@@ -11,7 +11,7 @@ import {
 } from '@phosphor-icons/react'
 import dynamic from 'next/dynamic'
 import { useTranslations } from 'next-intl'
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CollaborationState, TEmbedConfig, TMentionHandler, TUserDetails } from '@/components/editor'
 import { StateGroupIcon } from '@/components/issue/icons'
 import { useMemberMentions, useMemberMetaData } from '@/components/issue/description-editor'
@@ -38,7 +38,8 @@ import type { TAIHandler } from '@/components/editor'
 import { cn } from '@/lib/utils'
 import { EFileAssetType } from '@/types/editor/schema'
 import type { PageListItem } from '@/types/content/schema'
-import type { IssueRow, MemberOption, StateOption } from '@/types/issue/view-schema'
+import type { IssueEmbedItem, MemberOption, StateOption } from '@/types/issue/view-schema'
+import { getIssueEmbedAction, searchIssueEmbedsAction } from '@/server/web/actions/issue'
 
 // Loaded only on the page screen and never on the server: the editor is the largest chunk of the app.
 const CollaborativeDocumentEditor = dynamic(
@@ -77,7 +78,6 @@ type PageEditorProps = {
   user: { id: number; name: string }
   members: MemberOption[]
   states: StateOption[]
-  issues: IssueRow[]
   /** Pages this page may link to: same project, visible to the user, not archived. */
   pages: PageListItem[]
   /** Pages of the project that link to this one. */
@@ -116,7 +116,6 @@ function PageEditorContent({
   user,
   members,
   states,
-  issues,
   backlinks,
   back
 }: PageEditorProps) {
@@ -149,36 +148,53 @@ function PageEditorContent({
   )
   const realtimeConfig = useMemo(() => ({ url }), [url])
   const serverHandler = useMemo(() => ({ onStateChange: setState }), [])
+  const embedRequests = useRef(new Map<string, Promise<IssueEmbedItem | null>>())
+  const loadEmbeddedIssue = useCallback(
+    (id: string) => {
+      const key = `${slug}:${projectId}:${id}`
+      const pending = embedRequests.current.get(key)
+      if (pending) return pending
+      const request = getIssueEmbedAction({ slug, projectId }, id).then(
+        result => (result.ok ? result.data : null),
+        () => {
+          embedRequests.current.delete(key)
+          return null
+        }
+      )
+      embedRequests.current.set(key, request)
+      return request
+    },
+    [slug, projectId]
+  )
   const embedHandler = useMemo<TEmbedConfig>(
     () => ({
       issue: {
         widgetCallback: ({ issueId }) => (
           <WorkItemEmbed
-            issue={issues.find(item => String(item.id) === issueId)}
+            issueId={issueId}
+            loadIssue={loadEmbeddedIssue}
             slug={slug}
             projectIdentifier={projectIdentifier}
             states={states}
           />
         ),
         searchCallback: async query => {
-          const needle = query.trim().toLowerCase()
+          const result = await searchIssueEmbedsAction({ slug, projectId }, query)
+          if (!result.ok) return []
           return [
             {
               key: 'work-items',
               title: t('workItems'),
-              items: issues
-                .filter(item => `${projectIdentifier}-${item.sequenceId} ${item.name}`.toLowerCase().includes(needle))
-                .slice(0, 20)
-                .map(item => ({
-                  id: String(item.id),
-                  entity_identifier: String(item.id),
-                  entity_name: 'issue' as const,
-                  project_identifier: String(projectId),
-                  workspace_identifier: slug,
-                  title: item.name,
-                  subTitle: `${projectIdentifier}-${item.sequenceId}`,
-                  icon: <CheckSquareOffsetIcon className='size-4' />
-                }))
+              items: result.data.map(item => ({
+                id: String(item.id),
+                entity_identifier: String(item.id),
+                entity_name: 'issue' as const,
+                project_identifier: String(projectId),
+                workspace_identifier: slug,
+                title: item.name,
+                subTitle: `${projectIdentifier}-${item.sequenceId}`,
+                icon: <CheckSquareOffsetIcon className='size-4' />
+              }))
             }
           ]
         }
@@ -217,7 +233,19 @@ function PageEditorContent({
           : {})
       }
     }),
-    [issues, latest, createChild, editable, canCreatePages, pageId, projectId, projectIdentifier, slug, states, t]
+    [
+      loadEmbeddedIssue,
+      latest,
+      createChild,
+      editable,
+      canCreatePages,
+      pageId,
+      projectId,
+      projectIdentifier,
+      slug,
+      states,
+      t
+    ]
   )
 
   return (
@@ -344,17 +372,36 @@ function ConnectionStatus({ state }: { state: CollaborationState | null }) {
 }
 
 function WorkItemEmbed({
-  issue,
+  issueId,
+  loadIssue,
   slug,
   projectIdentifier,
   states
 }: {
-  issue: IssueRow | undefined
+  issueId: string
+  loadIssue: (issueId: string) => Promise<IssueEmbedItem | null>
   slug: string
   projectIdentifier: string
   states: StateOption[]
 }) {
   const t = useTranslations('page')
+  const [loaded, setLoaded] = useState<{ id: string; issue: IssueEmbedItem | null } | null>(null)
+  useEffect(() => {
+    let current = true
+    void loadIssue(issueId).then(
+      issue => {
+        if (current) setLoaded({ id: issueId, issue })
+      },
+      () => {
+        if (current) setLoaded({ id: issueId, issue: null })
+      }
+    )
+    return () => {
+      current = false
+    }
+  }, [issueId, loadIssue])
+  if (loaded?.id !== issueId) return <Skeleton aria-busy='true' className='my-2 h-9 w-full' />
+  const { issue } = loaded
   if (!issue)
     return <div className='my-2 rounded-md border px-3 py-2 text-sm text-muted-foreground'>{t('embedMissing')}</div>
   const state = states.find(item => item.id === issue.stateId)

@@ -248,15 +248,12 @@ export function addMonth(date: Date): Date {
   return new Date(Date.UTC(year, month, Math.min(date.getUTCDate(), last)))
 }
 
-/**
- * The month by month rows of the work item completion charts. Upstream starts at `start`, adds one month at a time up
- * to the first day of the current month, and looks each step up by its date string, so a start that is not the 1st
- * (a chart period) finds no counts.
- */
-export function monthlyChartData(stats: MonthStats, start: Date, now: Date) {
-  const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+/** Include both partial months and pad months with no events. SQL applies the exact day boundaries. */
+export function monthlyChartData(stats: MonthStats, start: Date, end: Date) {
+  const firstMonth = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1))
+  const lastMonth = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1))
   const data: { key: string; name: string; count: number; completed_issues: number; created_issues: number }[] = []
-  for (let current = start; current <= lastMonth; current = addMonth(current)) {
+  for (let current = firstMonth; current <= lastMonth; current = addMonth(current)) {
     const key = isoDay(current)
     const item = stats[key] ?? { created_count: 0, completed_count: 0 }
     data.push({
@@ -272,12 +269,21 @@ export function monthlyChartData(stats: MonthStats, start: Date, now: Date) {
 
 export const COMPLETION_SCHEMA = { completed_issues: 'completed_issues', created_issues: 'created_issues' }
 
-/** Issues per creation month with how many are in a completed state, keyed `YYYY-MM-01`. */
-export async function monthlyIssueStats(db: LancityDb, where: SQL): Promise<MonthStats> {
+/** Bucket creation and completion independently, using the timestamp of each event. */
+export async function monthlyIssueStats(db: LancityDb, where: SQL, period: [Date, Date]): Promise<MonthStats> {
   const rows = await db.all<{ month: string; created_count: number; completed_count: number }>(
-    sql`select strftime('%Y-%m-01', issues.created_at / 1000, 'unixepoch') as month, count(*) as created_count,
-        count(*) filter (where s."group" = 'completed') as completed_count
-      from issues left join states s on s.id = issues.state_id where ${where} group by month order by month`
+    sql`with scoped_issues as (select created_at, completed_at from issues where ${where}),
+      monthly_events as (
+        select strftime('%Y-%m-01', created_at / 1000, 'unixepoch') as month,
+          count(*) as created_count, 0 as completed_count
+        from scoped_issues where ${createdOnDays('created_at', period)} group by month
+        union all
+        select strftime('%Y-%m-01', completed_at / 1000, 'unixepoch') as month,
+          0 as created_count, count(*) as completed_count
+        from scoped_issues where ${createdOnDays('completed_at', period)} group by month
+      )
+      select month, sum(created_count) as created_count, sum(completed_count) as completed_count
+      from monthly_events group by month order by month`
   )
   return Object.fromEntries(
     rows.map(row => [
@@ -293,11 +299,12 @@ export async function workItemCompletionChartAdvanceAnalyticsChart(ctx: AdvanceC
     sql`select created_at from workspaces where id = ${ctx.workspaceId}`
   )
   const created = new Date(Number(workspace?.created_at ?? ctx.now.getTime()))
-  let start = new Date(Date.UTC(created.getUTCFullYear(), created.getUTCMonth(), 1))
-  const period = ctx.filters.chartPeriodRange
-  if (period) start = period[0]
-  const stats = await monthlyIssueStats(ctx.db, issuesWhere(ctx.scope, [createdOnDays('issues.created_at', period)]))
-  return { data: monthlyChartData(stats, start, ctx.now), schema: COMPLETION_SCHEMA }
+  const period: [Date, Date] = ctx.filters.chartPeriodRange ?? [
+    new Date(Date.UTC(created.getUTCFullYear(), created.getUTCMonth(), 1)),
+    ctx.now
+  ]
+  const stats = await monthlyIssueStats(ctx.db, issuesWhere(ctx.scope), period)
+  return { data: monthlyChartData(stats, ...period), schema: COMPLETION_SCHEMA }
 }
 
 /** PD-0407 `AdvanceAnalyticsChartEndpoint.get`: types `projects` (default), `custom-work-items` and `work-items`. */

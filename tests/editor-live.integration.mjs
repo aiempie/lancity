@@ -85,11 +85,12 @@ function open(user, pageId, { doc = new Y.Doc(), tokenUserId = user.id } = {}) {
     base
   )
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  const events = { authenticated: null, denied: null, synced: false, sockets: 0 }
+  const events = { authenticated: null, denied: null, synced: false, sockets: 0, closeCode: null }
   class SessionWebSocket extends WebSocket {
     constructor(target, protocols) {
       super(target, { protocols, headers: { cookie: user.cookie, origin: base.origin } })
       events.sockets++
+      this.addEventListener('close', event => { events.closeCode ??= event.code })
     }
   }
   const provider = new HocuspocusProvider({
@@ -257,6 +258,44 @@ test('a guest opens the page read-only and the server drops its edits', async ()
   await owner.close()
   const content = await reopen(users.member, publicPageId)
   assert.deepEqual(content, ['from owner', 'Seed', 'from member', 'owner after guest'])
+})
+
+test('an open socket loses access before a new page edit is broadcast', async () => {
+  const owner = open(users.owner, publicPageId)
+  const member = open(users.member, publicPageId)
+  await Promise.all([owner.synced(), member.synced()])
+  const membership = db.prepare('UPDATE project_members SET is_active = ? WHERE project_id = ? AND member_id = ?')
+  try {
+    membership.run(0, projectId, users.member.id)
+    addParagraph(owner.doc, 'owner edit after revocation')
+    await waitFor(() => member.events.closeCode ?? false, { message: 'revoked socket to close' })
+    assert.ok(!texts(member.doc).includes('owner edit after revocation'))
+  } finally {
+    await member.close()
+    await owner.close()
+    membership.run(1, projectId, users.member.id)
+  }
+})
+
+test('making a page private stops updates to already connected members', async () => {
+  const pages = `/api/v1/workspaces/${slug}/projects/${projectId}/pages`
+  const { id } = await json(
+    await request(pages, { ...users.owner, method: 'POST', body: { name: 'Access change' } }),
+    201
+  )
+  const owner = open(users.owner, id)
+  const member = open(users.member, id)
+  try {
+    await Promise.all([owner.synced(), member.synced()])
+    const response = await request(`${pages}/${id}/access`, { ...users.owner, method: 'POST', body: { access: 1 } })
+    assert.equal(response.status, 204)
+    addParagraph(owner.doc, 'private edit')
+    await waitFor(() => member.events.closeCode ?? false, { message: 'member socket to close on the private page' })
+    assert.ok(!texts(member.doc).includes('private edit'))
+  } finally {
+    await member.close()
+    await owner.close()
+  }
 })
 
 test('users without access to a page are refused with PermissionDenied', async () => {

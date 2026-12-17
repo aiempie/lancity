@@ -127,11 +127,13 @@ export const notificationSnoozeSchema = z
       .nullable()
   })
   .strict()
+const notificationMarkTypeSchema = z.enum(['all', 'watching', 'subscribed', 'assigned', 'created'])
 export const notificationMarkAllSchema = z
   .object({
     snoozed: z.boolean().default(false),
     archived: z.boolean().default(false),
-    type: z.enum(['all', 'watching', 'assigned', 'created']).default('all')
+    mentioned: z.boolean().optional(),
+    type: z.union([notificationMarkTypeSchema, z.array(notificationMarkTypeSchema).min(1).max(5)]).default('all')
   })
   .strict()
 export const notificationPreferencesUpdateSchema = z

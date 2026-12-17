@@ -11,37 +11,41 @@ import type { PageLiveAction } from '@/types/content/schema'
 import type { LancityDb } from '@/types/database/schema'
 import { EUserRole } from '@/types/permission/schema'
 
-export async function getPageLiveAccess(
+/** Read the current page access for one or more socket users in one query. */
+export function listPageLiveAccess(
   db: LancityDb,
-  actor: Actor,
-  slug: string,
   pageId: number,
-  action: PageLiveAction
+  userIds: number[]
 ) {
-  const owner = eq(pages.ownedById, actor.userId)
+  const owner = eq(pages.ownedById, workspaceMembers.memberId)
   const readOnly = sql<boolean>`not (${owner}) and ${projectMembers.role} = ${sqlRole(EUserRole.GUEST)}`
-  const [link] = await db
-    .select({ projectId: projects.id, readOnly: readOnly.mapWith(Boolean) })
+  return db
+    .select({
+      userId: workspaceMembers.memberId,
+      workspaceSlug: workspaces.slug,
+      projectId: projects.id,
+      readOnly: readOnly.mapWith(Boolean)
+    })
     .from(projectPages)
     .innerJoin(pages, and(eq(pages.id, projectPages.pageId), eq(pages.workspaceId, projectPages.workspaceId)))
     .innerJoin(projects, and(eq(projects.id, projectPages.projectId), eq(projects.workspaceId, pages.workspaceId)))
     .innerJoin(workspaces, eq(workspaces.id, pages.workspaceId))
     .innerJoin(
       workspaceMembers,
-      and(eq(workspaceMembers.workspaceId, workspaces.id), eq(workspaceMembers.memberId, actor.userId))
+      eq(workspaceMembers.workspaceId, workspaces.id)
     )
     .innerJoin(
       projectMembers,
       and(
         eq(projectMembers.projectId, projects.id),
         eq(projectMembers.workspaceId, workspaces.id),
-        eq(projectMembers.memberId, actor.userId)
+        eq(projectMembers.memberId, workspaceMembers.memberId)
       )
     )
     .where(
       and(
-        eq(workspaces.slug, slug),
         eq(pages.id, pageId),
+        sql`${workspaceMembers.memberId} in (select value from json_each(${JSON.stringify(userIds)}))`,
         isNull(pages.deletedAt),
         isNull(projectPages.deletedAt),
         isNull(projects.deletedAt),
@@ -53,13 +57,21 @@ export async function getPageLiveAccess(
         or(
           owner,
           and(eq(pages.access, 0), or(sql`${projectMembers.role} >= ${sqlRole(EUserRole.MEMBER)}`, eq(projects.guestViewAllFeatures, true)))
-        ),
-        action === 'edit' ? sql`not (${readOnly})` : undefined
+        )
       )
     )
     .orderBy(asc(readOnly), asc(projects.id))
-    .limit(1)
+}
 
+export async function getPageLiveAccess(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  pageId: number,
+  action: PageLiveAction
+) {
+  const links = await listPageLiveAccess(db, pageId, [actor.userId])
+  const link = links.find(item => item.workspaceSlug === slug && (action === 'view' || !item.readOnly))
   if (!link) throw new ServiceError(404, 'PAGE_NOT_FOUND', 'Page not found')
   return action === 'edit'
     ? { project_id: String(link.projectId) }

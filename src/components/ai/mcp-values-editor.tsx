@@ -44,7 +44,15 @@ export function McpValuesEditor({
   function store(next: Record<string, string>, onDone?: () => void) {
     run(
       () =>
-        saveAiMcpValuesAction({ serverId: editor.serverId, scope, agentId, workspaceSlug, projectId, values: next }),
+        saveAiMcpValuesAction({
+          serverId: editor.serverId,
+          connectionRevision: editor.connectionRevision,
+          scope,
+          agentId,
+          workspaceSlug,
+          projectId,
+          values: next
+        }),
       () => {
         toast.success(t('saved'))
         setIsSet(current => {

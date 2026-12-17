@@ -320,6 +320,9 @@ export type AiMcpOwner = z.infer<typeof aiMcpOwnerSchema>
 /** A setting the admin declares for an MCP server, used as `{{key}}` in its URL and headers. */
 export type AiMcpField = { key: string; label: string; type: 'text' | 'secret'; required: boolean; description: string }
 export type AiMcpHeader = { name: string; value: string }
+export type AiMcpStoredHeader = AiMcpHeader & { encrypted?: true }
+export type AiMcpHeaderView = AiMcpHeader & { isSet: boolean }
+export const aiMcpConnectionRevisionSchema = z.union([z.literal(''), z.uuid()])
 /** A tool from the server's last tool list. `readOnly` is the server's `readOnlyHint`; other tools need approval. */
 export type AiMcpTool = { name: string; description: string; readOnly: boolean }
 
@@ -335,6 +338,7 @@ export const aiMcpServerFormSchema = z
     description: z.string().trim().max(2000),
     transport: z.enum(AI_MCP_TRANSPORTS),
     url: z.string().trim().min(1).max(2000),
+    connectionRevision: aiMcpConnectionRevisionSchema.optional(),
     headers: z
       .array(
         z
@@ -437,7 +441,8 @@ export type AiMcpServerView = {
   description: string
   transport: AiMcpTransport
   url: string
-  headers: AiMcpHeader[]
+  headers: AiMcpHeaderView[]
+  connectionRevision: string
   fields: AiMcpField[]
   tools: AiMcpTool[]
   toolsFetchedAt: string | null
@@ -452,6 +457,7 @@ export type AiMcpServerView = {
 export const aiMcpValuesSchema = z
   .object({
     serverId: idSchema,
+    connectionRevision: aiMcpConnectionRevisionSchema,
     scope: z.enum(AI_MCP_SCOPES),
     /** Agent id for `agent`; ignored for `default`. Workspace and user come from the request. */
     agentId: idSchema.optional(),
@@ -467,6 +473,7 @@ export type AiMcpValuesInput = z.infer<typeof aiMcpValuesSchema>
 export type AiMcpValueEditor = {
   serverId: number
   serverName: string
+  connectionRevision: string
   fields: AiMcpField[]
   values: Record<string, AiMcpFieldValue>
   /** Whether a less specific level (or this one) already sets the field, so leaving it blank still works. */

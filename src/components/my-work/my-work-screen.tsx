@@ -3,7 +3,7 @@
 import { CalendarBlankIcon, CaretDownIcon, CheckIcon, ClockIcon, InfoIcon, UserGearIcon } from '@phosphor-icons/react'
 import { subMonths } from 'date-fns'
 import { useFormatter, useTranslations } from 'next-intl'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { DateRange } from 'react-day-picker'
 import { useActivityMessage } from '@/components/issue/issue-detail'
 import { fromDay, toDay, useDayLabel } from '@/components/issue/pickers'
@@ -18,8 +18,9 @@ import { WorkspaceIssueTable } from '@/components/view/workspace-views'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { useRoleItems } from '@/components/workspace/settings/workspace-settings'
 import { linkto } from '@/data/linkto'
-import { completedPerDay, completedRangeDays, summarizeAssigned, summarizeCreated } from '@/lib/issue/my-work'
+import { useRouter } from '@/hooks/use-router'
 import { cn } from '@/lib/utils'
+import type { WebPage } from '@/types/common/schema'
 import type { MemberOption, StateOption, WorkspaceIssueRow } from '@/types/issue/view-schema'
 import {
   COMPLETED_RANGES,
@@ -27,6 +28,8 @@ import {
   type CompletedRange,
   type DayKey,
   type MyWorkActivity,
+  type MyWorkCounts,
+  type MyWorkOverview,
   type MyWorkProfile,
   type MyWorkTab
 } from '@/types/workspace/schema'
@@ -40,9 +43,9 @@ type Props = {
   today: DayKey
   canSeeActivity: boolean
   profile: MyWorkProfile
-  assigned: WorkspaceIssueRow[]
-  created: WorkspaceIssueRow[]
-  subscribed: WorkspaceIssueRow[]
+  counts: MyWorkCounts
+  issues: WebPage<WorkspaceIssueRow> | null
+  overview: MyWorkOverview | null
   /** Loaded only for the activity tab. */
   activity: MyWorkActivity[] | null
   projects: { id: number; identifier: string; name: string }[]
@@ -53,14 +56,10 @@ type Props = {
 /** "Your work" view: tabs across the top, the tab's content, and the user's card on the right. */
 export function MyWorkScreen(props: Props) {
   const t = useTranslations('myWork')
-  const { slug, tab, canSeeActivity } = props
-  const counts: Partial<Record<MyWorkTab, number>> = {
-    assigned: props.assigned.length,
-    created: props.created.length,
-    subscribed: props.subscribed.length
-  }
+  const router = useRouter()
+  const { slug, tab, canSeeActivity, issues, overview } = props
+  const counts: Partial<Record<MyWorkTab, number>> = props.counts
   const tabs = MY_WORK_TABS.filter(key => key !== 'activity' || canSeeActivity)
-  const list = tab === 'assigned' ? props.assigned : tab === 'created' ? props.created : props.subscribed
 
   return (
     <div className='flex min-h-0 flex-1 flex-col'>
@@ -82,18 +81,25 @@ export function MyWorkScreen(props: Props) {
       </div>
       <div className='flex min-h-0 flex-1'>
         <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-auto'>
-          {tab === 'summary' ? (
-            <Summary {...props} />
+          {overview ? (
+            <Summary slug={slug} today={props.today} overview={overview} />
           ) : tab === 'activity' ? (
             <ActivityFeed {...props} />
           ) : (
-            <WorkspaceIssueTable
-              slug={slug}
-              issues={list}
-              projects={props.projects}
-              states={props.states}
-              members={props.members}
-            />
+            issues && (
+              <WorkspaceIssueTable
+                slug={slug}
+                issues={issues.items}
+                projects={props.projects}
+                states={props.states}
+                members={props.members}
+                pagination={{
+                  page: issues.page,
+                  pageCount: issues.pageCount,
+                  onPageChange: page => router.push(linkto.workspaceMyWork(slug, tab, page))
+                }}
+              />
+            )
           )}
         </div>
         <ProfileCard profile={props.profile} now={props.now} />
@@ -102,10 +108,9 @@ export function MyWorkScreen(props: Props) {
   )
 }
 
-function Summary({ assigned, created, userId, today, profile }: Props) {
+function Summary({ slug, today, overview }: { slug: string; today: DayKey; overview: MyWorkOverview }) {
   const t = useTranslations('myWork')
-  const mine = summarizeAssigned(assigned, today)
-  const own = summarizeCreated(created, userId, today, profile.timeZone)
+  const { assigned: mine, created: own } = overview
   return (
     <div className='mx-auto w-full max-w-3xl space-y-10 px-4 py-8 md:px-6'>
       <section className='space-y-3'>
@@ -140,7 +145,7 @@ function Summary({ assigned, created, userId, today, profile }: Props) {
           />
         </StatGrid>
       </section>
-      <Completed issues={assigned} today={today} timeZone={profile.timeZone} />
+      <Completed slug={slug} today={today} completion={overview.completion} />
     </div>
   )
 }
@@ -190,14 +195,21 @@ function Stat({ label, value, note, alert }: { label: string; value: number; not
 }
 
 /** Work items assigned to the user that were completed in a period, per day. */
-function Completed({ issues, today, timeZone }: { issues: WorkspaceIssueRow[]; today: DayKey; timeZone: string }) {
+function Completed({
+  slug,
+  today,
+  completion
+}: {
+  slug: string
+  today: DayKey
+  completion: MyWorkOverview['completion']
+}) {
   const t = useTranslations('myWork')
   const day = useDayLabel()
-  const [range, setRange] = useState<CompletedRange>('last3Months')
-  const [custom, setCustom] = useState<{ from: DayKey; to: DayKey } | null>(null)
-  const { from, to } =
-    range === 'custom' && custom ? custom : completedRangeDays(range === 'custom' ? 'last3Months' : range, today)
-  const points = useMemo(() => completedPerDay(issues, from, to, timeZone), [issues, from, to, timeZone])
+  const router = useRouter()
+  const { from, to, points, filter } = completion
+  const range = filter.range
+  const custom = filter.range === 'custom' ? filter : null
   const total = points.reduce((sum, point) => sum + point.count, 0)
   const rangeLabel =
     range === 'custom' && custom ? `${day(custom.from, true)} – ${day(custom.to, true)}` : t(`range.${range}`)
@@ -208,15 +220,15 @@ function Completed({ issues, today, timeZone }: { issues: WorkspaceIssueRow[]; t
         hint={t('completedHint')}
         action={
           <RangePicker
+            key={`${range}:${from}:${to}`}
             range={range}
             label={rangeLabel}
             custom={custom}
             today={today}
-            onRange={setRange}
-            onCustom={value => {
-              setCustom(value)
-              setRange('custom')
+            onRange={range => {
+              if (range !== 'custom') router.push(linkto.workspaceMyWork(slug, 'summary', 1, { range }))
             }}
+            onCustom={value => router.push(linkto.workspaceMyWork(slug, 'summary', 1, { range: 'custom', ...value }))}
           />
         }
       >
@@ -342,14 +354,15 @@ function CompletedChart({
   label: string
   tickLabel: (day: DayKey) => string
 }) {
-  const max = Math.max(1, ...points.map(point => point.count))
-  const last = Math.max(1, points.length - 1)
+  const max = points.reduce((highest, point) => Math.max(highest, point.count), 1)
+  const last = points.length - 1
+  const position = (index: number) => (last > 0 ? (index / last) * 100 : 50)
   const coords = points.map((point, index) => [
-    (index / last) * 100,
+    position(index),
     CHART_HEIGHT - (point.count / max) * (CHART_HEIGHT - 8)
   ])
   const line = coords.map(([x, y], index) => `${index ? 'L' : 'M'}${x},${y}`).join(' ')
-  const ticks = Array.from(new Set([0, 0.25, 0.5, 0.75, 1].map(share => Math.round(share * last))))
+  const ticks = last < 0 ? [] : [...new Set([0, 0.25, 0.5, 0.75, 1].map(share => Math.round(share * last)))]
   return (
     <figure className='space-y-1'>
       <svg
@@ -371,6 +384,7 @@ function CompletedChart({
             />
           </>
         )}
+        {last === 0 && <circle cx={coords[0][0]} cy={coords[0][1]} r={2} className='fill-current' />}
         <line
           x1={0}
           x2={100}
@@ -386,9 +400,9 @@ function CompletedChart({
             key={index}
             className={cn(
               'absolute whitespace-nowrap',
-              index === 0 ? 'left-0' : index === last ? 'right-0' : '-translate-x-1/2'
+              last > 0 && index === 0 ? 'left-0' : last > 0 && index === last ? 'right-0' : '-translate-x-1/2'
             )}
-            style={index === 0 || index === last ? undefined : { left: `${(index / last) * 100}%` }}
+            style={last > 0 && (index === 0 || index === last) ? undefined : { left: `${position(index)}%` }}
           >
             {tickLabel(points[index].day)}
           </span>

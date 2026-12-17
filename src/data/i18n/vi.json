@@ -99,7 +99,7 @@
     "aiMcpDuplicateFieldKey": "Hai trường không được trùng khóa.",
     "aiMcpInvalidFieldKey": "Khóa trường chỉ gồm chữ thường, số và dấu gạch dưới, bắt đầu bằng chữ cái.",
     "aiMcpInvalidHeader": "Tên header chỉ gồm chữ, số và dấu gạch ngang.",
-    "aiMcpInvalidUrl": "URL của MCP server phải bắt đầu bằng http:// hoặc https://.",
+    "aiMcpInvalidUrl": "Hãy nhập URL HTTP hoặc HTTPS hợp lệ. MCP tự thêm cần một origin cố định.",
     "aiMcpFieldsMissing": "Còn trường bắt buộc chưa có giá trị. Nhập giá trị mặc định hoặc giá trị thử rồi thử lại.",
     "aiMcpConnectFailed": "Không kết nối được MCP server. Kiểm tra URL, header và giá trị các trường.",
     "slackTokenInvalid": "Slack không chấp nhận bot token này. Kiểm tra token và quyền của bot rồi thử lại.",
@@ -110,6 +110,8 @@
     "emailTaken": "Email này đã có tài khoản khác dùng.",
     "emailCodeInvalid": "Mã không đúng hoặc đã hết hạn. Vui lòng thử lại.",
     "aiMcpHttpsRequired": "URL của MCP server phải bắt đầu bằng https://.",
+    "aiMcpOriginDenied": "Hãy kiểm tra để MCP server dùng địa chỉ công khai và giữ cùng origin trong suốt kết nối.",
+    "aiMcpConnectionChanged": "Kết nối MCP đã thay đổi. Vui lòng tải lại cài đặt và nhập lại giá trị cần thiết.",
     "aiCustomMcpDisabled": "Quản trị viên hệ thống đã tắt việc tự thêm MCP server."
   },
   "editor": {
@@ -2274,6 +2276,8 @@
       "addHeader": "Thêm header",
       "headerName": "Tên header",
       "headerValue": "Giá trị header",
+      "headerValueStored": "Đã lưu. Nhập giá trị mới để thay.",
+      "destinationChanged": "Khi lưu URL hoặc loại kết nối mới, bạn cần nhập lại các giá trị đã lưu cho MCP server.",
       "removeHeader": "Xóa header",
       "activeLabel": "Bật MCP server",
       "defaults": "Giá trị mặc định",
@@ -2655,11 +2659,11 @@
         },
         "auto": {
           "label": "Tự động duyệt",
-          "description": "Tự chạy thao tác chỉ đọc, hỏi trước khi thay đổi dữ liệu."
+          "description": "Tự chạy thao tác chỉ đọc. Hỏi trước khi thay đổi dữ liệu hoặc dùng tool MCP tự thêm."
         },
         "yolo": {
           "label": "YOLO",
-          "description": "Tự chạy mọi thao tác, kể cả thay đổi dữ liệu, không hỏi."
+          "description": "Tự chạy các thao tác đọc và ghi. Tool MCP tự thêm luôn cần phê duyệt."
         }
       },
       "webSearch": {

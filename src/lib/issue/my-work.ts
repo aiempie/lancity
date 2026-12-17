@@ -9,7 +9,8 @@ const DAY = 86_400_000
 /** Days since 1970-01-01 of a `YYYY-MM-DD` day, for differences between days. */
 const dayNumber = (day: DayKey) => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)) / DAY
 const fromDayNumber = (value: number): DayKey => new Date(value * DAY).toISOString().slice(0, 10)
-const addDays = (day: DayKey, days: number) => fromDayNumber(dayNumber(day) + days)
+export const addWorkDays = (day: DayKey, days: number) => fromDayNumber(dayNumber(day) + days)
+export const workDaysBetween = (from: DayKey, to: DayKey) => dayNumber(to) - dayNumber(from)
 /** The day of a timestamp in a time zone; an unknown zone falls back to UTC. */
 export function dayIn(at: string | Date, timeZone: string): DayKey {
   const date = typeof at === 'string' ? new Date(at) : at
@@ -25,8 +26,9 @@ export function dayIn(at: string | Date, timeZone: string): DayKey {
 /** Monday of the week of a day, as upstream's weeks start on Monday. */
 const weekStart = (day: DayKey) => {
   const weekday = (new Date(dayNumber(day) * DAY).getUTCDay() + 6) % 7
-  return addDays(day, -weekday)
+  return addWorkDays(day, -weekday)
 }
+export const workWeekEnd = (day: DayKey) => addWorkDays(weekStart(day), 6)
 const monthStart = (day: DayKey, monthsBack = 0) => {
   const date = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1 - monthsBack, 1))
   return date.toISOString().slice(0, 10)
@@ -38,7 +40,7 @@ const dayOf = (value: string | null) => (value ? value.slice(0, 10) : null)
 /** "Assigned to you": open items, overdue ones (and the most days late), due this week, urgent and high. */
 export function summarizeAssigned(issues: WorkspaceIssueRow[], today: DayKey) {
   const open = issues.filter(isOpen)
-  const weekEnd = addDays(weekStart(today), 6)
+  const weekEnd = workWeekEnd(today)
   let overdue = 0
   let maxDaysLate = 0
   let dueThisWeek = 0
@@ -81,24 +83,29 @@ export function completedRangeDays(range: Exclude<CompletedRange, 'custom'>, tod
     case 'thisWeek':
       return { from: weekStart(today), to: today }
     case 'lastWeek': {
-      const from = addDays(weekStart(today), -7)
-      return { from, to: addDays(from, 6) }
+      const from = addWorkDays(weekStart(today), -7)
+      return { from, to: addWorkDays(from, 6) }
     }
     case 'thisMonth':
       return { from: monthStart(today), to: today }
     case 'lastMonth':
-      return { from: monthStart(today, 1), to: addDays(monthStart(today), -1) }
+      return { from: monthStart(today, 1), to: addWorkDays(monthStart(today), -1) }
     case 'last3Months':
-      return { from: addDays(today, -90), to: today }
+      return { from: addWorkDays(today, -90), to: today }
     case 'last6Months':
-      return { from: addDays(today, -182), to: today }
+      return { from: addWorkDays(today, -182), to: today }
     case 'thisYear':
       return { from: `${today.slice(0, 4)}-01-01`, to: today }
   }
 }
 
 /** Work items completed on each day from `from` to `to`, both included, for the chart. */
-export function completedPerDay(issues: WorkspaceIssueRow[], from: DayKey, to: DayKey, timeZone: string) {
+export function completedPerDay(
+  issues: Pick<WorkspaceIssueRow, 'completedAt'>[],
+  from: DayKey,
+  to: DayKey,
+  timeZone: string
+) {
   const counts = new Map<DayKey, number>()
   for (const issue of issues) {
     if (!issue.completedAt) continue

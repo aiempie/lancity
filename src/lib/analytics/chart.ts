@@ -23,7 +23,6 @@ export function toChartPoints(raw: RawChart): { points: ChartPoint[]; groups: st
     }))
   }
 }
-
 /** Percentage of `value` in `total`, rounded, 0 for an empty total. */
 export const percent = (value: number, total: number) => (total > 0 ? Math.round((value / total) * 100) : 0)
 
@@ -64,22 +63,4 @@ export function analyticsSearch(filters: Partial<AnalyticsFilters>) {
   if (filters.groupBy) query.set('group_by', filters.groupBy)
   const search = query.toString()
   return search ? `?${search}` : ''
-}
-
-const DURATION_DAYS: Record<AnalyticsDuration, number> = {
-  yesterday: 1,
-  last_7_days: 7,
-  last_30_days: 30,
-  last_3_months: 90
-}
-
-/**
- * Months (`YYYY-MM-01` keys) of the created vs resolved chart that overlap the duration. The service follows
- * Upstream and returns no counts when it is given a duration, so the chart is read for all months and cut here.
- */
-export function monthsInDuration(points: ChartPoint[], duration: AnalyticsDuration | null, now = new Date()) {
-  if (!duration) return points
-  const from = new Date(now.getTime() - DURATION_DAYS[duration] * 86_400_000)
-  const first = `${from.getUTCFullYear()}-${String(from.getUTCMonth() + 1).padStart(2, '0')}-01`
-  return points.filter(point => point.key >= first)
 }

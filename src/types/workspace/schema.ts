@@ -554,6 +554,8 @@ export type SidebarUser = {
 /** Tabs of the "Your work" page: a summary, the work item lists and the user's activity. */
 export const MY_WORK_TABS = ['summary', 'assigned', 'created', 'subscribed', 'activity'] as const
 export type MyWorkTab = (typeof MY_WORK_TABS)[number]
+export type MyWorkListTab = Extract<MyWorkTab, 'assigned' | 'created' | 'subscribed'>
+export type MyWorkCounts = Record<MyWorkListTab, number>
 /** Periods of the "Completed" chart; `custom` uses a picked date range. */
 export const COMPLETED_RANGES = [
   'thisWeek',
@@ -567,6 +569,23 @@ export const COMPLETED_RANGES = [
 export type CompletedRange = (typeof COMPLETED_RANGES)[number] | 'custom'
 /** A day as `YYYY-MM-DD`, in the user's time zone. */
 export type DayKey = string
+export const myWorkCompletionSchema = z
+  .discriminatedUnion('range', [
+    z.object({ range: z.enum(COMPLETED_RANGES) }),
+    z.object({ range: z.literal('custom'), from: z.iso.date(), to: z.iso.date() })
+  ])
+  .refine(range => range.range !== 'custom' || range.from <= range.to)
+export type MyWorkCompletionFilter = z.infer<typeof myWorkCompletionSchema>
+export type MyWorkOverview = {
+  assigned: { open: number; overdue: number; maxDaysLate: number; dueThisWeek: number; urgentHigh: number }
+  created: { assignedToYou: number; assignedToOthers: number; unassigned: number; oldestUnassignedDays: number | null }
+  completion: {
+    filter: MyWorkCompletionFilter
+    from: DayKey
+    to: DayKey
+    points: { day: DayKey; count: number }[]
+  }
+}
 /** The side panel of "Your work". */
 export type MyWorkProfile = {
   name: string

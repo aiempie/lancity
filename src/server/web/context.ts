@@ -52,9 +52,9 @@ import {
   type AdminProviderSettings,
   type AdminWorkspacesPage
 } from '@/types/instance/schema'
-import { idParamSchema } from '@/types/common/schema'
+import { idParamSchema, type WebPage } from '@/types/common/schema'
 import { getProjectUserDisplayProperty } from '@/server/issue/properties'
-import { listIssuesPaginated } from '@/server/issue/list'
+import { listProjectLayoutIssues } from '@/server/issue/list'
 import { listIssueComments } from '@/server/issue/comment'
 import { listIssueHistory } from '@/server/issue/activity'
 import { listArchivedCycles } from '@/server/cycle/archive'
@@ -69,7 +69,7 @@ import { projectUsesPoints as cycleProjectUsesPoints } from '@/server/cycle/quer
 import { listEstimates } from '@/server/estimate/service'
 import { getIntakeIssue, listIntakeIssues } from '@/server/intake/issue'
 import { getSlackConnection } from '@/server/notification/channels'
-import { listNotificationItems, unreadNotificationCounts } from '@/server/notification/service'
+import { listNotificationPage, unreadNotificationCounts } from '@/server/notification/service'
 import { notificationListQuerySchema } from '@/types/notification/schema'
 import { listStickies } from '@/server/sticky/service'
 import { getWorkspaceHomePreference } from '@/server/workspace/home'
@@ -81,7 +81,7 @@ import {
   getProjectAdvanceAnalyticsChart,
   getProjectAdvanceAnalyticsStats
 } from '@/server/analytics/project-analytics'
-import { monthsInDuration, toChartPoints } from '@/lib/analytics/chart'
+import { toChartPoints } from '@/lib/analytics/chart'
 import { listWorkspaceInvitations } from '@/server/workspace/invite'
 import { listExports } from '@/server/export/service'
 import { listApiTokens } from '@/server/integration/api'
@@ -617,21 +617,10 @@ function toIssueRow(row: Record<string, unknown>): IssueRow {
   }
 }
 
-const PAGE = 1000
-
-/** Every live issue of the project in the shape of the layouts. Reads pages of 1000 until the last one. */
+/** Every live issue of the project in the shape of the layouts. */
 export const loadProjectIssues = cache(async (slug: string, projectId: number): Promise<IssueRow[]> => {
   const actor = await requireWebActor()
-  const rows: Record<string, unknown>[] = []
-  for (let page = 0; ; page++) {
-    const body = await listIssuesPaginated(getDb(), actor, slug, projectId, {
-      per_page: String(PAGE),
-      cursor: `${PAGE}:${page}:0`
-    })
-    rows.push(...(body.results as Record<string, unknown>[]))
-    if (!body.next_page_results) break
-  }
-  return rows.map(toIssueRow)
+  return (await listProjectLayoutIssues(getDb(), actor, slug, projectId)).map(toIssueRow)
 })
 
 /** The user's layout, grouping, ordering, filters and visible properties for the project, with upstream's defaults. */
@@ -1093,19 +1082,43 @@ export async function loadWorkspaceView(slug: string, viewId: number) {
   }
 }
 
-/** Work items across the projects the user belongs to, filtered with upstream's query parameters. */
-export async function loadWorkspaceIssues(slug: string, params: Record<string, string>): Promise<WorkspaceIssueRow[]> {
-  const body = await listWorkspaceViewIssues(
-    getDb(),
-    await requireWebActor(),
-    slug,
-    new URLSearchParams({ per_page: '1000', ...params })
+const WEB_PAGE_SIZE = 50
+
+async function loadWebPage<T>(
+  requestedPage: number,
+  fetch: (pageIndex: number) => Promise<{ results: unknown; total_count: number; total_pages: number }>,
+  toItem: (row: Record<string, unknown>) => T | null
+): Promise<WebPage<T>> {
+  let body = await fetch(requestedPage - 1)
+  const page = Math.min(requestedPage, Math.max(1, body.total_pages))
+  if (body.total_pages > 0 && page !== requestedPage) body = await fetch(page - 1)
+  return {
+    items: (body.results as Record<string, unknown>[]).flatMap(row => toItem(row) ?? []),
+    total: body.total_count,
+    page,
+    pageCount: body.total_pages
+  }
+}
+
+/** One page of visible work items with the total for the active workspace filters. */
+export async function loadWorkspaceIssues(slug: string, params: Record<string, string>, page: number) {
+  const actor = await requireWebActor()
+  const db = getDb()
+  return loadWebPage(
+    page,
+    index =>
+      listWorkspaceViewIssues(
+        db,
+        actor,
+        slug,
+        new URLSearchParams({ ...params, per_page: String(WEB_PAGE_SIZE), cursor: `${WEB_PAGE_SIZE}:${index}:0` })
+      ),
+    (row): WorkspaceIssueRow => ({
+      ...toIssueRow(row),
+      projectId: num(row.projectId),
+      stateGroup: (text(row.stateGroup) as WorkspaceIssueRow['stateGroup']) ?? null
+    })
   )
-  return (body.results as Record<string, unknown>[]).map(row => ({
-    ...toIssueRow(row),
-    projectId: num(row.projectId),
-    stateGroup: (text(row.stateGroup) as WorkspaceIssueRow['stateGroup']) ?? null
-  }))
 }
 
 /**
@@ -1222,7 +1235,7 @@ function htmlPreview(html: string) {
     .slice(0, 200)
 }
 
-function toNotificationItem(row: Record<string, unknown>): NotificationItem | null {
+function toNotificationItem(row: Record<string, unknown>, snoozed: boolean): NotificationItem | null {
   const data = (row.data ?? {}) as { issue?: Record<string, unknown>; issue_activity?: Record<string, unknown> }
   if (!data.issue) return null
   const activity = data.issue_activity ?? {}
@@ -1247,35 +1260,40 @@ function toNotificationItem(row: Record<string, unknown>): NotificationItem | nu
     mentioned: Boolean(row.is_mentioned_notification),
     actor: actor ? { name: String(actor.display_name ?? ''), image: actor.avatar_url ?? null } : null,
     readAt: iso(row.read_at),
-    snoozedTill: iso(row.snoozed_till),
+    snoozedTill: snoozed ? iso(row.snoozed_till) : null,
     archivedAt: iso(row.archived_at),
     createdAt: iso(row.created_at)!
   }
 }
 
-/** The inbox of the signed-in user in a workspace (upstream's `/notifications`), at most 100 items. */
-export async function loadNotifications(slug: string, filters: NotificationFilters) {
+/** One page of the signed-in user's inbox, filtered before pagination. */
+export async function loadNotifications(slug: string, filters: NotificationFilters, page: number) {
   const actor = await requireWebActor()
-  const list = async (snoozed: boolean) => {
-    const query = notificationListQuerySchema.parse({
-      mentioned: String(filters.tab === 'mentions'),
-      archived: String(filters.archived),
-      snoozed: String(snoozed),
-      ...(filters.unread && { read: 'false' }),
-      type: filters.type.length ? filters.type.join(',') : 'all'
-    })
-    const rows = (await listNotificationItems(getDb(), actor, slug, query)) as Record<string, unknown>[]
-    return rows.flatMap(row => toNotificationItem(row) ?? [])
-  }
-  // The service's `snoozed=false` also returns items snoozed into the future, and `snoozed=true` those whose
-  // snooze has passed. Split by the snooze time so a snoozed item leaves the inbox until then, then comes back.
-  const now = Date.now()
-  const pending = (item: NotificationItem) => item.snoozedTill !== null && Date.parse(item.snoozedTill) > now
-  if (filters.snoozed) return (await list(true)).filter(pending)
-  const [active, snoozed] = await Promise.all([list(false), filters.archived ? [] : list(true)])
-  return [...active, ...snoozed]
-    .filter(item => !pending(item))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id)
+  const db = getDb()
+  const now = new Date()
+  const filter = notificationListQuerySchema.parse({
+    mentioned: String(filters.tab === 'mentions'),
+    archived: String(filters.archived),
+    snoozed: String(filters.snoozed),
+    ...(filters.unread && { read: 'false' }),
+    type: filters.type.length ? filters.type.join(',') : 'all'
+  })
+  return loadWebPage(
+    page,
+    index =>
+      listNotificationPage(
+        db,
+        actor,
+        slug,
+        filter,
+        {
+          per_page: String(WEB_PAGE_SIZE),
+          cursor: `${WEB_PAGE_SIZE}:${index}:0`
+        },
+        now
+      ),
+    row => toNotificationItem(row, filters.snoozed)
+  )
 }
 
 /** Unread counts for the sidebar badge and the inbox tabs. */
@@ -1404,12 +1422,6 @@ function toStatsRow(row: Record<string, unknown>, kind: 'project' | 'assignee'):
   }
 }
 
-/** Created vs resolved, read for all months and cut to the duration (see `monthsInDuration`). */
-function monthlyChart(raw: unknown, filters: AnalyticsFilters) {
-  const chart = toChartPoints(raw as never)
-  return { ...chart, points: monthsInDuration(chart.points, filters.duration) }
-}
-
 /** Query of the analytics services for the filters in the URL. */
 function analyticsQuery(filters: AnalyticsFilters, extra: Record<string, string> = {}) {
   return {
@@ -1448,9 +1460,7 @@ export async function loadWorkspaceAnalytics(slug: string, tab: 'overview' | 'wo
   const [counts, stats, created, custom] = await Promise.all([
     run(getAdvanceAnalytics(db, actor, slug, analyticsQuery(filters, { tab: 'work-items' }))),
     run(getAdvanceAnalyticsStats(db, actor, slug, analyticsQuery(filters))),
-    run(
-      getAdvanceAnalyticsChart(db, actor, slug, analyticsQuery({ ...filters, duration: null }, { type: 'work-items' }))
-    ),
+    run(getAdvanceAnalyticsChart(db, actor, slug, analyticsQuery(filters, { type: 'work-items' }))),
     run(
       getAdvanceAnalyticsChart(
         db,
@@ -1468,7 +1478,7 @@ export async function loadWorkspaceAnalytics(slug: string, tab: 'overview' | 'wo
     tab,
     counts: toWorkItemCounts(counts as Record<string, unknown>),
     stats: (stats as Record<string, unknown>[]).map(row => toStatsRow(row, 'project')),
-    createdVsResolved: monthlyChart(created, filters),
+    createdVsResolved: toChartPoints(created),
     custom: toChartPoints(custom as never)
   } as const
 }
@@ -1482,7 +1492,7 @@ export async function loadProjectAnalytics(slug: string, projectId: number, filt
   const [counts, stats, created, custom] = await Promise.all([
     run(getProjectAdvanceAnalytics(db, actor, slug, projectId, { ...query, tab: 'work-items' })),
     run(getProjectAdvanceAnalyticsStats(db, actor, slug, projectId, query)),
-    run(getProjectAdvanceAnalyticsChart(db, actor, slug, projectId, { type: 'work-items' })),
+    run(getProjectAdvanceAnalyticsChart(db, actor, slug, projectId, { ...query, type: 'work-items' })),
     run(
       getProjectAdvanceAnalyticsChart(db, actor, slug, projectId, {
         ...query,
@@ -1495,7 +1505,7 @@ export async function loadProjectAnalytics(slug: string, projectId: number, filt
   return {
     counts: toWorkItemCounts(counts as Record<string, unknown>),
     stats: (stats as Record<string, unknown>[]).map(row => toStatsRow(row, 'assignee')),
-    createdVsResolved: monthlyChart(created, filters),
+    createdVsResolved: toChartPoints(created),
     custom: toChartPoints(custom as never)
   }
 }

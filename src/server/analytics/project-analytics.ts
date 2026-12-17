@@ -157,14 +157,11 @@ export async function workItemCompletionChartProjectAdvanceAnalyticsChart(ctx: A
   )
   if (!project) return { data: [], schema: {} }
   const created = new Date(Number(project.created_at))
-  let start = new Date(Date.UTC(created.getUTCFullYear(), created.getUTCMonth(), 1))
-  const period = ctx.filters.chartPeriodRange
-  if (period) start = period[0]
-  const stats = await monthlyIssueStats(
-    ctx.db,
-    projectIssuesWhere(ctx.scope, target, [createdOnDays('issues.created_at', period)])
-  )
-  return { data: monthlyChartData(stats, start, ctx.now), schema: COMPLETION_SCHEMA }
+  const period: [Date, Date] = ctx.filters.chartPeriodRange ?? [
+    new Date(Date.UTC(created.getUTCFullYear(), created.getUTCMonth(), 1)), ctx.now
+  ]
+  const stats = await monthlyIssueStats(ctx.db, projectIssuesWhere(ctx.scope, target), period)
+  return { data: monthlyChartData(stats, ...period), schema: COMPLETION_SCHEMA }
 }
 
 /** PD-0429 `ProjectAdvanceAnalyticsChartEndpoint.get`: types `projects` (default, rejected), `custom-work-items` and `work-items`. */

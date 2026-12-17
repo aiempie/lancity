@@ -2,7 +2,7 @@ import { getTranslations } from 'next-intl/server'
 import { NotificationInbox } from '@/components/notification/notification-inbox'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { loadNotifications, loadUnreadNotificationCounts, loadWorkspace } from '@/server/web/context'
-import { firstParam } from '@/types/common/schema'
+import { firstParam, idParamSchema } from '@/types/common/schema'
 import { NOTIFICATION_TYPES, type NotificationFilters, type NotificationType } from '@/types/issue/view-schema'
 
 /** Inbox filters from the query string; unknown values are ignored. */
@@ -24,8 +24,8 @@ export default async function NotificationsPage({ params, searchParams }: PagePr
   const [{ workspaceSlug }, query] = await Promise.all([params, searchParams])
   await loadWorkspace(workspaceSlug)
   const filters = parseFilters(query)
-  const [items, unread, t] = await Promise.all([
-    loadNotifications(workspaceSlug, filters),
+  const [results, unread, t] = await Promise.all([
+    loadNotifications(workspaceSlug, filters, idParamSchema.catch(1).parse(firstParam(query.page))),
     loadUnreadNotificationCounts(workspaceSlug),
     getTranslations('notification')
   ])
@@ -33,7 +33,7 @@ export default async function NotificationsPage({ params, searchParams }: PagePr
     <div className='flex h-svh min-h-0 flex-col'>
       <PageHeader crumbs={[{ label: t('title') }]} />
       <PageBody>
-        <NotificationInbox slug={workspaceSlug} filters={filters} items={items} unread={unread} />
+        <NotificationInbox slug={workspaceSlug} filters={filters} results={results} unread={unread} />
       </PageBody>
     </div>
   )

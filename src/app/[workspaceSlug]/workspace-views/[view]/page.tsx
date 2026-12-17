@@ -11,7 +11,7 @@ import {
   loadWorkspaceView,
   loadWorkspaceViews
 } from '@/server/web/context'
-import { idParamSchema } from '@/types/common/schema'
+import { firstParam, idParamSchema } from '@/types/common/schema'
 import { WORKSPACE_DEFAULT_VIEWS, type WorkspaceDefaultView } from '@/types/issue/view-schema'
 
 /** Query parameters for a set of stored filters: `priority=high,urgent`. */
@@ -21,8 +21,11 @@ function toParams(filters: Record<string, string[] | null>) {
   )
 }
 
-export default async function WorkspaceViewsPage({ params }: PageProps<'/[workspaceSlug]/workspace-views/[view]'>) {
-  const { workspaceSlug, view: key } = await params
+export default async function WorkspaceViewsPage({
+  params,
+  searchParams
+}: PageProps<'/[workspaceSlug]/workspace-views/[view]'>) {
+  const [{ workspaceSlug, view: key }, query] = await Promise.all([params, searchParams])
   const { actor } = await loadWorkspace(workspaceSlug)
   const me = String(actor.userId)
   const builtIn = (WORKSPACE_DEFAULT_VIEWS as readonly string[]).includes(key) ? (key as WorkspaceDefaultView) : null
@@ -40,7 +43,7 @@ export default async function WorkspaceViewsPage({ params }: PageProps<'/[worksp
           : {}
   const [savedViews, issues, projects, states, members, t] = await Promise.all([
     loadWorkspaceViews(workspaceSlug),
-    loadWorkspaceIssues(workspaceSlug, toParams(filters)),
+    loadWorkspaceIssues(workspaceSlug, toParams(filters), idParamSchema.catch(1).parse(firstParam(query.page))),
     loadProjects(workspaceSlug),
     loadWorkspaceStates(workspaceSlug),
     loadWorkspaceMembers(workspaceSlug),

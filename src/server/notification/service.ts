@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, isNotNull, isNull, like, notLike, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, notLike, or, sql, type SQL } from 'drizzle-orm'
 import { notifications, userNotificationPreferences } from '@/db/schema/notification'
 import { ServiceError } from '@/server/common/errors'
 import { OffsetPaginator, paginate } from '@/server/common/pagination'
@@ -31,31 +31,42 @@ function listConditions(
   workspaceId: number,
   userId: number,
   guest: boolean,
-  filter: NotificationListQuery
+  filter: Omit<NotificationListQuery, 'mentioned'> & { mentioned?: boolean },
+  now: Date
 ): (SQL | undefined)[] {
   return [
     notificationScope(workspaceId, userId),
     eq(notifications.entityName, 'issue'),
     filter.archived ? isNotNull(notifications.archivedAt) : isNull(notifications.archivedAt),
     filter.snoozed
-      ? isNotNull(notifications.snoozedTill)
-      : or(gte(notifications.snoozedTill, new Date()), isNull(notifications.snoozedTill)),
+      ? gt(notifications.snoozedTill, now)
+      : or(lte(notifications.snoozedTill, now), isNull(notifications.snoozedTill)),
     filter.read === undefined
       ? undefined
       : filter.read
         ? isNotNull(notifications.readAt)
         : isNull(notifications.readAt),
-    filter.mentioned ? like(notifications.sender, '%mentioned%') : notLike(notifications.sender, '%mentioned%'),
+    filter.mentioned === undefined
+      ? undefined
+      : filter.mentioned
+        ? like(notifications.sender, '%mentioned%')
+        : notLike(notifications.sender, '%mentioned%'),
     notificationTypeFilter(filter.type, workspaceId, userId, guest)
   ]
 }
-export async function listNotifications(db: LancityDb, actor: Actor, slug: string, filter: NotificationListQuery) {
+export async function listNotifications(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  filter: NotificationListQuery,
+  now = new Date()
+) {
   const { workspace, membership } = await requireReportingWorkspace(db, actor, slug)
   return db
     .select()
     .from(notifications)
-    .where(and(...listConditions(workspace.id, actor.userId, membership.role === EUserRole.GUEST, filter)))
-    .orderBy(notifications.snoozedTill, desc(notifications.createdAt))
+    .where(and(...listConditions(workspace.id, actor.userId, membership.role === EUserRole.GUEST, filter, now)))
+    .orderBy(notifications.snoozedTill, desc(notifications.createdAt), desc(notifications.id))
     .limit(100)
 }
 
@@ -86,11 +97,22 @@ export async function listNotificationItems(
   if (!queryParam(query, 'per_page') || !queryParam(query, 'cursor')) {
     return presentNotifications(db, await listNotifications(db, actor, slug, filter))
   }
+  return listNotificationPage(db, actor, slug, filter, query)
+}
+
+export async function listNotificationPage(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  filter: NotificationListQuery,
+  query: PageQuery,
+  now = new Date()
+) {
   const { workspace, membership } = await requireReportingWorkspace(db, actor, slug)
-  const where = and(...listConditions(workspace.id, actor.userId, membership.role === EUserRole.GUEST, filter))
+  const where = and(...listConditions(workspace.id, actor.userId, membership.role === EUserRole.GUEST, filter, now))
   const requested = queryParam(query, 'order_by') ?? '-created_at'
   const key = requested.replace(/^-/, '')
-  const orderBy = key in NOTIFICATION_ORDER_BY ? requested : '-created_at'
+  const orderBy = Object.hasOwn(NOTIFICATION_ORDER_BY, key) ? requested : '-created_at'
   const column = NOTIFICATION_ORDER_BY[orderBy.replace(/^-/, '') as keyof typeof NOTIFICATION_ORDER_BY]
   const direction = orderBy.startsWith('-') ? desc : asc
   return paginate(query, {
@@ -163,8 +185,8 @@ export async function setNotificationState(
   if (!row) throw new ServiceError(404, 'NOTIFICATION_NOT_FOUND', 'Notification not found')
   return row
 }
-export async function unreadNotificationCounts(db: LancityDb, actor: Actor, slug: string) {
-  const { workspace } = await requireReportingWorkspace(db, actor, slug)
+export async function unreadNotificationCounts(db: LancityDb, actor: Actor, slug: string, now = new Date()) {
+  const { workspace, membership } = await requireReportingWorkspace(db, actor, slug)
   const [row] = await db
     .select({
       watching: sql<number>`count(*) filter (where ${notLike(notifications.sender, '%mentioned%')})`,
@@ -173,29 +195,47 @@ export async function unreadNotificationCounts(db: LancityDb, actor: Actor, slug
     .from(notifications)
     .where(
       and(
-        notificationScope(workspace.id, actor.userId),
-        isNull(notifications.readAt),
-        isNull(notifications.archivedAt),
-        isNull(notifications.snoozedTill)
+        ...listConditions(
+          workspace.id,
+          actor.userId,
+          membership.role === EUserRole.GUEST,
+          {
+            archived: false,
+            snoozed: false,
+            read: false,
+            type: ['all']
+          },
+          now
+        )
       )
     )
   return { total_unread_notifications_count: row.watching, mention_unread_notifications_count: row.mentioned }
 }
-export async function markAllNotificationsRead(db: LancityDb, actor: Actor, slug: string, filter: NotificationMarkAll) {
+export async function markAllNotificationsRead(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  filter: NotificationMarkAll,
+  now = new Date()
+) {
   const { workspace, membership } = await requireReportingWorkspace(db, actor, slug)
-  const types = [filter.type]
+  const type = Array.isArray(filter.type) ? filter.type : [filter.type]
   await db
     .update(notifications)
-    .set({ readAt: new Date(), updatedById: actor.userId })
+    .set({ readAt: now, updatedById: actor.userId })
     .where(
       and(
-        notificationScope(workspace.id, actor.userId),
-        isNull(notifications.readAt),
-        filter.archived ? isNotNull(notifications.archivedAt) : isNull(notifications.archivedAt),
-        filter.snoozed
-          ? isNotNull(notifications.snoozedTill)
-          : or(gte(notifications.snoozedTill, new Date()), isNull(notifications.snoozedTill)),
-        notificationTypeFilter(types, workspace.id, actor.userId, membership.role === EUserRole.GUEST)
+        ...listConditions(
+          workspace.id,
+          actor.userId,
+          membership.role === EUserRole.GUEST,
+          {
+            ...filter,
+            read: false,
+            type
+          },
+          now
+        )
       )
     )
 }

@@ -587,6 +587,7 @@ function streamErrorCode(error: unknown) {
  */
 export async function chatReply(db: LancityDb, actor: Actor, slug: string, chatId: number, input: AiChatRequest) {
   const { workspace, chat } = await ownChat(db, actor, slug, chatId)
+  await checkProject(db, actor, slug, chat.projectId)
   const tree = await chatTree(db, chat.id)
   const now = new Date()
   let title = chat.title

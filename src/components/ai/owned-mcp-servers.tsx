@@ -79,14 +79,14 @@ export function OwnedMcpServers({ owner }: { owner: AiMcpOwner }) {
       <section className='space-y-6'>
         {heading}
         <McpServerForm
-          key={`${view.serverId ?? 'new'}-${view.presetId ?? ''}`}
+          key={`${view.serverId ?? 'new'}-${view.presetId ?? ''}-${server?.connectionRevision ?? ''}`}
           server={server}
           presetId={view.presetId}
           httpsOnly
           onSave={input => saveOwnedMcpServerAction(owner, view.serverId, input)}
           // Load first, so the form opens on the saved server instead of an empty one.
           onSaved={id => void load().then(() => setView({ kind: 'form', serverId: id, presetId: null }))}
-          loadTools={(id, test) => loadOwnedMcpToolsAction(owner, id, test)}
+          loadTools={(id, test) => loadOwnedMcpToolsAction(owner, id, test, server?.connectionRevision)}
           onToolsLoaded={() => void load()}
           back={
             <Button type='button' variant='secondary' onClick={() => setView({ kind: 'list' })}>

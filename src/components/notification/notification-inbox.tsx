@@ -17,6 +17,7 @@ import { RelativeTime } from '@/components/issue/issue-detail'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/custom/link'
 import { LinkTabs } from '@/components/ui/custom/link-tabs'
+import { TablePagination } from '@/components/ui/custom/table-layout'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -42,6 +43,7 @@ import {
   snoozeNotificationAction
 } from '@/server/web/actions/notification'
 import { NOTIFICATION_TYPES, type NotificationFilters, type NotificationItem } from '@/types/issue/view-schema'
+import type { WebPage } from '@/types/common/schema'
 import { formatEstimateMinutes } from '@/lib/estimate/value'
 
 /** Fields whose change reads as "set the <field> to <value>". */
@@ -67,17 +69,18 @@ const ESTIMATE_FIELDS = new Set(['estimate_points', 'estimate_categories', 'esti
 export function NotificationInbox({
   slug,
   filters,
-  items,
+  results,
   unread
 }: {
   slug: string
   filters: NotificationFilters
-  items: NotificationItem[]
+  results: WebPage<NotificationItem>
   unread: { all: number; mentions: number }
 }) {
   const t = useTranslations('notification')
   const router = useRouter()
   const { pending, run } = useServerAction()
+  const { items, page, pageCount } = results
   const go = (next: Partial<NotificationFilters>) =>
     router.push(linkto.workspaceNotifications(slug, { ...filters, ...next }))
   const tabs = [
@@ -166,19 +169,14 @@ export function NotificationInbox({
           <Button
             size='sm'
             variant='secondary'
-            disabled={pending || items.every(item => item.readAt)}
+            disabled={pending || results.total === 0}
             onClick={() =>
               run(() =>
                 markAllNotificationsReadAction(slug, {
                   archived: filters.archived,
                   snoozed: filters.snoozed,
-                  // The service takes one relation; with several selected every notification is marked.
-                  type:
-                    filters.type.length === 1
-                      ? filters.type[0] === 'subscribed'
-                        ? 'watching'
-                        : filters.type[0]
-                      : 'all'
+                  mentioned: filters.tab === 'mentions',
+                  type: filters.type.length ? filters.type : 'all'
                 })
               )
             }
@@ -199,6 +197,15 @@ export function NotificationInbox({
             <NotificationRow key={item.id} slug={slug} item={item} />
           ))}
         </ul>
+      )}
+      {pageCount > 1 && (
+        <div className='border-t px-4 py-2'>
+          <TablePagination
+            page={page}
+            pageCount={pageCount}
+            onPageChange={next => router.push(linkto.workspaceNotifications(slug, filters, next))}
+          />
+        </div>
       )}
     </div>
   )

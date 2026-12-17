@@ -99,7 +99,7 @@
     "aiMcpDuplicateFieldKey": "Two fields cannot have the same key.",
     "aiMcpInvalidFieldKey": "Field keys use lowercase letters, digits and underscores, and start with a letter.",
     "aiMcpInvalidHeader": "Header names use letters, digits and hyphens.",
-    "aiMcpInvalidUrl": "The MCP server URL must start with http:// or https://.",
+    "aiMcpInvalidUrl": "Enter a valid HTTP or HTTPS URL. Custom MCP servers require a fixed origin.",
     "aiMcpFieldsMissing": "A required field has no value. Enter a default or test value and try again.",
     "aiMcpConnectFailed": "Could not connect to the MCP server. Check the URL, headers and field values.",
     "slackTokenInvalid": "Slack did not accept this bot token. Check the token and the bot scopes, then try again.",
@@ -110,6 +110,8 @@
     "emailTaken": "Another account already uses this email.",
     "emailCodeInvalid": "The code is wrong or has expired. Try again.",
     "aiMcpHttpsRequired": "The MCP server URL must start with https://.",
+    "aiMcpOriginDenied": "Check that the MCP server uses a public address and stays on the same origin throughout the connection.",
+    "aiMcpConnectionChanged": "The MCP connection changed. Reload settings and enter the required values again.",
     "aiCustomMcpDisabled": "An instance admin has turned off adding MCP servers."
   },
   "editor": {
@@ -2274,6 +2276,8 @@
       "addHeader": "Add header",
       "headerName": "Header name",
       "headerValue": "Header value",
+      "headerValueStored": "Saved. Enter a new value to replace it.",
+      "destinationChanged": "After saving a new URL or transport, enter the saved values for this MCP server again.",
       "removeHeader": "Remove header",
       "activeLabel": "MCP server on",
       "defaults": "Default values",
@@ -2655,11 +2659,11 @@
         },
         "auto": {
           "label": "Auto approve reads",
-          "description": "Run read-only calls, ask before changing data."
+          "description": "Run read-only calls automatically. Ask before changing data or using custom MCP tools."
         },
         "yolo": {
           "label": "YOLO",
-          "description": "Run every call, including changes, without asking."
+          "description": "Run reads and writes automatically. Custom MCP tools always require approval."
         }
       },
       "webSearch": {

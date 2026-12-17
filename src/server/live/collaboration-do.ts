@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import * as Y from 'yjs'
 import { getDb } from '@/db/client'
-import { checkAuthToken } from '@/server/collaboration/access'
+import { checkAuthToken, listPageLiveAccess } from '@/server/collaboration/access'
 import { CloseCode, ForceCloseReason } from '@/server/collaboration/admin-commands'
 import { PageDocumentService } from '@/server/collaboration/document'
 import { AppError } from '@/server/collaboration/errors'
@@ -54,6 +54,7 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
   private unloading: Promise<void> | null = null
   private titleSync: TitleSyncExtension | null = null
   private connections = new Map<WebSocket, CollaborationConnection>()
+  private messagesInFlight = new Map<WebSocket, Promise<void>>()
   private version = 0
   private savedVersion = -1
   private updateCount = 0
@@ -116,7 +117,12 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
       return new Response(null, { status: 204 })
     }
     if (url.pathname === '/broadcast') {
-      this.document?.broadcastStateless(await request.text())
+      const payload = await request.text()
+      const meta = this.ctx.storage.kv.get<Meta>('meta')
+      if (this.document && meta) {
+        await this.revalidateConnections(meta.pageId)
+        if (this.closingCount === 0) this.document?.broadcastStateless(payload)
+      }
       return new Response(null, { status: 204 })
     }
     if (url.pathname === '/drain') {
@@ -163,17 +169,30 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
   // ------------------------------------------------------------------ WebSocket (Hibernation API)
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const previous = this.messagesInFlight.get(ws)
+    const task = previous ? previous.then(() => this.handleMessage(ws, message)) : this.handleMessage(ws, message)
+    this.messagesInFlight.set(ws, task)
+    try {
+      await task
+    } finally {
+      if (this.messagesInFlight.get(ws) === task) this.messagesInFlight.delete(ws)
+    }
+  }
+
+  private async handleMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (this.closingCount > 0) return
     if (typeof message === 'string') {
       ws.close(CloseCode.UNSUPPORTED_DATA, 'binary messages only')
       return
     }
     const data = new Uint8Array(message)
-    const context = ws.deserializeAttachment() as LiveConnectionContext
+    const context = ws.deserializeAttachment() as LiveConnectionContext | null
+    if (!context) return
     try {
       if (!context.authenticated) return await this.authenticate(ws, context, data)
       const document = await this.loadDocument()
-      if (this.closingCount > 0) return
+      const allowed = await this.revalidateConnections(context.pageId, ws)
+      if (this.closingCount > 0 || !allowed.has(ws) || !this.isAuthenticated(ws)) return
       document.handleMessage(this.connectionFor(ws, document), data)
     } catch (error) {
       liveLog('message_failed', { pageId: context.pageId, message: AppError.from(error).message }, 'error')
@@ -186,17 +205,77 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    // A client can close immediately after sending its final edit. Finish checking and applying queued frames first.
+    await this.messagesInFlight.get(ws)?.catch(() => undefined)
     try {
       ws.close(code >= 1000 && code !== 1005 && code !== 1006 && code !== 1015 ? code : 1000)
     } catch {
       // Already closed.
     }
+    await this.revalidatePeersAfterClose(ws)
     await this.disconnect(ws)
   }
 
   async webSocketError(ws: WebSocket, error: unknown): Promise<void> {
     liveLog('socket_error', { message: String(error) }, 'error')
+    await this.messagesInFlight.get(ws)?.catch(() => undefined)
+    await this.revalidatePeersAfterClose(ws)
     await this.disconnect(ws)
+  }
+
+  /** Check senders and recipients together before the document can sync or broadcast to either. */
+  private async revalidateConnections(pageId: number, sender?: WebSocket, joining = false) {
+    const candidates = new Set(this.ctx.getWebSockets())
+    if (sender) candidates.add(sender)
+    const sockets = [...candidates].flatMap(socket => {
+      const context = socket.deserializeAttachment() as LiveConnectionContext | null
+      return context?.pageId === pageId && (socket === sender || socket.readyState === WebSocket.OPEN) &&
+        (context.authenticated || (joining && socket === sender))
+        ? [{ socket, context }]
+        : []
+    })
+    const allowed = new Set<WebSocket>()
+    if (!sockets.length) return allowed
+    const access = await listPageLiveAccess(
+      getDb(this.env.DB),
+      pageId,
+      [...new Set(sockets.map(({ context }) => context.userId))]
+    )
+    const rejected: WebSocket[] = []
+    for (const { socket, context } of sockets) {
+      const current = access.find(row =>
+        row.userId === context.userId && row.workspaceSlug === context.workspaceSlug && row.projectId === context.projectId
+      )
+      if (current && current.readOnly === context.readOnly && (socket === sender || socket.readyState === WebSocket.OPEN)) {
+        allowed.add(socket)
+      } else {
+        rejected.push(socket)
+        try {
+          socket.serializeAttachment({ ...context, authenticated: false })
+          if (joining && socket === sender)
+            socket.send(messages.permissionDenied(String(pageId), 'AUTH_PAGE_ACCESS_DENIED'))
+          socket.close(CloseEvents.Forbidden.code, CloseEvents.Forbidden.reason)
+        } catch {
+          // The socket may already be closed.
+        }
+      }
+    }
+    for (const socket of rejected) this.detach(socket)
+    return allowed
+  }
+
+  private async revalidatePeersAfterClose(ws: WebSocket) {
+    if (!this.document) return
+    const context = ws.deserializeAttachment() as LiveConnectionContext | null
+    if (!context) return
+    try {
+      await this.revalidateConnections(context.pageId)
+    } catch (error) {
+      liveLog('access_check_failed', { pageId: context.pageId, message: AppError.from(error).message }, 'error')
+      // Skip the awareness broadcast while access cannot be verified.
+      const connection = this.connections.get(ws)
+      if (connection) this.document?.connections.delete(connection)
+    }
   }
 
   /** PD-2125 to PD-2127: check the token in the first message, then answer `Authenticated` and attach to the document. */
@@ -211,10 +290,13 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
       ws.close(CloseEvents.Forbidden.code, CloseEvents.Forbidden.reason)
       return
     }
+    if (!(await this.revalidateConnections(context.pageId, ws, true)).has(ws) ||
+      this.closingCount > 0 || ws.readyState !== WebSocket.OPEN) return
     ws.serializeAttachment({ ...context, authenticated: true })
-    ws.send(messages.authenticated(auth.documentName, context.readOnly))
     const document = await this.loadDocument()
-    if (this.closingCount === 0) this.connectionFor(ws, document)
+    if (!(await this.revalidateConnections(context.pageId)).has(ws) || this.closingCount > 0) return
+    ws.send(messages.authenticated(auth.documentName, context.readOnly))
+    this.connectionFor(ws, document)
   }
 
   /** The connection object of a socket, rebuilt from the attachment after hibernation. */
@@ -232,12 +314,16 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
     return connection
   }
 
-  /** Last client gone: save and unload so the next load reads whatever the REST API changed in between. */
-  private async disconnect(ws: WebSocket): Promise<void> {
+  private detach(ws: WebSocket) {
     const connection = this.connections.get(ws)
     this.connections.delete(ws)
+    if (connection) this.document?.removeConnection(connection)
+  }
+
+  /** Last client gone: save and unload so the next load reads whatever the REST API changed in between. */
+  private async disconnect(ws: WebSocket): Promise<void> {
+    this.detach(ws)
     const document = this.document
-    if (connection && document) document.removeConnection(connection)
     if (!document || document.connections.size > 0 || this.ctx.getWebSockets().some(socket => socket !== ws && this.isAuthenticated(socket)))
       return
     // A pending alarm means unsaved changes. When the save fails the document stays loaded and the alarm retries it.

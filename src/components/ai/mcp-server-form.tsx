@@ -17,7 +17,7 @@ import { useServerAction } from '@/hooks/use-server-action'
 import {
   AI_MCP_TRANSPORTS,
   type AiMcpField,
-  type AiMcpHeader,
+  type AiMcpHeaderView,
   type AiMcpPresetId,
   type AiMcpServerFormValues,
   type AiMcpServerView,
@@ -65,8 +65,8 @@ export function McpServerForm({
   const [description, setDescription] = useState(server?.description ?? (preset ? t(`presets.${preset.id}`) : ''))
   const [transport, setTransport] = useState<AiMcpTransport>(server?.transport ?? preset?.transport ?? 'http')
   const [url, setUrl] = useState(server?.url ?? preset?.url ?? '')
-  const [headers, setHeaders] = useState<AiMcpHeader[]>(
-    server?.headers ?? preset?.headers.map(header => ({ ...header })) ?? []
+  const [headers, setHeaders] = useState<AiMcpHeaderView[]>(
+    server?.headers ?? preset?.headers.map(header => ({ ...header, isSet: false })) ?? []
   )
   // A preset's field labels are filled in the admin's language.
   const [fields, setFields] = useState<AiMcpField[]>(
@@ -89,6 +89,7 @@ export function McpServerForm({
           description: description.trim(),
           transport,
           url: url.trim(),
+          connectionRevision: server?.connectionRevision,
           headers: headers
             .filter(header => header.name.trim())
             .map(header => ({ name: header.name.trim(), value: header.value })),
@@ -235,7 +236,7 @@ export function McpServerForm({
               type='button'
               size='sm'
               variant='secondary'
-              onClick={() => setHeaders(current => [...current, { name: '', value: '' }])}
+              onClick={() => setHeaders(current => [...current, { name: '', value: '', isSet: false }])}
             >
               <PlusIcon />
               {t('addHeader')}
@@ -255,9 +256,11 @@ export function McpServerForm({
                 }
               />
               <Input
+                type={header.isSet ? 'password' : 'text'}
+                autoComplete='off'
                 className='flex-1 font-mono text-xs'
                 value={header.value}
-                placeholder='Bearer {{api_key}}'
+                placeholder={header.isSet ? t('headerValueStored') : 'Bearer {{api_key}}'}
                 aria-label={t('headerValue')}
                 onChange={event =>
                   setHeaders(current =>
@@ -283,6 +286,9 @@ export function McpServerForm({
           <Switch id='mcp-active' checked={isActive} onCheckedChange={setIsActive} />
         </fieldset>
 
+        {server && (url.trim() !== server.url || transport !== server.transport) && (
+          <p className='text-sm text-muted-foreground'>{t('destinationChanged')}</p>
+        )}
         <div className='flex flex-wrap gap-2'>
           <SaveButton pending={pending} disabled={!name.trim() || !url.trim()} />
           {back}

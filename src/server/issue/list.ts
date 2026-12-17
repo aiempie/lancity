@@ -243,6 +243,27 @@ export async function listIssuesPaginated(db: LancityDb, actor: Actor, slug: str
   })
 }
 
+/** Read the project layouts in stable ID batches. The layouts use all rows for grouping and drag-and-drop. */
+export async function listProjectLayoutIssues(db: LancityDb, actor: Actor, slug: string, projectId: number) {
+  const ctx = await issueListContext(db, actor, slug, projectId)
+  const where = listWhere(ctx, {})
+  const size = 1000
+  const rows: Record<string, unknown>[] = []
+  let after = 0
+  for (;;) {
+    const batch = await db.all<Record<string, unknown>>(
+      sql`select ${ISSUE_LIST_SELECT} from issues where ${where} and issues.id > ${after}
+        order by issues.id limit ${size + 1}`
+    )
+    const items = batch.slice(0, size)
+    rows.push(...items)
+    if (batch.length <= size) break
+    after = Number(items[size - 1].id)
+  }
+  rows.sort((a, b) => Number(a.updated_at) - Number(b.updated_at) || Number(a.id) - Number(b.id))
+  return issueOnResults(rows)
+}
+
 /** Port of `IssueListEndpoint.get` (PD-0577): the issues named in `?issues=1,2,3` with the standard filters. */
 export async function getIssueList(db: LancityDb, actor: Actor, slug: string, projectId: number, query: IssueListQuery) {
   const ids = (query.issues ?? '')

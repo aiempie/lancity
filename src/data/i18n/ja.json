@@ -99,7 +99,7 @@
     "aiMcpDuplicateFieldKey": "同じキーのフィールドは作成できません。",
     "aiMcpInvalidFieldKey": "フィールドのキーは英小文字、数字、アンダースコアで、英字から始めてください。",
     "aiMcpInvalidHeader": "ヘッダー名には英字、数字、ハイフンを使ってください。",
-    "aiMcpInvalidUrl": "MCPサーバーのURLはhttp://またはhttps://で始めてください。",
+    "aiMcpInvalidUrl": "有効なHTTPまたはHTTPSのURLを入力してください。追加されたMCPサーバーには固定のオリジンが必要です。",
     "aiMcpFieldsMissing": "必須のフィールドに値がありません。既定値またはテスト値を入力して、もう一度お試しください。",
     "aiMcpConnectFailed": "MCPサーバーに接続できませんでした。URL、ヘッダー、フィールドの値を確認してください。",
     "slackTokenInvalid": "Slackがこのボットトークンを受け付けませんでした。トークンとボットのスコープを確認して、もう一度お試しください。",
@@ -110,6 +110,8 @@
     "emailTaken": "このメールアドレスは別のアカウントで使われています。",
     "emailCodeInvalid": "コードが正しくないか、有効期限が切れています。もう一度お試しください。",
     "aiMcpHttpsRequired": "MCPサーバーのURLはhttps://で始める必要があります。",
+    "aiMcpOriginDenied": "MCPサーバーが公開アドレスを使い、接続中は同じオリジンを使うよう設定を確認してください。",
+    "aiMcpConnectionChanged": "MCPの接続設定が変更されました。設定を再読み込みして、必要な値を再入力してください。",
     "aiCustomMcpDisabled": "インスタンス管理者がMCPサーバーの追加をオフにしています。"
   },
   "editor": {
@@ -2274,6 +2276,8 @@
       "addHeader": "ヘッダーを追加",
       "headerName": "ヘッダー名",
       "headerValue": "ヘッダーの値",
+      "headerValueStored": "保存済みです。置き換えるには新しい値を入力してください。",
+      "destinationChanged": "新しいURLまたは接続方式を保存した後、このMCPサーバーに必要な値を再入力してください。",
       "removeHeader": "ヘッダーを削除",
       "activeLabel": "MCPサーバーを有効にする",
       "defaults": "既定値",
@@ -2655,11 +2659,11 @@
         },
         "auto": {
           "label": "読み取りは自動",
-          "description": "読み取りのみの呼び出しは自動で実行し、データを変更する前に確認します。"
+          "description": "読み取りは自動で実行します。データの変更や追加されたMCPツールを使用する前に確認します。"
         },
         "yolo": {
           "label": "YOLO",
-          "description": "データの変更も含め、確認せずにすべて実行します。"
+          "description": "読み取りと書き込みを自動で実行します。追加されたMCPツールには常に承認が必要です。"
         }
       },
       "webSearch": {

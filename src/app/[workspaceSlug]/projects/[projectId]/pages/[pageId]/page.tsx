@@ -12,7 +12,6 @@ import {
   loadLinkablePages,
   loadPage,
   loadPageBacklinks,
-  loadProjectIssues,
   loadProjectOptions
 } from '@/server/web/context'
 import { EUserRole } from '@/types/permission/schema'
@@ -23,9 +22,8 @@ export default async function ProjectPagePage({
 }: PageProps<'/[workspaceSlug]/projects/[projectId]/pages/[pageId]'>) {
   const [{ workspaceSlug, projectId, pageId }, query] = await Promise.all([params, searchParams])
   const { project, actor, page } = await loadPage(workspaceSlug, projectId, pageId)
-  const [options, issues, me, t, tp, linkable, backlinks] = await Promise.all([
+  const [options, me, t, tp, linkable, backlinks] = await Promise.all([
     loadProjectOptions(workspaceSlug, project.id),
-    loadProjectIssues(workspaceSlug, project.id),
     loadCurrentUser(),
     getTranslations('shell'),
     getTranslations('page'),
@@ -99,7 +97,6 @@ export default async function ProjectPagePage({
           user={{ id: actor.userId, name: me.display_name }}
           members={options.members}
           states={options.states}
-          issues={issues}
           pages={linkable}
           backlinks={backlinks}
           fromPageId={from?.id ?? null}

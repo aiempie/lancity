@@ -9,7 +9,9 @@ import {
   getAdvanceAnalytics,
   getAdvanceAnalyticsChart,
   getAdvanceAnalyticsStats,
-  titleCase
+  initializeWorkspaceAdvanceAnalyticsBase,
+  titleCase,
+  workItemCompletionChartAdvanceAnalyticsChart
 } from '../src/server/analytics/advance.ts'
 import {
   annotateWithMonthlyDimension,
@@ -25,7 +27,8 @@ import { issuesWhere } from '../src/server/analytics/queries.ts'
 import {
   getProjectAdvanceAnalytics,
   getProjectAdvanceAnalyticsChart,
-  getProjectAdvanceAnalyticsStats
+  getProjectAdvanceAnalyticsStats,
+  workItemCompletionChartProjectAdvanceAnalyticsChart
 } from '../src/server/analytics/project-analytics.ts'
 import {
   createAnalyticView,
@@ -366,6 +369,33 @@ test('project advance analytics: counts, assignees, cycle and module scope', asy
     ['high', 'urgent']
   )
   await assert.rejects(getProjectAdvanceAnalyticsChart(db, guest, 'ws', 1, {}), status(400))
+})
+
+test('monthly charts filter both event dates and include partial months', async () => {
+  const { db, sqlite } = fixture()
+  const at = day => Date.parse(`${day}T12:00:00Z`)
+  const now = new Date('2026-12-16T12:00:00Z')
+  sqlite.exec(`
+    update workspaces set created_at = ${at('2026-11-01')};
+    update projects set created_at = ${at('2026-11-01')};
+    update issues set created_at = ${at('2026-11-01')}, completed_at = null;
+    update issues set created_at = ${at('2026-11-30')}, completed_at = ${at('2026-12-14')}, state_id = 2 where id = 1;
+    update issues set created_at = ${at('2026-12-02')}, completed_at = ${at('2026-12-12')}, state_id = 2 where id = 2;
+    update issues set created_at = ${at('2026-12-15')} where id = 3;
+    update issues set created_at = ${at('2026-12-12')} where id = 4;
+  `)
+  const context = date_filter => initializeWorkspaceAdvanceAnalyticsBase(db, owner, 'ws', 1, 'chart', { date_filter }, now)
+  const points = chart => chart.data.map(row => [row.key, row.created_issues, row.completed_issues])
+  assert.deepEqual(points(await workItemCompletionChartAdvanceAnalyticsChart(context('last_7_days'))), [
+    ['2026-12-01', 2, 2]
+  ])
+  assert.deepEqual(points(await workItemCompletionChartProjectAdvanceAnalyticsChart(context('last_30_days'), { projectId: 1 })), [
+    ['2026-11-01', 1, 0], ['2026-12-01', 3, 2]
+  ])
+  assert.deepEqual(points(await workItemCompletionChartAdvanceAnalyticsChart(context('yesterday'))), [
+    ['2026-12-01', 1, 0]
+  ])
+  sqlite.close()
 })
 
 test('module burndown counts down to today and is null afterwards', async () => {

@@ -27,6 +27,8 @@ import { getIssueVotes, removeIssueVote, voteOnIssue } from '@/server/issue/vote
 import { createSubIssues } from '@/server/issue/sub-issue'
 import { getProjectUserDisplayProperty, updateProjectUserDisplayProperty } from '@/server/issue/properties'
 import { createIssue, deleteIssue, updateIssue } from '@/server/issue/service'
+import { getIssueList } from '@/server/issue/list'
+import { getIssueSearch } from '@/server/search/issue'
 import { invalidInput, runAction } from '@/server/web/action'
 import { loadIssueDetail } from '@/server/web/context'
 import type { Actor } from '@/types/auth/schema'
@@ -40,7 +42,8 @@ import {
   updateIssueInputSchema,
   updateIssueLinkSchema
 } from '@/types/issue/schema'
-import type { IssueDetailData, IssueVersionView, IssueVotesView } from '@/types/issue/view-schema'
+import type { IssueDetailData, IssueEmbedItem, IssueVersionView, IssueVotesView } from '@/types/issue/view-schema'
+import { issueSearchQuerySchema } from '@/types/reporting/view-schema'
 
 /** The cycle or module page an issue view belongs to. */
 const containerSchema = z.object({ kind: z.enum(['cycle', 'module']), id: idParamSchema })
@@ -469,4 +472,44 @@ export async function getIssueDetailAction(scope: Scope, issueId: unknown): Prom
     // `loadIssueDetail` calls `notFound()` for a missing issue or a service error.
     return { ok: false, error: 'notFound' }
   }
+}
+
+export async function searchIssueEmbedsAction(scope: Scope, search: unknown) {
+  const parsed = issueSearchQuerySchema.safeParse({ search })
+  if (!parsed.success) return invalidInput
+  return inProject(
+    scope,
+    async (db, actor, slug, projectId) => {
+      const rows = await getIssueSearch(db, actor, slug, projectId, { search: parsed.data.search?.trim() }, 20)
+      return rows.map(row => ({
+        id: Number(row.id),
+        name: String(row.name),
+        sequenceId: Number(row.sequenceId)
+      }))
+    },
+    false
+  )
+}
+
+export async function getIssueEmbedAction(
+  scope: Scope,
+  issueId: unknown
+): Promise<ActionResult<IssueEmbedItem | null>> {
+  const id = idParamSchema.safeParse(issueId)
+  if (!id.success) return invalidInput
+  return inProject(
+    scope,
+    async (db, actor, slug, projectId) => {
+      const [row] = await getIssueList(db, actor, slug, projectId, { issues: String(id.data) })
+      return row
+        ? {
+            id: Number(row.id),
+            name: String(row.name),
+            sequenceId: Number(row.sequenceId),
+            stateId: row.stateId == null ? null : Number(row.stateId)
+          }
+        : null
+    },
+    false
+  )
 }

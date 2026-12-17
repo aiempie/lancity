@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import type { TablePaginationProps } from '@/types/common/schema'
 
 /**
  * Frame of every data table with search or pagination: search box and actions on top, the table, then the page
@@ -18,10 +19,9 @@ export function TableLayout({
 }: {
   search?: { value: string; onChange: (value: string) => void; placeholder: string }
   actions?: ReactNode
-  pagination?: { page: number; pageCount: number; onPageChange: (page: number) => void }
+  pagination?: TablePaginationProps
   children: ReactNode
 }) {
-  const t = useTranslations('common')
   return (
     <div className='flex flex-col gap-3'>
       {(search || actions) && (
@@ -43,31 +43,35 @@ export function TableLayout({
         </div>
       )}
       <div className='overflow-x-auto rounded-lg border'>{children}</div>
-      {pagination && pagination.pageCount > 1 && (
-        <div className='flex items-center justify-end gap-2 text-sm'>
-          <span className='text-muted-foreground'>
-            {t('page', { page: pagination.page, total: pagination.pageCount })}
-          </span>
-          <Button
-            size='icon-sm'
-            variant='secondary'
-            aria-label={t('previous')}
-            disabled={pagination.page <= 1}
-            onClick={() => pagination.onPageChange(pagination.page - 1)}
-          >
-            <CaretLeftIcon />
-          </Button>
-          <Button
-            size='icon-sm'
-            variant='secondary'
-            aria-label={t('next')}
-            disabled={pagination.page >= pagination.pageCount}
-            onClick={() => pagination.onPageChange(pagination.page + 1)}
-          >
-            <CaretRightIcon />
-          </Button>
-        </div>
-      )}
+      {pagination && <TablePagination {...pagination} />}
+    </div>
+  )
+}
+
+export function TablePagination({ page, pageCount, onPageChange }: TablePaginationProps) {
+  const t = useTranslations('common')
+  if (pageCount <= 1) return null
+  return (
+    <div className='flex items-center justify-end gap-2 text-sm'>
+      <span className='text-muted-foreground'>{t('page', { page, total: pageCount })}</span>
+      <Button
+        size='icon-sm'
+        variant='secondary'
+        aria-label={t('previous')}
+        disabled={page <= 1}
+        onClick={() => onPageChange(page - 1)}
+      >
+        <CaretLeftIcon />
+      </Button>
+      <Button
+        size='icon-sm'
+        variant='secondary'
+        aria-label={t('next')}
+        disabled={page >= pageCount}
+        onClick={() => onPageChange(page + 1)}
+      >
+        <CaretRightIcon />
+      </Button>
     </div>
   )
 }

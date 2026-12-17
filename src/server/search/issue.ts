@@ -63,7 +63,8 @@ export async function getIssueSearch(
   actor: Actor,
   slug: string,
   projectId: number,
-  query: IssueSearchQuery
+  query: IssueSearchQuery,
+  limit = 100
 ) {
   const { workspace } = await requireReportingWorkspace(db, actor, slug)
   const issueId = query.issue_id ? parseId(query.issue_id, 'issue_id') : null
@@ -98,7 +99,7 @@ export async function getIssueSearch(
       p.name as project_name, p.identifier as project_identifier, issues.project_id, s.name as state_name,
       s."group" as state_group, s.color as state_color
     from issues join projects p on p.id = issues.project_id left join states s on s.id = issues.state_id
-    where ${where} order by issues.created_at desc, issues.id desc limit 100`)
+    where ${where} order by issues.created_at desc, issues.id desc limit ${limit}`)
   return rows.map(row => ({
     name: row.name,
     id: row.id,

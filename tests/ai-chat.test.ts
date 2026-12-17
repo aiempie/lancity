@@ -6,7 +6,7 @@ import { createLocalD1 } from '../scripts/maintenance/d1-shim'
 import { getDb } from '../src/db/client'
 import { chartColors } from '../src/lib/ai/chart'
 import { parseCommandText, skillCommand, skillCommands } from '../src/lib/ai/commands'
-import { branchChat, bulkChats, getChat, listChats, selectChatVersion, updateChat } from '../src/server/ai/chat'
+import { branchChat, bulkChats, chatReply, getChat, listChats, selectChatVersion, updateChat } from '../src/server/ai/chat'
 import { deleteChatFiles } from '../src/server/ai/files'
 import { approvalsFor, type AgentTools } from '../src/server/ai/tools'
 import { aiChartSchema } from '../src/types/ai/schema'
@@ -292,19 +292,45 @@ test('a chart needs one value per label in every series, and one series for a pi
 
 test('the approval mode decides which calls wait for the member', () => {
   const tools = {
-    tools: { list_projects: {}, create_work_item: {}, load_skill: {}, show_chart: {}, deepwiki__ask: {} },
+    tools: { list_projects: {}, create_work_item: {}, load_skill: {}, show_chart: {}, deepwiki__ask: {}, custom_mcp_read: {} },
     approval: { create_work_item: 'user-approval', deepwiki__ask: 'user-approval' },
+    requiredApproval: { custom_mcp_read: 'user-approval' },
     instructions: '',
     close: async () => undefined
   } as unknown as AgentTools
-  assert.deepEqual(approvalsFor(tools, 'yolo'), {})
-  assert.deepEqual(approvalsFor(tools, 'auto'), { create_work_item: 'user-approval', deepwiki__ask: 'user-approval' })
+  assert.deepEqual(approvalsFor(tools, 'yolo'), { custom_mcp_read: 'user-approval' })
+  assert.deepEqual(approvalsFor(tools, 'auto'), {
+    create_work_item: 'user-approval',
+    deepwiki__ask: 'user-approval',
+    custom_mcp_read: 'user-approval'
+  })
   // Loading a skill only reads the agent's own instructions and a chart only shows data, so they never ask.
   assert.deepEqual(approvalsFor(tools, 'ask'), {
     list_projects: 'user-approval',
     create_work_item: 'user-approval',
-    deepwiki__ask: 'user-approval'
+    deepwiki__ask: 'user-approval',
+    custom_mcp_read: 'user-approval'
   })
+})
+
+test('replies and approval continuations require current project membership', async () => {
+  const { raw, db } = openDb()
+  try {
+    raw.exec(`
+      insert into projects(id, name, identifier, workspace_id) values (1, 'Project', 'PRJ', 1);
+      insert into project_members(project_id, workspace_id, member_id, role) values (1, 1, 1, 20);
+      update ai_chats set project_id = 1 where id = 1;
+      update project_members set is_active = 0 where project_id = 1 and member_id = 1;
+    `)
+    await assert.rejects(chatReply(db, actor, 'ws', 1, {
+      text: 'Continue', messageId: 'next', parentId: 'a2b', fileIds: []
+    }), { status: 403 })
+    await assert.rejects(chatReply(db, actor, 'ws', 1, {
+      approvals: [{ id: 'pending', approved: true }]
+    }), { status: 403 })
+  } finally {
+    raw.close()
+  }
 })
 
 test('chart series get distinct palette colors, and keep the ones the model chose', () => {

@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { test, vi } from 'vitest'
 import { createLocalD1 } from '../scripts/maintenance/d1-shim'
 import { getDb } from '../src/db/client'
-import { fillTemplate, missingFields, resolveMcpValues, saveMcpServer, saveMcpValues } from '../src/server/ai/mcp'
+import { fillTemplate, getMcpServerRow, missingFields, resolveMcpValues, saveMcpServer, saveMcpValues } from '../src/server/ai/mcp'
 import type { Actor } from '../src/types/auth/schema'
 
 // Secrets are encrypted with INSTANCE_ENCRYPTION_KEY from the Workers env, which unit tests do not have.
@@ -67,7 +67,7 @@ test('values resolve user over workspace over agent over default; secrets are en
       ],
       isActive: true
     })
-    const server = { id: serverId, fields: [] }
+    const server = await getMcpServerRow(db, serverId)
     await saveMcpValues(db, actor, serverId, 'default', {}, { site: 'default', api_key: 'default-key', team: 'core' })
     await saveMcpValues(db, actor, serverId, 'agent', { agentId: 1 }, { site: 'agent' })
     await saveMcpValues(db, actor, serverId, 'workspace', { workspaceId: 1 }, { site: 'workspace' })
@@ -108,7 +108,8 @@ test('values resolve user over workspace over agent over default; secrets are en
       fields: [{ key: 'site', label: 'Site', type: 'text', required: true, description: '' }],
       isActive: true
     })
-    assert.deepEqual(await resolveMcpValues(db, server, { agentId: 1, workspaceId: 1, userId: 2 }), { site: 'agent' })
+    const updated = await getMcpServerRow(db, serverId)
+    assert.deepEqual(await resolveMcpValues(db, updated, { agentId: 1, workspaceId: 1, userId: 2 }), { site: 'agent' })
   } finally {
     raw.close()
   }

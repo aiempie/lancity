@@ -123,13 +123,13 @@ Giao diện theo bố cục của bản gốc, dùng màu và font của Lancity
 - Phần hoạt động của công việc có các tab Tất cả, Hoạt động, Bình luận (mở mặc định), Chuyển trạng thái và Lịch sử. Tab Lịch sử đọc `issue_versions`, nên các lần sửa của cùng một người trong 10 phút gộp thành một phiên bản.
 - Component client chỉ import type từ module không kéo drizzle, ví dụ `@/types/issue/view-schema`. Import `@/types/issue/schema` từ client sẽ đưa drizzle và schema database vào bundle trình duyệt.
 - Biểu đồ phân tích vẽ bằng CSS, không dùng thư viện biểu đồ (`src/components/analytics/analytics-screen.tsx`).
+- Biểu đồ tạo và hoàn thành lọc theo khoảng ngày đã chọn, rồi nhóm theo tháng trên hai mốc `created_at` và `completed_at`.
+- Hộp thư, chế độ xem workspace và các danh sách trong Công việc của tôi tải theo trang. Hộp thư đưa mục hết hẹn về danh sách đang hoạt động.
 - Kích thước JS tải về (gzip, `vite preview`, đo trước khi có drawer kiểu bản gốc): màn hình không có editor 470–510 kB (màn hình dùng layout công việc khoảng 510 kB), màn hình có editor khoảng 1,1 MB.
 
 Khác với service, giao diện bù một số chỗ:
 
 - Lượt xem công việc và project được ghi bằng `createRecentVisit` khi mở trang (service chỉ tự ghi page, module, view).
-- Biểu đồ "tạo và hoàn thành" của phân tích được lấy không kèm `date_filter` rồi cắt theo tháng (`monthsInDuration`). Với `date_filter`, service bắt đầu chu kỳ ở ngày không phải mùng 1 nên không khớp tháng nào.
-- Hộp thư tách thông báo theo `snoozedTill` so với hiện tại: `snoozed=false` của service vẫn trả mục đang hẹn lại.
 - Danh sách thành viên của workspace (cài đặt, chế độ xem, ứng viên khi thêm thành viên project) bỏ người đã gỡ (`isActive: false`).
 - Khi mở một mô tả tạo từ API hoặc nhập dữ liệu, editor chỉ thêm id cho các khối. Thay đổi đó không được lưu: bản gốc lưu kèm `skip_activity`, còn API công việc không có cờ này, nên lưu sẽ ghi thêm hoạt động "cập nhật mô tả".
 
@@ -198,6 +198,12 @@ Kích thước tối đa mặc định là 5 MB. Giá trị này phải khớp `
 2. Xuất `CLOUDFLARE_D1_DATABASE_ID` trong môi trường chạy lệnh triển khai. Chạy `pnpm db:migrate:remote "$CLOUDFLARE_D1_DATABASE_ID"` để áp dụng migration lên database đó.
 3. Đặt `BETTER_AUTH_URL` bằng URL HTTPS của Worker và `BETTER_AUTH_SECRET` bằng giá trị ngẫu nhiên dài ít nhất 32 ký tự. Lưu cả hai dưới dạng **Secret** trong **Variables and Secrets**. Nếu Worker chưa tồn tại, có thể thêm chúng sau lần triển khai đầu tiên, trước khi sử dụng trang xác thực.
 4. Chạy `pnpm deploy`. Kiểm tra đăng ký, đăng nhập và đăng xuất trên URL production.
+
+## MCP tự thêm
+
+MCP tự thêm dùng URL HTTPS trỏ đến địa chỉ công khai. Các yêu cầu trong một kết nối dùng cùng origin với URL đã lưu. Mỗi lần gọi tool MCP tự thêm đều cần người dùng cho phép.
+
+Đặt `INSTANCE_ENCRYPTION_KEY` để lưu giá trị bí mật. Lancity che header nhập trực tiếp trong giao diện và mã hóa khi lưu. Header trực tiếp của cấu hình cũ được mã hóa khi dùng hoặc lưu lại cấu hình. Khi đổi URL hoặc loại kết nối, điền lại giá trị cần thiết cho đích mới.
 
 ## Google OAuth tùy chọn
 

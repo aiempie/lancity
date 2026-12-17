@@ -29,3 +29,7 @@ export function firstParam(value: string | string[] | undefined) {
  * one the user can act on; anything else is reported as `actionFailed`.
  */
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string }
+export type WebPage<T> = { items: T[]; total: number; page: number; pageCount: number }
+export type TablePaginationProps = Pick<WebPage<unknown>, 'page' | 'pageCount'> & {
+  onPageChange: (page: number) => void
+}

@@ -1,0 +1,1 @@
+ALTER TABLE `ai_mcp_servers` ADD `connection_revision` text DEFAULT '' NOT NULL;

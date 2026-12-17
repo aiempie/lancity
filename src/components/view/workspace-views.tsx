@@ -9,12 +9,14 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Link } from '@/components/ui/custom/link'
 import { LinkTabs } from '@/components/ui/custom/link-tabs'
+import { TableLayout } from '@/components/ui/custom/table-layout'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { MemberAvatar } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
+import { useRouter } from '@/hooks/use-router'
 import { useServerAction } from '@/hooks/use-server-action'
 import { updateViewAction } from '@/server/web/actions/view'
 import {
@@ -26,6 +28,7 @@ import {
   type StateOption,
   type WorkspaceIssueRow
 } from '@/types/issue/view-schema'
+import type { TablePaginationProps, WebPage } from '@/types/common/schema'
 import { SavedViewHeader, ViewDialog } from './saved-views'
 
 /** Workspace views: built-in lists plus saved views, work items of every project in one table. */
@@ -48,12 +51,13 @@ export function WorkspaceViews({
   view: SavedViewItem | null
   filters: Record<string, string[] | null>
   isOwner: boolean
-  issues: WorkspaceIssueRow[]
+  issues: WebPage<WorkspaceIssueRow>
   projects: { id: number; identifier: string; name: string }[]
   states: StateOption[]
   members: MemberOption[]
 }) {
   const t = useTranslations('view')
+  const router = useRouter()
   const [creating, setCreating] = useState(false)
   const tabs = [
     ...WORKSPACE_DEFAULT_VIEWS.map(key => ({ key, label: t(`default.${key}`) })),
@@ -91,8 +95,19 @@ export function WorkspaceViews({
           </div>
         </div>
       )}
-      <WorkspaceIssueTable slug={slug} issues={issues} projects={projects} states={states} members={members} />
-      <p className='border-t px-4 py-1.5 text-xs text-muted-foreground'>{t('count', { count: issues.length })}</p>
+      <WorkspaceIssueTable
+        slug={slug}
+        issues={issues.items}
+        projects={projects}
+        states={states}
+        members={members}
+        pagination={{
+          page: issues.page,
+          pageCount: issues.pageCount,
+          onPageChange: page => router.push(linkto.workspaceViews(slug, current, page))
+        }}
+      />
+      <p className='border-t px-4 py-1.5 text-xs text-muted-foreground'>{t('count', { count: issues.total })}</p>
       {creating && (
         <ViewDialog
           scope={{ slug }}
@@ -114,13 +129,15 @@ export function WorkspaceIssueTable({
   issues,
   projects,
   states,
-  members
+  members,
+  pagination
 }: {
   slug: string
   issues: WorkspaceIssueRow[]
   projects: { id: number; identifier: string; name: string }[]
   states: StateOption[]
   members: MemberOption[]
+  pagination: TablePaginationProps
 }) {
   const t = useTranslations('view')
   const ti = useTranslations('issue')
@@ -128,69 +145,71 @@ export function WorkspaceIssueTable({
   const projectOf = (id: number) => projects.find(project => project.id === id)
   return (
     <div className='min-h-0 flex-1 overflow-auto'>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className='w-24'>ID</TableHead>
-            <TableHead>{ti('properties.title')}</TableHead>
-            <TableHead className='w-40'>{t('project')}</TableHead>
-            <TableHead className='w-40'>{ti('properties.state')}</TableHead>
-            <TableHead className='w-32'>{ti('properties.priority')}</TableHead>
-            <TableHead className='w-32'>{ti('properties.assignees')}</TableHead>
-            <TableHead className='w-32'>{ti('properties.dueDate')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {issues.map(issue => {
-            const project = projectOf(issue.projectId)
-            const state = states.find(item => item.id === issue.stateId)
-            const identifier = `${project?.identifier ?? '?'}-${issue.sequenceId}`
-            return (
-              <TableRow key={issue.id}>
-                <TableCell className='font-mono text-xs text-muted-foreground'>{identifier}</TableCell>
-                <TableCell>
-                  <Link href={linkto.workItem(slug, identifier)} className='hover:underline'>
-                    {issue.name}
-                  </Link>
-                </TableCell>
-                <TableCell className='truncate text-sm'>{project?.name}</TableCell>
-                <TableCell>
-                  {state && (
+      <TableLayout pagination={pagination}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className='w-24'>ID</TableHead>
+              <TableHead>{ti('properties.title')}</TableHead>
+              <TableHead className='w-40'>{t('project')}</TableHead>
+              <TableHead className='w-40'>{ti('properties.state')}</TableHead>
+              <TableHead className='w-32'>{ti('properties.priority')}</TableHead>
+              <TableHead className='w-32'>{ti('properties.assignees')}</TableHead>
+              <TableHead className='w-32'>{ti('properties.dueDate')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {issues.map(issue => {
+              const project = projectOf(issue.projectId)
+              const state = states.find(item => item.id === issue.stateId)
+              const identifier = `${project?.identifier ?? '?'}-${issue.sequenceId}`
+              return (
+                <TableRow key={issue.id}>
+                  <TableCell className='font-mono text-xs text-muted-foreground'>{identifier}</TableCell>
+                  <TableCell>
+                    <Link href={linkto.workItem(slug, identifier)} className='hover:underline'>
+                      {issue.name}
+                    </Link>
+                  </TableCell>
+                  <TableCell className='truncate text-sm'>{project?.name}</TableCell>
+                  <TableCell>
+                    {state && (
+                      <span className='flex items-center gap-1.5 text-sm'>
+                        <StateGroupIcon group={state.group} color={state.color} />
+                        {state.name}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell>
                     <span className='flex items-center gap-1.5 text-sm'>
-                      <StateGroupIcon group={state.group} color={state.color} />
-                      {state.name}
+                      <PriorityIcon priority={issue.priority} />
+                      {ti(`priority.${issue.priority}`)}
                     </span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <span className='flex items-center gap-1.5 text-sm'>
-                    <PriorityIcon priority={issue.priority} />
-                    {ti(`priority.${issue.priority}`)}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <span className='flex -space-x-1'>
-                    {issue.assigneeIds.map(id => {
-                      const member = members.find(item => item.id === id)
-                      return member ? <MemberAvatar key={id} name={member.name} image={member.image} /> : null
-                    })}
-                  </span>
-                </TableCell>
-                <TableCell className='text-sm text-muted-foreground'>
-                  {issue.targetDate ? day(issue.targetDate) : ''}
+                  </TableCell>
+                  <TableCell>
+                    <span className='flex -space-x-1'>
+                      {issue.assigneeIds.map(id => {
+                        const member = members.find(item => item.id === id)
+                        return member ? <MemberAvatar key={id} name={member.name} image={member.image} /> : null
+                      })}
+                    </span>
+                  </TableCell>
+                  <TableCell className='text-sm text-muted-foreground'>
+                    {issue.targetDate ? day(issue.targetDate) : ''}
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+            {issues.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} className='py-10 text-center text-sm text-muted-foreground'>
+                  {t('none')}
                 </TableCell>
               </TableRow>
-            )
-          })}
-          {issues.length === 0 && (
-            <TableRow>
-              <TableCell colSpan={7} className='py-10 text-center text-sm text-muted-foreground'>
-                {t('none')}
-              </TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
+            )}
+          </TableBody>
+        </Table>
+      </TableLayout>
     </div>
   )
 }
@@ -206,11 +225,15 @@ function SavedFilters({
 }) {
   const ti = useTranslations('issue')
   const { pending, run } = useServerAction()
+  const router = useRouter()
   const active = (filters.priority?.length ?? 0) + (filters.state_group?.length ?? 0)
   const toggle = (key: 'priority' | 'state_group', value: string) => {
     const now = filters[key] ?? []
     const next = now.includes(value) ? now.filter(item => item !== value) : [...now, value]
-    run(() => updateViewAction({ slug }, view.id, { filters: { ...filters, [key]: next.length ? next : null } }))
+    run(
+      () => updateViewAction({ slug }, view.id, { filters: { ...filters, [key]: next.length ? next : null } }),
+      () => router.replace(linkto.workspaceViews(slug, view.id))
+    )
   }
   return (
     <Popover>

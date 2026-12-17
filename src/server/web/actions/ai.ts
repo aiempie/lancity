@@ -71,6 +71,7 @@ import {
   aiPageWorkItemsSchema,
   aiDocumentUnshareSchema,
   aiIdSchema,
+  aiMcpConnectionRevisionSchema,
   aiMcpOwnerSchema,
   aiMcpServerFormSchema,
   aiMcpValuesSchema,
@@ -294,6 +295,7 @@ export async function saveAiMcpServerAction(serverId: unknown, input: unknown): 
   const parsed = aiMcpServerFormSchema.safeParse(input)
   if (!id.success || !parsed.success)
     return { ok: false, error: parsed.success ? 'invalidForm' : mcpFormError(parsed.error) }
+  if (id.data !== null && parsed.data.connectionRevision === undefined) return invalidInput
   const result = await runAction(async (db, actor) => {
     await requireInstanceAdmin(db, actor)
     return saveMcpServer(db, actor, id.data, parsed.data)
@@ -325,13 +327,18 @@ export async function deleteAiMcpServerAction(serverId: unknown): Promise<Action
 }
 
 /** Connect with the default values plus `testValues` (not stored) and cache the server's tools. */
-export async function loadAiMcpToolsAction(serverId: unknown, testValues: unknown): Promise<ActionResult<AiMcpTool[]>> {
+export async function loadAiMcpToolsAction(
+  serverId: unknown,
+  testValues: unknown,
+  revision: unknown
+): Promise<ActionResult<AiMcpTool[]>> {
   const id = aiIdSchema.safeParse(serverId)
   const values = z.record(z.string().max(50), z.string().max(10_000)).safeParse(testValues ?? {})
-  if (!id.success || !values.success) return invalidInput
+  const connection = aiMcpConnectionRevisionSchema.safeParse(revision)
+  if (!id.success || !values.success || !connection.success) return invalidInput
   const result = await runAction(async (db, actor) => {
     await requireInstanceAdmin(db, actor)
-    return loadMcpTools(db, id.data, values.data)
+    return loadMcpTools(db, id.data, values.data, connection.data)
   })
   if (result.ok) refresh()
   return result
@@ -345,19 +352,19 @@ export async function loadAiMcpToolsAction(serverId: unknown, testValues: unknow
 export async function saveAiMcpValuesAction(input: unknown): Promise<ActionResult> {
   const parsed = aiMcpValuesSchema.safeParse(input)
   if (!parsed.success) return invalidInput
-  const { serverId, scope, agentId, workspaceSlug, projectId, values } = parsed.data
+  const { serverId, scope, agentId, workspaceSlug, projectId, values, connectionRevision } = parsed.data
   return runAction(async (db, actor) => {
     // Servers added in workspace, project or user settings have their own rules.
     const owned = await ownedValuesTarget(db, actor, serverId, scope, { workspaceSlug, projectId })
     if (owned) {
-      await saveMcpValues(db, actor, serverId, scope, owned, values)
+      await saveMcpValues(db, actor, serverId, scope, owned, values, connectionRevision)
       return undefined
     }
     if (scope === 'project') throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
     if (scope === 'default' || scope === 'agent') {
       await requireInstanceAdmin(db, actor)
       if (scope === 'agent' && !agentId) throw new ServiceError(400, 'VALIDATION_ERROR', 'Missing agent')
-      await saveMcpValues(db, actor, serverId, scope, { agentId }, values)
+      await saveMcpValues(db, actor, serverId, scope, { agentId }, values, connectionRevision)
       revalidatePath(linkto.admin, 'layout')
       return undefined
     }
@@ -370,7 +377,7 @@ export async function saveAiMcpValuesAction(input: unknown): Promise<ActionResul
     )
     if (!(await serverInWorkspace(db, serverId, workspace.id)))
       throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
-    await saveMcpValues(db, actor, serverId, scope, { workspaceId: workspace.id, userId: actor.userId }, values)
+    await saveMcpValues(db, actor, serverId, scope, { workspaceId: workspace.id, userId: actor.userId }, values, connectionRevision)
     return undefined
   })
 }
@@ -428,6 +435,7 @@ export async function saveOwnedMcpServerAction(
   const parsed = aiMcpServerFormSchema.safeParse(input)
   if (!where.success || !id.success) return invalidInput
   if (!parsed.success) return { ok: false, error: mcpFormError(parsed.error) }
+  if (id.data !== null && parsed.data.connectionRevision === undefined) return invalidInput
   return runAction(async (db, actor) => {
     const { ref } = await resolveMcpOwner(db, actor, where.data, 'edit')
     return saveOwnedMcpServer(db, actor, ref, id.data, parsed.data)
@@ -449,15 +457,17 @@ export async function deleteOwnedMcpServerAction(owner: unknown, serverId: unkno
 export async function loadOwnedMcpToolsAction(
   owner: unknown,
   serverId: unknown,
-  testValues: unknown
+  testValues: unknown,
+  revision: unknown
 ): Promise<ActionResult<AiMcpTool[]>> {
   const where = aiMcpOwnerSchema.safeParse(owner)
   const id = aiIdSchema.safeParse(serverId)
   const values = z.record(z.string().max(50), z.string().max(10_000)).safeParse(testValues ?? {})
-  if (!where.success || !id.success || !values.success) return invalidInput
+  const connection = aiMcpConnectionRevisionSchema.safeParse(revision)
+  if (!where.success || !id.success || !values.success || !connection.success) return invalidInput
   return runAction(async (db, actor) => {
     const { ref } = await resolveMcpOwner(db, actor, where.data, 'edit')
-    return loadOwnedMcpTools(db, ref, id.data, values.data)
+    return loadOwnedMcpTools(db, ref, id.data, values.data, connection.data)
   })
 }
 
