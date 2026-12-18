@@ -179,20 +179,22 @@ export function WorkItemSearchDialog({
   onOpenChange,
   title,
   items,
-  onSelect
+  onSelect,
+  onSearchChange
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
   items: { value: string; label: string }[]
   onSelect: (value: string) => void
+  onSearchChange?: (search: string) => void
 }) {
   const t = useTranslations('issue')
   const tc = useTranslations('common')
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title={title} description={t('detail.searchWorkItems')}>
-      <Command>
-        <CommandInput placeholder={t('detail.searchWorkItems')} aria-label={title} />
+      <Command shouldFilter={!onSearchChange}>
+        <CommandInput placeholder={t('detail.searchWorkItems')} aria-label={title} onValueChange={onSearchChange} />
         <CommandList>
           <CommandEmpty>{tc('noResults')}</CommandEmpty>
           <CommandGroup heading={title}>

@@ -3,6 +3,12 @@ import { bindings, defineConfig, defineWorker, exports, triggers } from 'cf/conf
 
 const databaseId = process.env.CLOUDFLARE_D1_DATABASE_ID
 const assetBucketName = process.env.CLOUDFLARE_R2_BUCKET
+/** The auth origin is a regular Worker variable, managed from `.env.deploy` for production deploys. */
+const authUrl = process.env.BETTER_AUTH_URL
+
+// A deploy with an explicit D1 id is production. Include the runtime URL in its generated Worker configuration so
+// Cloudflare does not remove the Dashboard variable while reconciling local and remote bindings.
+if (databaseId && !authUrl) throw new Error('Set BETTER_AUTH_URL in .env.deploy before deploying production')
 
 // Optional secrets and settings. A secret binding is always reported as required when it is missing, and
 // bindings.secret() has no optional form. So they are declared for local development only when .dev.vars sets
@@ -18,6 +24,10 @@ const devVarNames = new Set(
     : []
 )
 const optionalSecrets = [
+  'EMAIL_HOST_USER',
+  'EMAIL_HOST_PASSWORD',
+  'GOOGLE_MAIL_USER',
+  'GOOGLE_MAIL_PASSWORD',
   'GITHUB_CLIENT_ID',
   'GITHUB_CLIENT_SECRET',
   'GITLAB_CLIENT_ID',
@@ -29,6 +39,13 @@ const optionalSecrets = [
 
 // Optional tunables read through getEnv(). Declared for local development only, like the secrets above.
 const optionalSettings = [
+  'ENABLE_SMTP',
+  'EMAIL_HOST',
+  'EMAIL_PORT',
+  'EMAIL_USE_TLS',
+  'EMAIL_USE_SSL',
+  'EMAIL_FROM',
+  'MAIL_FROM',
   'APP_BASE_URL',
   'WEB_URL',
   'ADMIN_BASE_URL',
@@ -74,6 +91,14 @@ export default defineConfig({
     entrypoint: './src/worker.ts',
     compatibilityDate: '2026-11-20',
     compatibilityFlags: ['nodejs_compat'],
+    // Capture every invocation and persist logs; traces remain disabled. Redact URL query strings in logs.
+    observability: {
+      enabled: true,
+      headSamplingRate: 1,
+      redactQueryString: true,
+      logs: { enabled: true, headSamplingRate: 1, invocationLogs: true, persist: true },
+      traces: { enabled: false }
+    },
     assets: {
       htmlHandling: 'none',
       notFoundHandling: 'none',
@@ -108,6 +133,8 @@ export default defineConfig({
       ...((assetBucketName || !databaseId) && {
         ASSET_BUCKET: bindings.r2({ name: assetBucketName || 'lancity-assets' })
       }),
+      // Production manages the public auth origin through `.env.deploy`; local development uses .dev.vars below.
+      ...(databaseId && { BETTER_AUTH_URL: bindings.text(authUrl!) }),
       // The Vite plugin injects .dev.vars only for declared bindings. Production
       // uses Worker Secrets, including when no Google credentials are configured.
       ...(!databaseId && {
@@ -115,9 +142,6 @@ export default defineConfig({
         BETTER_AUTH_URL: bindings.secret(),
         LIVE_SERVER_SECRET_KEY: bindings.secret(),
         INSTANCE_ENCRYPTION_KEY: bindings.secret(),
-        GOOGLE_MAIL_USER: bindings.secret(),
-        GOOGLE_MAIL_PASSWORD: bindings.secret(),
-        MAIL_FROM: bindings.secret(),
         ...Object.fromEntries(
           [...optionalSecrets, ...optionalSettings, 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']
             .filter(name => devVarNames.has(name))

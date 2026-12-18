@@ -396,3 +396,23 @@ export const issueSubscriberInputSchema = z.object({ subscriber: positiveId }).s
 
 // Web app views live in a module without drizzle, so client components can import them.
 export * from './view-schema'
+
+/** Scoped to one read-only detail assembly and never reused after writes. */
+export interface IssueReadContext {
+  readonly issueId: number
+  read<T>(
+    key: string,
+    db: import('@/types/database/schema').LancityDb,
+    actor: import('@/types/auth/schema').Actor,
+    slug: string,
+    projectId: number,
+    issueId: number,
+    load: () => Promise<T>
+  ): Promise<T>
+}
+export type IssueLayoutFilter = { cycleId?: number; moduleId?: number }
+
+/** Input for the issue detail's bounded candidate search and comment cursor. */
+export const detailIssueSearchSchema = z.object({ kind: z.enum(['parent', 'child', 'relation']), search: z.string().max(200) })
+export type DetailIssueSearch = z.infer<typeof detailIssueSearchSchema>
+export const detailCommentCursorSchema = z.object({ id: z.number().int().positive(), createdAt: z.string().datetime() })

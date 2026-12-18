@@ -96,6 +96,12 @@ async function valueEditor(
   target: McpTarget
 ): Promise<AiMcpValueEditor> {
   const rows = await valueRows(db, server, target)
+  return editorFromRows(server, scope, target, rows)
+}
+
+function editorFromRows(
+  server: ServerRow, scope: AiMcpScope, target: McpTarget, rows: (typeof aiMcpValues.$inferSelect)[]
+): AiMcpValueEditor {
   const own = scopeId(scope, target)
   const values: Record<string, AiMcpFieldValue> = {}
   const inherited: Record<string, boolean> = {}
@@ -111,6 +117,30 @@ async function valueEditor(
     )
   }
   return { serverId: server.id, serverName: server.name, connectionRevision: server.connectionRevision, fields, values, inherited }
+}
+
+/** Read all editor values together while rejecting rows for a changed connection. */
+async function valueEditors(db: LancityDb, servers: ServerRow[], scope: AiMcpScope, target: McpTarget) {
+  if (!servers.length) return []
+  const levels = SCOPE_ORDER.flatMap(level => {
+    const id = scopeId(level, target)
+    return id === undefined ? [] : [and(eq(aiMcpValues.scope, level), eq(aiMcpValues.scopeId, id))]
+  })
+  const revisions = JSON.stringify(servers.map(server => ({ id: server.id, revision: server.connectionRevision })))
+  const rows = await db.select({ value: aiMcpValues }).from(aiMcpValues)
+    .innerJoin(aiMcpServers, eq(aiMcpValues.serverId, aiMcpServers.id))
+    .where(and(or(...levels), sql`exists (
+      select 1 from json_each(${revisions}) r
+      where r.value ->> 'id' = ${aiMcpServers.id}
+        and r.value ->> 'revision' = ${aiMcpServers.connectionRevision}
+    )`))
+  const byServer = new Map<number, (typeof aiMcpValues.$inferSelect)[]>()
+  for (const { value } of rows) {
+    const list = byServer.get(value.serverId) ?? []
+    list.push(value)
+    byServer.set(value.serverId, list)
+  }
+  return servers.map(server => editorFromRows(server, scope, target, byServer.get(server.id) ?? []))
 }
 
 /**
@@ -196,12 +226,23 @@ export async function listMcpServers(db: LancityDb): Promise<AiMcpServerView[]> 
   return rows.map(row => serverView(row.server, Number(row.agentCount)))
 }
 
+/** Instance servers and their tools for the agent form. */
+export function listMcpServerOptions(db: LancityDb) {
+  return db
+    .select({ id: aiMcpServers.id, name: aiMcpServers.name, tools: aiMcpServers.tools })
+    .from(aiMcpServers)
+    .where(eq(aiMcpServers.ownerScope, 'instance'))
+    .orderBy(asc(aiMcpServers.name), asc(aiMcpServers.id))
+}
+
 /** One server with its default values, for its admin page. */
 export async function getMcpServer(db: LancityDb, serverId: number) {
-  const server = (await listMcpServers(db)).find(item => item.id === serverId)
-  if (!server) throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
-  const [row] = await db.select().from(aiMcpServers).where(instanceServer(serverId))
-  return { server, defaults: await valueEditor(db, row, 'default', {}) }
+  const [row] = await db.select({
+    server: aiMcpServers,
+    agentCount: sql<number>`(select count(*) from ai_agent_mcp_servers a where a.server_id = ai_mcp_servers.id)`
+  }).from(aiMcpServers).where(instanceServer(serverId))
+  if (!row) throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
+  return { server: serverView(row.server, Number(row.agentCount)), defaults: await valueEditor(db, row.server, 'default', {}) }
 }
 
 export async function saveMcpServer(
@@ -405,7 +446,7 @@ export async function agentMcpEditors(db: LancityDb, agentId: number) {
     .innerJoin(aiMcpServers, eq(aiMcpServers.id, aiAgentMcpServers.serverId))
     .where(eq(aiAgentMcpServers.agentId, agentId))
     .orderBy(asc(aiMcpServers.name))
-  return Promise.all(servers.map(({ server }) => valueEditor(db, server, 'agent', { agentId })))
+  return valueEditors(db, servers.map(({ server }) => server), 'agent', { agentId })
 }
 
 /** Active instance servers of the agents assigned to a workspace, once each. */
@@ -430,7 +471,7 @@ async function workspaceServers(db: LancityDb, workspaceId: number) {
 /** Value editors at the workspace level, for the workspace's AI settings. */
 export async function workspaceMcpEditors(db: LancityDb, workspaceId: number) {
   const servers = await workspaceServers(db, workspaceId)
-  return Promise.all(servers.map(server => valueEditor(db, server, 'workspace', { workspaceId })))
+  return valueEditors(db, servers, 'workspace', { workspaceId })
 }
 
 /**
@@ -448,7 +489,7 @@ export async function memberMcpEditors(db: LancityDb, workspaceId: number, userI
           .orderBy(asc(aiMcpServers.name))
       : [])
   ]
-  return Promise.all(servers.map(server => valueEditor(db, server, 'user', { workspaceId, userId })))
+  return valueEditors(db, servers, 'user', { workspaceId, userId })
 }
 
 /** Whether the server is used by an agent of the workspace (members and workspace admins may only edit those). */

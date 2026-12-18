@@ -107,12 +107,22 @@ async function loadDetail(db: LancityDb, actor: Actor, workspace: { id: number; 
 /** PD-0737 `ProjectViewSet.list`: the projects visible to the actor, archived ones only on request. */
 export async function listProjects(db: LancityDb, actor: Actor, slug: string, options: ProjectListOptions = {}) {
   const { workspace, membership } = await getWorkspace(db, actor, slug)
+  return listProjectsForMember(db, actor, { workspace, role: membership.role }, options)
+}
+
+/** Caller must supply a workspace membership already checked for this actor. */
+export async function listProjectsForMember(
+  db: LancityDb,
+  actor: Actor,
+  context: { workspace: { id: number }; role: number },
+  options: ProjectListOptions = {}
+) {
   const rows = await queryProject(
     db,
     actor.userId,
-    workspace.id,
+    context.workspace.id,
     options.includeArchived ? undefined : isNull(projects.archivedAt),
-    visibleToWorkspaceRole(membership.role, actor.userId)
+    visibleToWorkspaceRole(context.role, actor.userId)
   ).orderBy(projects.name)
   return rows.map(row => ({ ...row, inboxView: row.intakeView }))
 }

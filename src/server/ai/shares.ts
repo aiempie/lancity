@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm'
 import { aiChatMessages, aiChats, aiDocumentShares } from '@/db/schema/ai'
 import { user } from '@/db/schema/auth'
 import { projects, workspaces } from '@/db/schema/workspace'
@@ -140,7 +140,9 @@ export async function countChatShares(db: LancityDb, actor: Actor, slug: string,
 
 /** Remove the links of chats about to be deleted (the caller checked they are the member's). */
 export async function deleteChatShares(db: LancityDb, chatIds: number[]) {
-  if (chatIds.length) await db.delete(aiDocumentShares).where(inArray(aiDocumentShares.chatId, chatIds))
+  if (chatIds.length) await db.delete(aiDocumentShares).where(
+    sql`${aiDocumentShares.chatId} in (select value from json_each(${JSON.stringify(chatIds)}))`
+  )
 }
 
 /**

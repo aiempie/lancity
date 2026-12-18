@@ -1,9 +1,15 @@
 import { and, inArray, isNull } from 'drizzle-orm'
 import { instanceConfigurations } from '@/db/schema/instance'
 import { getEnv, type InfraEnv } from '@/server/common/env'
-import { SMTP_HOST } from '@/server/common/mail'
 import { decryptData } from '@/server/instance/encryption'
 import type { LancityDb } from '@/types/database/schema'
+import {
+  SMTP_CONFIGURATION_KEYS,
+  smtpHostSchema,
+  smtpPortSchema,
+  type SmtpConfigurationValues,
+  type SmtpSettings
+} from '@/types/mail/schema'
 
 export type ConfigurationKey = { key: string; default?: string | null }
 
@@ -66,41 +72,57 @@ export async function getConfigurationMap(
   return Object.fromEntries(keys.map((key, index) => [key, values[index]]))
 }
 
-export type EmailConfiguration = {
-  host?: string | null
-  user?: string | null
-  password?: string | null
-  port: number
-  useTls: boolean
-  useSsl: boolean
-  from?: string | null
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+
+export function resolveEmailConfiguration(values: SmtpConfigurationValues, env: Record<string, unknown>): SmtpSettings {
+  const legacyHost = 'smtp.gmail.com'
+  const envHost = text(env.EMAIL_HOST)
+  const legacyUser = text(env.GOOGLE_MAIL_USER)
+  const legacyPassword = text(env.GOOGLE_MAIL_PASSWORD)
+  const storedHost = text(values.EMAIL_HOST)
+  // Older versions could save a Gmail account without persisting an SMTP host.
+  const hasStoredAccount = Boolean(values.EMAIL_HOST_USER && values.EMAIL_HOST_PASSWORD)
+  const host = storedHost || (hasStoredAccount ? legacyHost : envHost || (legacyUser ? legacyHost : ''))
+  const sameEnvHost = Boolean(envHost) && host.toLowerCase() === envHost.toLowerCase()
+  const legacyGmail = host.toLowerCase() === legacyHost && !envHost
+  const defaultUser = sameEnvHost ? text(env.EMAIL_HOST_USER) : legacyGmail ? legacyUser : ''
+  const defaultPassword = sameEnvHost ? text(env.EMAIL_HOST_PASSWORD) : legacyGmail ? legacyPassword : ''
+  const user = storedHost ? values.EMAIL_HOST_USER ?? defaultUser : values.EMAIL_HOST_USER || defaultUser
+  const storedPassword = !storedHost && values.EMAIL_HOST_PASSWORD === '' ? undefined : values.EMAIL_HOST_PASSWORD
+  const password = storedPassword === undefined && user === defaultUser ? defaultPassword : storedPassword ?? ''
+  const portValue = text(values.EMAIL_PORT) || (sameEnvHost ? text(env.EMAIL_PORT) : '')
+  const useSsl = text(values.EMAIL_USE_SSL) || (sameEnvHost ? text(env.EMAIL_USE_SSL) : '')
+  const useTls = text(values.EMAIL_USE_TLS) || (sameEnvHost ? text(env.EMAIL_USE_TLS) : '')
+  const defaultSecurity = portValue === '465' || (legacyGmail && !portValue) ? 'ssl' : 'tls'
+  const security = useSsl === '1' ? 'ssl' : useTls === '1' ? 'tls' : useTls === '0' ? 'none' : defaultSecurity
+  const enabled = values.ENABLE_SMTP ?? text(env.ENABLE_SMTP)
+  return {
+    enabled: enabled ? enabled === '1' : Boolean(host),
+    host,
+    port: portValue ? Number(portValue) : security === 'ssl' ? 465 : 587,
+    security,
+    user,
+    password,
+    from: text(values.EMAIL_FROM) || text(env.EMAIL_FROM) || text(env.MAIL_FROM) || user
+  }
 }
 
-const str = (value: unknown) => (typeof value === 'string' ? value : undefined)
-
-/**
- * Upstream `get_email_configuration`: EMAIL_* values from the instance configuration, defaulting to env.
- * Lancity sends through Gmail SMTP (see `sendMail`), so `user`/`password` act as the Gmail account and app password
- * and `host`/`port`/`useTls`/`useSsl` are reported for the admin screen only. Without stored or EMAIL_* values the
- * defaults are what `sendMail` uses with the Gmail env credentials: smtp.gmail.com, 587 with TLS, and MAIL_FROM or the
- * Gmail account as the sender.
- */
-export async function getEmailConfiguration(db: LancityDb, env: Record<string, unknown> = getEnv()): Promise<EmailConfiguration> {
-  const [host, user, password, port, useTls, useSsl, from] = await getConfigurationValue(
+/** Resolve the active SMTP settings from the instance and the Worker's environment. */
+export async function getEmailConfiguration(db: LancityDb, env: Record<string, unknown> = getEnv()) {
+  const fields = await getConfigurationValue(
     db,
-    [
-      { key: 'EMAIL_HOST', default: str(env.EMAIL_HOST) ?? (str(env.GOOGLE_MAIL_USER) ? SMTP_HOST : undefined) },
-      { key: 'EMAIL_HOST_USER', default: str(env.EMAIL_HOST_USER) ?? str(env.GOOGLE_MAIL_USER) },
-      { key: 'EMAIL_HOST_PASSWORD', default: str(env.EMAIL_HOST_PASSWORD) ?? str(env.GOOGLE_MAIL_PASSWORD) },
-      { key: 'EMAIL_PORT', default: str(env.EMAIL_PORT) ?? '587' },
-      { key: 'EMAIL_USE_TLS', default: str(env.EMAIL_USE_TLS) ?? '1' },
-      { key: 'EMAIL_USE_SSL', default: str(env.EMAIL_USE_SSL) ?? '0' },
-      {
-        key: 'EMAIL_FROM',
-        default: str(env.EMAIL_FROM) ?? str(env.MAIL_FROM) ?? str(env.GOOGLE_MAIL_USER) ?? 'Team Lancity <team@lancity.local>'
-      }
-    ],
+    SMTP_CONFIGURATION_KEYS.map(key => ({ key })),
     env
   )
-  return { host, user, password, port: Number(port) || 587, useTls: useTls === '1', useSsl: useSsl === '1', from }
+  return resolveEmailConfiguration(Object.fromEntries(SMTP_CONFIGURATION_KEYS.map((key, index) => [key, fields[index]])), env)
+}
+
+export function isMailConfigured({ enabled, host, port, from, user, password }: SmtpSettings): boolean {
+  return (
+    enabled &&
+    smtpHostSchema.safeParse(host).success &&
+    smtpPortSchema.safeParse(port).success &&
+    Boolean(from) &&
+    Boolean(user) === Boolean(password)
+  )
 }

@@ -257,7 +257,9 @@ export type DescriptionVersionView = { id: number; ownedById: number | null; sav
 export type IssueDetailData = {
   issue: IssueRow & { descriptionHtml: string; archivedAt: string | null; projectId: number }
   subIssues: IssueRow[]
+  parentIssue: IssueRow | null
   comments: IssueCommentView[]
+  commentsHaveMore: boolean
   activity: IssueActivityView[]
   relations: IssueRelationView[]
   links: IssueLinkView[]
@@ -608,3 +610,5 @@ export type ExportItem = {
   downloadable: boolean
 }
 export type IssueEmbedItem = Pick<IssueRow, 'id' | 'name' | 'sequenceId' | 'stateId'>
+
+export type IssueHistorySnapshotPage = { versions: IssueVersionView[]; parents: { id: number; sequenceId: number; name: string }[] }

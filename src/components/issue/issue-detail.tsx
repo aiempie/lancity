@@ -54,6 +54,8 @@ import {
   addSubIssuesAction,
   archiveIssueAction,
   createCommentAction,
+  getIssueCommentsPageAction,
+  getIssuePropertyActivityAction,
   createIssueAction,
   deleteCommentAction,
   deleteIssueAction,
@@ -86,6 +88,7 @@ import {
   type WidgetRequest,
   type WidgetTarget
 } from './detail-widgets'
+import { useDetailIssueSearch } from './use-detail-issue-search'
 import { RelativeTime } from './relative-time'
 import { StateGroupIcon } from './icons'
 import {
@@ -171,7 +174,7 @@ export function IssueDetail(props: IssueDetailProps) {
     })
   }
 
-  const parent = props.projectIssues.find(item => item.id === issue.parentId)
+  const parent = props.projectIssues.find(item => item.id === issue.parentId) ?? (data.parentIssue?.id === issue.parentId ? data.parentIssue : null)
   // The widget toolbar asks a section to open its "add" form or search.
   const [request, setRequest] = useState<WidgetRequest | null>(null)
   const ask = (target: WidgetTarget, kind?: string) =>
@@ -262,9 +265,6 @@ export function IssueDetail(props: IssueDetailProps) {
         relations={data.relations}
         states={props.options.states}
         canEdit={canEdit}
-        candidates={props.projectIssues
-          .filter(item => item.id > 0)
-          .map(item => ({ id: item.id, label: `${project.identifier}-${item.sequenceId} ${item.name}` }))}
       />
       <LinksSection scope={scope} issueId={issue.id} links={data.links} canEdit={canEdit} request={request} />
       <AttachmentsSection
@@ -278,7 +278,7 @@ export function IssueDetail(props: IssueDetailProps) {
       />
       {/* Side peek and modal list the properties after the widgets, before the activity. */}
       {mode === 'peek' && !columns && renderProperties()}
-      <Activity {...props} canEdit={canEdit} />
+      <Activity key={`${slug}:${project.id}:${data.issue.id}`} {...props} canEdit={canEdit} />
     </div>
   )
   function renderProperties() {
@@ -507,7 +507,10 @@ function TitleField({ value, editable, onSave }: { value: string; editable: bool
   )
 }
 
-/** Save the description shortly after the user stops typing. */
+const DESCRIPTION_SAVE_DELAY_MS = 5_000
+const DESCRIPTION_MAX_WAIT_MS = 30_000
+
+/** Save after a pause, or periodically while the editor is continuously changing. */
 function DescriptionField({
   slug,
   project,
@@ -528,18 +531,48 @@ function DescriptionField({
   const setStatus = onStatus
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const latest = useRef<string | null>(null)
+  const savedHtml = useRef(initialValue)
+  const firstEditAt = useRef<number | null>(null)
+  const editorRevision = useRef(revision)
+  const saving = useRef(false)
+  const saveQueued = useRef(false)
 
   const flush = async () => {
     clearTimeout(timer.current)
     const html = latest.current
-    if (html === null) return
+    if (!canEdit || html === null || hasPendingUploads(html)) return
+    if (saving.current) {
+      saveQueued.current = true
+      return
+    }
     latest.current = null
+    firstEditAt.current = null
+    if (html === savedHtml.current) return
+
+    saving.current = true
     setStatus('saving')
-    const result = await updateIssueAction({ slug, projectId: project.id }, issueId, {
-      descriptionHtml: html || '<p></p>'
-    })
-    if (!result.ok) toast.error(getErrorMessage(te, result.error))
-    setStatus(result.ok ? 'saved' : 'idle')
+    let error: string | undefined
+    try {
+      const result = await updateIssueAction({ slug, projectId: project.id }, issueId, { descriptionHtml: html })
+      if (!result.ok) error = result.error
+    } catch {
+      error = 'actionFailed'
+    } finally {
+      saving.current = false
+    }
+    if (revision === editorRevision.current) {
+      if (error) {
+        latest.current ??= html
+        toast.error(getErrorMessage(te, error))
+      } else {
+        savedHtml.current = html
+      }
+      setStatus(error ? 'idle' : 'saved')
+    }
+    if (saveQueued.current) {
+      saveQueued.current = false
+      void flushRef.current()
+    }
   }
   const flushRef = useRef(flush)
   useEffect(() => {
@@ -551,7 +584,11 @@ function DescriptionField({
   useEffect(() => {
     clearTimeout(timer.current)
     latest.current = null
-  }, [revision])
+    savedHtml.current = initialValue
+    firstEditAt.current = null
+    editorRevision.current = revision
+    saveQueued.current = false
+  }, [initialValue, revision])
 
   return (
     // The editor sits on a card so it reads as its own area rather than borderless. The editor keeps a
@@ -559,6 +596,12 @@ function DescriptionField({
     <section
       aria-label={t('detail.description')}
       className='rounded-lg border bg-card py-2 pr-3 pl-1 shadow-xs transition-colors focus-within:border-ring/60'
+      onKeyDownCapture={event => {
+        if (!canEdit || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey ||
+            event.nativeEvent.isComposing || event.key.toLowerCase() !== 's') return
+        event.preventDefault()
+        void flushRef.current()
+      }}
     >
       <DescriptionOverflow>
         <IssueTextEditor
@@ -578,10 +621,13 @@ function DescriptionField({
           onChange={(html, idsOnly) => {
             // Opening a description stored elsewhere (API, import) only adds block ids. Since the issue API has no
             // `skip_activity` flag, leave that normalization for the next real edit.
-            if (idsOnly) return
-            latest.current = html
+            if (!canEdit || idsOnly) return
+            latest.current = html || '<p></p>'
+            const now = Date.now()
+            firstEditAt.current ??= now
+            const delay = Math.min(DESCRIPTION_SAVE_DELAY_MS, firstEditAt.current + DESCRIPTION_MAX_WAIT_MS - now)
             clearTimeout(timer.current)
-            timer.current = setTimeout(() => void flushRef.current(), 1000)
+            timer.current = setTimeout(() => void flushRef.current(), Math.max(0, delay))
           }}
           className='rounded-md pr-1 pl-6'
         />
@@ -610,6 +656,7 @@ function Properties({
   canEdit,
   onChange,
   projectIssues,
+  data,
   project,
   slug,
   className
@@ -623,17 +670,9 @@ function Properties({
   const { run } = useRunAction()
   const scope = { slug, projectId: project.id }
   const creator = options.members.find(member => member.id === issue.createdBy)
-  const parent = projectIssues.find(item => item.id === issue.parentId)
-  // A parent can't be the issue itself or one of its descendants.
-  const descendants = new Set<number>([issue.id])
-  for (let grew = true; grew;) {
-    grew = false
-    for (const item of projectIssues)
-      if (item.parentId && descendants.has(item.parentId) && !descendants.has(item.id)) {
-        descendants.add(item.id)
-        grew = true
-      }
-  }
+  const parent = projectIssues.find(item => item.id === issue.parentId) ?? (data.parentIssue?.id === issue.parentId ? data.parentIssue : null)
+  const [parentOpen, setParentOpen] = useState(false)
+  const parentSearch = useDetailIssueSearch(slug, project.id, issue.id, 'parent', parentOpen)
   const stamp = (at: string) => format.dateTime(new Date(at), { dateStyle: 'medium', timeStyle: 'short' })
   // Sidebar property row: icon and label in a 30% column, the control beside it.
   const row = (icon: ReactNode, label: string, control: ReactNode) => (
@@ -682,15 +721,12 @@ function Properties({
             label={t('properties.parent')}
             searchPlaceholder={t('detail.searchWorkItems')}
             selected={issue.parentId ? [String(issue.parentId)] : []}
+            onOpenChange={open => { setParentOpen(open); if (!open) parentSearch.setSearch('') }}
+            onSearchChange={parentSearch.setSearch}
             onChange={([next]) => onChange({ parentId: next === 'none' ? null : Number(next) })}
             items={[
               ...(issue.parentId ? [{ value: 'none', label: t('detail.removeParent') }] : []),
-              ...projectIssues
-                .filter(item => !descendants.has(item.id) && item.id > 0)
-                .map(item => ({
-                  value: String(item.id),
-                  label: `${project.identifier}-${item.sequenceId} ${item.name}`
-                }))
+              ...parentSearch.items.map(item => ({ value: String(item.id), label: item.label }))
             ]}
             trigger={
               parent ? (
@@ -818,7 +854,6 @@ function SubIssues({
   options,
   canEdit,
   data,
-  projectIssues,
   request
 }: IssueDetailProps & { request: WidgetRequest | null }) {
   const t = useTranslations('issue')
@@ -834,25 +869,15 @@ function SubIssues({
     const group = options.states.find(state => state.id === item.stateId)?.group
     return group === 'completed' || group === 'cancelled'
   }).length
-  // Existing issues that can become children: not this issue, not its ancestors, not already a child.
-  const ancestors = new Set<number>()
-  for (let id = data.issue.parentId; id && !ancestors.has(id);) {
-    ancestors.add(id)
-    id = projectIssues.find(item => item.id === id)?.parentId ?? null
-  }
-  const candidates = projectIssues.filter(
-    item => item.id > 0 && item.id !== parentId && item.parentId !== parentId && !ancestors.has(item.id)
-  )
+  const childSearch = useDetailIssueSearch(slug, project.id, parentId, 'child', searching)
 
   const dialog = (
     <WorkItemSearchDialog
       open={searching}
-      onOpenChange={setSearching}
+      onOpenChange={open => { setSearching(open); if (!open) childSearch.setSearch('') }}
       title={t('detail.addExisting')}
-      items={candidates.map(item => ({
-        value: String(item.id),
-        label: `${project.identifier}-${item.sequenceId} ${item.name}`
-      }))}
+      items={childSearch.items.map(item => ({ value: String(item.id), label: item.label }))}
+      onSearchChange={childSearch.setSearch}
       onSelect={id => run(() => addSubIssuesAction(scope, parentId, [Number(id)]))}
     />
   )
@@ -990,6 +1015,48 @@ function Activity(props: IssueDetailProps) {
   const [tab, setTab] = useStoredChoice<ActivityTab>('lancity:activity-tab', 'comments', ACTIVITY_TABS)
   const [sort, setSort] = useStoredChoice('lancity:activity-sort', 'desc', ['asc', 'desc'] as const)
   const [hiddenTypes, setHiddenTypes] = useStoredList('lancity:activity-hidden', ACTIVITY_TYPES)
+  const [older, setOlder] = useState<IssueCommentView[]>([])
+  const previousComments = useRef(data.comments)
+  useEffect(() => {
+    const previous = previousComments.current
+    previousComments.current = data.comments
+    // A newly created comment can push an already displayed comment out of the newest page.
+    if (!data.comments.some(comment => !previous.some(item => item.id === comment.id))) return
+    const cutoff = data.comments.at(-1)
+    if (!cutoff || !data.commentsHaveMore) return
+    const displaced = previous.filter(item => !data.comments.some(current => current.id === item.id) &&
+      (item.createdAt < cutoff.createdAt || (item.createdAt === cutoff.createdAt && item.id < cutoff.id)))
+    if (displaced.length) setOlder(items => [...items, ...displaced.filter(item => !items.some(current => current.id === item.id))])
+  }, [data.comments, data.commentsHaveMore])
+  const [loadedHasMore, setLoadedHasMore] = useState<boolean | null>(null)
+  const hasMore = loadedHasMore ?? data.commentsHaveMore
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [activity, setActivity] = useState<IssueActivityView[] | null>(null)
+  const te = useTranslations('errors')
+  useEffect(() => {
+    if (tab !== 'all' && tab !== 'activity' && tab !== 'transition') return
+    let active = true
+    void getIssuePropertyActivityAction({ slug, projectId: project.id }, data.issue.id).then(result => {
+      if (!active) return
+      if (result.ok) setActivity(result.data)
+      else toast.error(getErrorMessage(te, result.error))
+    }).catch(() => { if (active) setActivity(null) })
+    return () => { active = false }
+  }, [tab, slug, project.id, data.issue.id, data.issue.updatedAt, te])
+  const comments = [...data.comments, ...older.filter(item => !data.comments.some(current => current.id === item.id))]
+  async function loadMore() {
+    const last = comments.reduce<IssueCommentView | undefined>((oldest, item) =>
+      !oldest || item.createdAt < oldest.createdAt || (item.createdAt === oldest.createdAt && item.id < oldest.id) ? item : oldest, undefined)
+    if (!last || loadingMore) return
+    setLoadingMore(true)
+    try {
+    const result = await getIssueCommentsPageAction({ slug, projectId: project.id }, data.issue.id, { id: last.id, createdAt: last.createdAt })
+    if (result.ok) {
+      setOlder(previous => [...previous, ...result.data.comments.filter(item => !previous.some(existing => existing.id === item.id))])
+      setLoadedHasMore(result.data.hasMore)
+    } else toast.error(getErrorMessage(te, result.error))
+    } catch { toast.error(getErrorMessage(te, 'unknown')) } finally { setLoadingMore(false) }
+  }
   const hidden = new Set(hiddenTypes)
   const newestFirst = sort === 'desc'
   const feed = tab === 'all' || tab === 'activity' || tab === 'comments'
@@ -1007,9 +1074,9 @@ function Activity(props: IssueDetailProps) {
 
   const timeline: TimelineEntry[] = [
     ...(shown.has('comments')
-      ? data.comments.map(comment => ({ kind: 'comment' as const, at: comment.createdAt, comment }))
+      ? comments.map(comment => ({ kind: 'comment' as const, at: comment.createdAt, comment }))
       : []),
-    ...data.activity
+    ...(activity ?? [])
       .filter(entry => shown.has(typeOf(entry)))
       .map(entry => ({ kind: 'activity' as const, at: entry.createdAt, entry }))
   ].sort((a, b) => (newestFirst ? b.at.localeCompare(a.at) : a.at.localeCompare(b.at)))
@@ -1078,7 +1145,9 @@ function Activity(props: IssueDetailProps) {
               {timeline.map(item =>
                 item.kind === 'comment' ? (
                   <li key={`c-${item.comment.id}`}>
-                    <CommentItem {...props} comment={item.comment} />
+                    <CommentItem {...props} comment={item.comment} onOlderChange={change => {
+                      setOlder(previous => previous.flatMap(comment => comment.id === item.comment.id ? (change ? [{ ...comment, ...change }] : []) : [comment]))
+                    }} />
                   </li>
                 ) : (
                   <li key={`a-${item.entry.id}`}>
@@ -1088,10 +1157,13 @@ function Activity(props: IssueDetailProps) {
               )}
             </ol>
           )}
+          {feed && shown.has('comments') && hasMore && (
+            <Button variant='secondary' disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? t('detail.loadingComments') : t('detail.loadOlderComments')}</Button>
+          )}
           {feed && !newestFirst && composer}
           {tab === 'transition' && (
             <TransitionList
-              activity={data.activity}
+              activity={activity ?? []}
               options={options}
               createdAt={data.issue.createdAt}
               newestFirst={newestFirst}
@@ -1195,8 +1267,9 @@ function CommentItem({
   data,
   currentUserId,
   canEdit,
-  comment
-}: IssueDetailProps & { comment: IssueCommentView }) {
+  comment,
+  onOlderChange
+}: IssueDetailProps & { comment: IssueCommentView; onOlderChange: (change: Partial<IssueCommentView> | null) => void }) {
   const t = useTranslations('issue')
   const tc = useTranslations('common')
   const te = useTranslations('errors')
@@ -1254,6 +1327,7 @@ function CommentItem({
               onToggle={async (code, on) => {
                 const result = await setCommentReactionAction(scope, comment.id, code, on)
                 if (!result.ok) toast.error(getErrorMessage(te, result.error))
+                else onOlderChange({ reactions: on ? [...comment.reactions, { code, actorId: currentUserId }] : comment.reactions.filter(reaction => reaction.code !== code || reaction.actorId !== currentUserId) })
                 return result.ok
               }}
             />
@@ -1270,7 +1344,7 @@ function CommentItem({
               onClick={() =>
                 run(
                   () => updateCommentAction(scope, data.issue.id, comment.id, html),
-                  () => setEditing(false)
+                  () => { onOlderChange({ html, editedAt: new Date().toISOString() }); setEditing(false) }
                 )
               }
             >
@@ -1288,7 +1362,7 @@ function CommentItem({
         onConfirm={() =>
           run(
             () => deleteCommentAction(scope, data.issue.id, comment.id),
-            () => setDeleting(false)
+            () => { onOlderChange(null); setDeleting(false) }
           )
         }
       />

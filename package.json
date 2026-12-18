@@ -21,7 +21,8 @@
     "typecheck": "vinext typegen && tsc --noEmit",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "test:all": "vitest run"
+    "test:all": "vitest run",
+    "deploy:production": "sh -c 'set -eu; set -a; . ./.env.deploy; set +a; : \"${CLOUDFLARE_D1_DATABASE_ID:?Set it in .env.deploy}\"; cf d1 migrations apply \"$CLOUDFLARE_D1_DATABASE_ID\" --dir drizzle; pnpm build; cf deploy --prebuilt \"$@\"' --"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.119",

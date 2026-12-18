@@ -1,3 +1,4 @@
+import type { IssueReadContext } from '@/types/issue/schema'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { issueVotes } from '@/db/schema/issue'
 import { parseInput } from '@/server/api/v1/validation'
@@ -24,10 +25,9 @@ async function liveVote(db: LancityDb, actor: Actor, projectId: number, issueId:
   return row
 }
 
-/** Up and down vote totals plus the acting user's own vote (upstream `issue_votes`). */
-export async function getIssueVotes(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
-  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true })
-  const [row] = await db
+/** Build vote totals after authorizing access to the issue. */
+export function queryIssueVotes(db: LancityDb, actor: Actor, projectId: number, issueId: number) {
+  return db
     .select({
       up: sql<number>`coalesce(sum(case when ${issueVotes.vote} = 1 then 1 else 0 end), 0)`,
       down: sql<number>`coalesce(sum(case when ${issueVotes.vote} = -1 then 1 else 0 end), 0)`,
@@ -35,7 +35,18 @@ export async function getIssueVotes(db: LancityDb, actor: Actor, slug: string, p
     })
     .from(issueVotes)
     .where(and(eq(issueVotes.issueId, issueId), eq(issueVotes.projectId, projectId), isNull(issueVotes.deletedAt)))
+}
+
+export function presentIssueVotes([row]: Awaited<ReturnType<typeof queryIssueVotes>>) {
   return { up: row.up, down: row.down, vote: row.mine ?? null }
+}
+
+/** Up and down vote totals plus the acting user's own vote (upstream `issue_votes`). */
+export async function getIssueVotes(
+  db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number, readContext?: IssueReadContext
+) {
+  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, readContext })
+  return presentIssueVotes(await queryIssueVotes(db, actor, projectId, issueId))
 }
 
 /** Cast or switch a vote. One live vote per user and issue. Activity follows `create_issue_vote_activity`. */

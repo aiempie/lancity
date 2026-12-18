@@ -2,7 +2,7 @@
 
 import { ArrowDownIcon, ArrowUpIcon, PencilSimpleIcon, PlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { useTranslations } from 'next-intl'
-import { useState, type FormEvent } from 'react'
+import { useState, useTransition, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { SaveButton, TextField } from '@/components/admin/admin-fields'
 import { McpValuesEditor } from '@/components/ai/mcp-values-editor'
@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
+import { getErrorMessage } from '@/data/i18n/config'
 import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
 import { useServerAction } from '@/hooks/use-server-action'
@@ -163,14 +164,16 @@ export function AdminAiAgentForm({
 }: {
   agent: AiAgentView | null
   modelOptions: AiAgentModelOption[]
-  skills: AiSkillView[]
-  mcpServers: AiMcpServerView[]
+  skills: Pick<AiSkillView, 'id' | 'name' | 'description'>[]
+  mcpServers: Pick<AiMcpServerView, 'id' | 'name' | 'tools'>[]
   functions: AiFunctionView[]
 }) {
   const t = useTranslations('ai.agents')
   const tc = useTranslations('common')
+  const te = useTranslations('errors')
   const router = useRouter()
-  const { pending, run } = useServerAction()
+  const [pending, startTransition] = useTransition()
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [name, setName] = useState(agent?.name ?? '')
   const [description, setDescription] = useState(agent?.description ?? '')
   const [systemPrompt, setSystemPrompt] = useState(agent?.systemPrompt ?? '')
@@ -190,28 +193,33 @@ export function AdminAiAgentForm({
 
   function save(event: FormEvent) {
     event.preventDefault()
-    run(
-      () =>
-        saveAiAgentAction(agent?.id ?? null, {
-          name: name.trim(),
-          description: description.trim(),
-          systemPrompt,
-          temperature: temperatureValue,
-          maxOutputTokens: maxOutputTokens ? Number(maxOutputTokens) : null,
-          imageModelId,
-          modelIds,
-          skillIds,
-          mcpServers: servers,
-          functions: enabledFunctions,
-          allowCustomMcp,
-          isActive
-        }),
-      id => {
-        toast.success(t('saved'))
-        if (agent) router.refresh()
-        else router.replace(linkto.adminAiAgent(id))
+    setSaveError(null)
+    startTransition(async () => {
+      const result = await saveAiAgentAction(agent?.id ?? null, {
+        name: name.trim(),
+        description: description.trim(),
+        systemPrompt,
+        temperature: temperatureValue,
+        maxOutputTokens: maxOutputTokens ? Number(maxOutputTokens) : null,
+        imageModelId,
+        modelIds,
+        skillIds,
+        mcpServers: servers,
+        functions: enabledFunctions,
+        allowCustomMcp,
+        isActive
+      }).catch(() => null)
+      if (!result) {
+        setSaveError(t('saveUnconfirmed'))
+        return
       }
-    )
+      if (!result.ok) {
+        setSaveError(getErrorMessage(te, result.error))
+        return
+      }
+      toast.success(t('saved'))
+      if (!agent) router.replace(linkto.adminAiAgent(result.data))
+    })
   }
 
   const move = (index: number, by: number) =>
@@ -570,6 +578,11 @@ export function AdminAiAgentForm({
         <Switch id='agent-active' checked={isActive} onCheckedChange={setIsActive} />
       </fieldset>
 
+      {saveError && (
+        <p role='alert' className='text-sm text-destructive'>
+          {saveError}
+        </p>
+      )}
       <div className='flex flex-wrap gap-2'>
         <SaveButton pending={pending} disabled={!name.trim() || !temperatureValid} />
         <Button variant='secondary' nativeButton={false} render={<Link href={linkto.adminAi('agents')} />}>

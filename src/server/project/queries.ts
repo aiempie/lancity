@@ -65,13 +65,22 @@ export function visibleToApi(role: number, userId: number): SQL {
 }
 
 /** Annotation columns of upstream's app `ProjectViewSet.get_queryset` (is_favorite, member_role, anchor, sort_order). */
+function sidebarAnnotations(userId: number) {
+  return {
+    isFavorite:
+      sql<boolean>`exists (select 1 from user_favorites f where f.user_id = ${userId} and f.entity_type = 'project'
+      and f.entity_identifier = ${PROJECT_ID} and f.project_id = ${PROJECT_ID} and f.deleted_at is null)`.mapWith(
+        Boolean
+      ),
+    memberRole: sql<number | null>`(select pm.role from project_members pm where pm.project_id = ${PROJECT_ID}
+      and pm.member_id = ${userId} and pm.is_active = 1 and pm.deleted_at is null)`
+  }
+}
+
 function detailColumns(userId: number) {
   return {
     ...getTableColumns(projects),
-    isFavorite: sql<boolean>`exists (select 1 from user_favorites f where f.user_id = ${userId} and f.entity_type = 'project'
-      and f.entity_identifier = ${PROJECT_ID} and f.project_id = ${PROJECT_ID} and f.deleted_at is null)`.mapWith(Boolean),
-    memberRole: sql<number | null>`(select pm.role from project_members pm where pm.project_id = ${PROJECT_ID}
-      and pm.member_id = ${userId} and pm.is_active = 1 and pm.deleted_at is null)`,
+    ...sidebarAnnotations(userId),
     anchor: sql<string | null>`(select d.anchor from deploy_boards d where d.entity_name = 'project'
       and d.entity_identifier = ${PROJECT_ID} and d.workspace_id = ${PROJECT_WORKSPACE_ID} and d.deleted_at is null limit 1)`,
     sortOrder: userSortOrder(userId),
@@ -99,6 +108,33 @@ function apiColumns(userId: number) {
 }
 
 const notDeleted = isNull(projects.deletedAt)
+
+/** Sidebar fields for a workspace membership already checked by the caller. */
+export function querySidebarProjects(db: LancityDb, userId: number, workspaceId: number, role: number) {
+  return db
+    .select({
+      id: projects.id,
+      name: projects.name,
+      identifier: projects.identifier,
+      logoProps: projects.logoProps,
+      cycleView: projects.cycleView,
+      moduleView: projects.moduleView,
+      issueViewsView: projects.issueViewsView,
+      intakeView: projects.intakeView,
+      pageView: projects.pageView,
+      ...sidebarAnnotations(userId)
+    })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.workspaceId, workspaceId),
+        notDeleted,
+        isNull(projects.archivedAt),
+        visibleToWorkspaceRole(role, userId)
+      )
+    )
+    .orderBy(projects.name)
+}
 
 /** PD-0734 `ProjectViewSet.get_queryset`: projects of the workspace with the actor's annotations. */
 export function queryProject(db: LancityDb, userId: number, workspaceId: number, ...filters: (SQL | undefined)[]) {

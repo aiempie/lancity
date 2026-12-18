@@ -295,9 +295,14 @@ export async function listModelOptions(db: LancityDb, onlyUsable = false): Promi
   return rows
 }
 
-export async function listAgents(db: LancityDb): Promise<AiAgentView[]> {
-  const [agents, links, counts, skills, servers] = await Promise.all([
-    db.select().from(aiAgents).orderBy(asc(aiAgents.sortOrder), asc(aiAgents.id)),
+/** Pass an ID to load only that agent and its associations. */
+export async function listAgents(db: LancityDb, agentId?: number): Promise<AiAgentView[]> {
+  const [agents, links, counts, skills, servers] = await db.batch([
+    db
+      .select()
+      .from(aiAgents)
+      .where(agentId === undefined ? undefined : eq(aiAgents.id, agentId))
+      .orderBy(asc(aiAgents.sortOrder), asc(aiAgents.id)),
     db
       .select({
         agentId: aiAgentModels.agentId,
@@ -310,13 +315,22 @@ export async function listAgents(db: LancityDb): Promise<AiAgentView[]> {
       .from(aiAgentModels)
       .innerJoin(aiModels, eq(aiModels.id, aiAgentModels.modelId))
       .innerJoin(aiProviders, eq(aiProviders.id, aiModels.providerId))
+      .where(agentId === undefined ? undefined : eq(aiAgentModels.agentId, agentId))
       .orderBy(asc(aiAgentModels.sortOrder), asc(aiAgentModels.id)),
     db
       .select({ agentId: workspaceAiAgents.agentId, total: count() })
       .from(workspaceAiAgents)
+      .where(agentId === undefined ? undefined : eq(workspaceAiAgents.agentId, agentId))
       .groupBy(workspaceAiAgents.agentId),
-    db.select().from(aiAgentSkills),
-    db.select().from(aiAgentMcpServers).orderBy(asc(aiAgentMcpServers.id))
+    db
+      .select()
+      .from(aiAgentSkills)
+      .where(agentId === undefined ? undefined : eq(aiAgentSkills.agentId, agentId)),
+    db
+      .select()
+      .from(aiAgentMcpServers)
+      .where(agentId === undefined ? undefined : eq(aiAgentMcpServers.agentId, agentId))
+      .orderBy(asc(aiAgentMcpServers.id))
   ])
   return agents.map(agent => ({
     id: agent.id,
@@ -350,28 +364,24 @@ export async function listAgents(db: LancityDb): Promise<AiAgentView[]> {
 export async function saveAgent(db: LancityDb, actor: Actor, agentId: number | null, input: AiAgentFormValues) {
   await requireInstanceAdmin(db, actor)
   const modelIds = [...new Set(input.modelIds)]
-  if (modelIds.length) {
-    const found = await db.select({ id: aiModels.id }).from(aiModels).where(inArray(aiModels.id, modelIds))
-    if (found.length !== modelIds.length) throw notFound('Model')
-  }
   const skillIds = [...new Set(input.skillIds)]
-  if (
-    skillIds.length &&
-    (await db.select({ id: aiSkills.id }).from(aiSkills).where(inArray(aiSkills.id, skillIds))).length !==
-      skillIds.length
-  )
-    throw notFound('Skill')
   const serverIds = [...new Set(input.mcpServers.map(item => item.serverId))]
-  if (
-    serverIds.length &&
-    (
-      await db
-        .select({ id: aiMcpServers.id })
-        .from(aiMcpServers)
-        .where(and(inArray(aiMcpServers.id, serverIds), eq(aiMcpServers.ownerScope, 'instance')))
-    ).length !== serverIds.length
-  )
-    throw notFound('MCP server')
+  // One D1 round trip, with independent checks in the same order as the old validation.
+  if (modelIds.length || skillIds.length || serverIds.length) {
+    const checks = await db.batch([
+      db.select({ id: aiModels.id }).from(aiModels)
+        .where(sql`${aiModels.id} in (select value from json_each(${JSON.stringify(modelIds)}))`),
+      db.select({ id: aiSkills.id }).from(aiSkills)
+        .where(sql`${aiSkills.id} in (select value from json_each(${JSON.stringify(skillIds)}))`),
+      db.select({ id: aiMcpServers.id }).from(aiMcpServers).where(and(
+        sql`${aiMcpServers.id} in (select value from json_each(${JSON.stringify(serverIds)}))`,
+        eq(aiMcpServers.ownerScope, 'instance')
+      ))
+    ])
+    if (checks[0].length !== modelIds.length) throw notFound('Model')
+    if (checks[1].length !== skillIds.length) throw notFound('Skill')
+    if (checks[2].length !== serverIds.length) throw notFound('MCP server')
+  }
   const known = new Set(AI_FUNCTIONS.map(item => item.name))
   const functions = [...new Set(input.functions)].filter(name => known.has(name))
   const values = {
@@ -448,6 +458,14 @@ export async function deleteAgent(db: LancityDb, actor: Actor, agentId: number) 
 }
 
 // ---------------------------------------------------------------- skills
+
+/** Only the fields used by the agent's skill picker. */
+export function listSkillOptions(db: LancityDb) {
+  return db
+    .select({ id: aiSkills.id, name: aiSkills.name, description: aiSkills.description })
+    .from(aiSkills)
+    .orderBy(asc(aiSkills.name), asc(aiSkills.id))
+}
 
 export async function listSkills(db: LancityDb): Promise<AiSkillView[]> {
   const rows = await db

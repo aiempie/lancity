@@ -428,17 +428,21 @@ export async function notifications(env: InfraEnv, raw: unknown, jobId?: string)
       .filter(id => members.has(id))
   )
 
-  const completedStates = new Map<number, boolean>()
+  // Defer the read until a completion preference needs it, then load every relevant state together.
+  let completedStates: Promise<Set<number>> | undefined
   const isCompletedState = async (stateId: number | null) => {
     if (stateId === null) return false
-    if (!completedStates.has(stateId)) {
-      const [found] = await db
-        .select({ id: states.id })
-        .from(states)
-        .where(and(eq(states.id, stateId), eq(states.projectId, projectId), eq(states.group, 'completed')))
-      completedStates.set(stateId, Boolean(found))
-    }
-    return completedStates.get(stateId)!
+    completedStates ??= (async () => {
+      const ids = [...new Set(activities.filter(activity => activity.issueId === issueId && activity.field === 'state')
+        .flatMap(activity => activity.newIdentifier === null ? [] : [activity.newIdentifier]))]
+      if (!ids.length) return new Set<number>()
+      const found = await db.select({ id: states.id }).from(states).where(and(
+        eq(states.projectId, projectId), eq(states.group, 'completed'),
+        sql`${states.id} in (select value from json_each(${JSON.stringify(ids)}))`
+      ))
+      return new Set(found.map(state => state.id))
+    })()
+    return (await completedStates).has(stateId)
   }
 
   const preference = await loadPreferences(db, [...new Set([...subscribers, ...newMentions, ...commentMentions])])

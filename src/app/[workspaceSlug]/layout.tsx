@@ -6,7 +6,7 @@ import { AppSidebar } from '@/components/workspace/app-sidebar'
 import {
   loadCurrentUser,
   loadNoteVault,
-  loadProjects,
+  loadSidebarProjects,
   loadUnreadNotificationCounts,
   loadWorkspace,
   loadWorkspaceAiEnabled,
@@ -20,7 +20,7 @@ export default async function WorkspaceLayout({ params, children }: LayoutProps<
   const { workspace, role } = await loadWorkspace(workspaceSlug)
   const [workspaces, projects, user, unread, cookieStore, vault, aiEnabled] = await Promise.all([
     loadWorkspaces(),
-    loadProjects(workspaceSlug),
+    loadSidebarProjects(workspaceSlug),
     loadCurrentUser(),
     loadUnreadNotificationCounts(workspaceSlug),
     cookies(),

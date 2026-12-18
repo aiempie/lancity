@@ -27,8 +27,9 @@ export default async function IssuesPage({
   searchParams
 }: PageProps<'/[workspaceSlug]/projects/[projectId]/issues'>) {
   const [{ workspaceSlug, projectId }, query] = await Promise.all([params, searchParams])
-  const { project, actor } = await loadJoinedProject(workspaceSlug, projectId)
-  await recordVisit(workspaceSlug, 'project', project.id)
+  const context = await loadJoinedProject(workspaceSlug, projectId)
+  const { project, actor } = context
+  await recordVisit(context, 'project', project.id)
   // `?peekId=` opens an issue of this project in the side panel. Unknown ids show the not-found page.
   const peekId = idParamSchema.safeParse(firstParam(query.peekId))
   const [options, issues, estimates, cycles, modules, settings, t, peek] = await Promise.all([

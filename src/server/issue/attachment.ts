@@ -1,3 +1,4 @@
+import type { IssueReadContext } from '@/types/issue/schema'
 import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { fileAssets } from '@/db/schema/content'
 import { parseInput } from '@/server/api/v1/validation'
@@ -33,12 +34,7 @@ export function safeFileName(name: string) {
     .replace(/\\/g, '/')
     .split('/')
     .pop()!
-  return base
-    .replace(/\.\./g, '')
-    .trim()
-    .replace(/^\.+/, '')
-    .trim()
-    .slice(0, 150)
+  return base.replace(/\.\./g, '').trim().replace(/^\.+/, '').trim().slice(0, 150)
 }
 const attachmentFilter = (projectId: number, issueId: number) =>
   and(
@@ -62,20 +58,26 @@ function attributesOf(asset: { attributes: unknown }) {
   return (asset.attributes ?? {}) as { name?: string; type?: string; size?: number }
 }
 
+/** Build the uploaded attachment query after authorizing access to the issue. */
+export function queryIssueAttachments(db: LancityDb, projectId: number, issueId: number) {
+  return db
+    .select()
+    .from(fileAssets)
+    .where(and(attachmentFilter(projectId, issueId), eq(fileAssets.isUploaded, true)))
+    .orderBy(desc(fileAssets.createdAt), desc(fileAssets.id))
+}
+
 /** `IssueAttachmentListCreateAPIEndpoint.get`: uploaded attachments only. */
 export async function listIssueAttachments(
   db: LancityDb,
   actor: Actor,
   slug: string,
   projectId: number,
-  issueId: number
+  issueId: number,
+  readContext?: IssueReadContext
 ) {
-  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, hideFromGuest: true })
-  return db
-    .select()
-    .from(fileAssets)
-    .where(and(attachmentFilter(projectId, issueId), eq(fileAssets.isUploaded, true)))
-    .orderBy(desc(fileAssets.createdAt), desc(fileAssets.id))
+  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, hideFromGuest: true, readContext })
+  return queryIssueAttachments(db, projectId, issueId)
 }
 
 /**

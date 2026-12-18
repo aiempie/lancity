@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { userRecentVisits } from '@/db/schema/notification'
 import { ServiceError } from '@/server/common/errors'
-import { getEntityDataWorkspaceRecentVisit } from '@/server/workspace/presenters'
+import { getFavoriteEntitiesBatch } from '@/server/workspace/presenters'
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
@@ -17,34 +17,35 @@ export async function listUserRecentVisits(
   entityName?: 'issue' | 'page' | 'project'
 ) {
   const { workspace } = await getWorkspace(db, actor, slug)
+  return listUserRecentVisitsForMember(db, actor, workspace.id, entityName)
+}
+
+/** Caller must have already checked membership of the workspace. */
+export async function listUserRecentVisitsForMember(
+  db: LancityDb, actor: Actor, workspaceId: number, entityName?: 'issue' | 'page' | 'project', lean = false
+) {
   const rows = await db
     .select()
     .from(userRecentVisits)
     .where(
       and(
-        eq(userRecentVisits.workspaceId, workspace.id),
+        eq(userRecentVisits.workspaceId, workspaceId),
         eq(userRecentVisits.userId, actor.userId),
         isNull(userRecentVisits.deletedAt),
         entityName ? eq(userRecentVisits.entityName, entityName) : undefined,
         inArray(userRecentVisits.entityName, ['issue', 'page', 'project'])
       )
     )
-    .orderBy(desc(userRecentVisits.createdAt), desc(userRecentVisits.id))
+    .orderBy(desc(userRecentVisits.visitedAt), desc(userRecentVisits.id))
     .limit(MAX_RECENT_VISITS)
-  return Promise.all(
-    rows.map(async row => ({
-      id: row.id,
-      entity_name: row.entityName,
-      entity_identifier: row.entityIdentifier,
-      entity_data: await getEntityDataWorkspaceRecentVisit(db, actor.userId, {
-        entityType: row.entityName,
-        entityIdentifier: row.entityIdentifier,
-        projectId: row.projectId,
-        workspaceId: row.workspaceId
-      }),
-      visited_at: row.visitedAt
-    }))
-  )
+  const entities = await getFavoriteEntitiesBatch(db, actor.userId, rows.map(row => ({
+    entityType: row.entityName, entityIdentifier: row.entityIdentifier,
+    projectId: row.projectId, workspaceId: row.workspaceId
+  })), 'recent', lean)
+  return rows.map((row, index) => ({
+    id: row.id, entity_name: row.entityName, entity_identifier: row.entityIdentifier,
+    entity_data: entities[index], visited_at: row.visitedAt
+  }))
 }
 
 /**
@@ -53,46 +54,26 @@ export async function listUserRecentVisits(
  */
 export async function recordRecentVisit(
   db: LancityDb,
-  input: RecordRecentVisit & { userId: number; workspaceId: number }
+  input: Omit<RecordRecentVisit, 'entity_name'> & { entity_name: string; userId: number; workspaceId: number }
 ) {
   const projectId = input.project_id ?? null
-  const where = and(
-    eq(userRecentVisits.entityName, input.entity_name),
-    eq(userRecentVisits.entityIdentifier, input.entity_identifier),
-    eq(userRecentVisits.userId, input.userId),
-    eq(userRecentVisits.workspaceId, input.workspaceId),
-    projectId === null ? isNull(userRecentVisits.projectId) : eq(userRecentVisits.projectId, projectId),
-    isNull(userRecentVisits.deletedAt)
-  )
-  const [existing] = await db.select({ id: userRecentVisits.id }).from(userRecentVisits).where(where).limit(1)
-  if (existing) {
-    await db.update(userRecentVisits).set({ visitedAt: new Date() }).where(eq(userRecentVisits.id, existing.id))
-    return
-  }
-  const own = and(
-    eq(userRecentVisits.userId, input.userId),
-    eq(userRecentVisits.workspaceId, input.workspaceId),
-    isNull(userRecentVisits.deletedAt)
-  )
-  const held = await db
-    .select({ id: userRecentVisits.id })
-    .from(userRecentVisits)
-    .where(own)
-    .orderBy(asc(userRecentVisits.createdAt), asc(userRecentVisits.id))
-  const evict = held.slice(0, Math.max(0, held.length - (MAX_RECENT_VISITS - 1))).map(row => row.id)
-  const insert = db.insert(userRecentVisits).values({
-    entityName: input.entity_name,
-    entityIdentifier: input.entity_identifier,
-    projectId,
-    userId: input.userId,
-    workspaceId: input.workspaceId,
-    visitedAt: new Date(),
-    createdById: input.userId,
-    updatedById: input.userId
-  })
-  // Delete and insert together so a concurrent task cannot leave the user above the cap.
-  if (evict.length) await db.batch([db.delete(userRecentVisits).where(inArray(userRecentVisits.id, evict)), insert])
-  else await insert
+  const now = Date.now()
+  const match = sql`entity_name = ${input.entity_name} and entity_identifier = ${input.entity_identifier}
+    and user_id = ${input.userId} and workspace_id = ${input.workspaceId}
+    and project_id is ${projectId} and deleted_at is null`
+  // Update one legacy duplicate, insert only when none exists, then trim in the same D1 transaction.
+  await db.batch([
+    db.run(sql`update user_recent_visits set visited_at = ${now}, updated_at = ${now}
+      where id = (select id from user_recent_visits where ${match} order by visited_at desc, id desc limit 1)`),
+    db.run(sql`insert into user_recent_visits
+      (entity_name, entity_identifier, project_id, user_id, workspace_id, visited_at, created_by_id, updated_by_id)
+      select ${input.entity_name}, ${input.entity_identifier}, ${projectId}, ${input.userId}, ${input.workspaceId}, ${now}, ${input.userId}, ${input.userId}
+      where not exists (select 1 from user_recent_visits where ${match})`),
+    db.run(sql`delete from user_recent_visits where id in (
+      select id from user_recent_visits where user_id = ${input.userId} and workspace_id = ${input.workspaceId}
+        and deleted_at is null order by visited_at desc, id desc limit -1 offset ${MAX_RECENT_VISITS}
+    )`)
+  ])
 }
 
 /** Request-side entry: check the actor may see the entity, then record the visit synchronously. */
@@ -104,7 +85,7 @@ export async function createRecentVisit(db: LancityDb, actor: Actor, slug: strin
     projectId: input.project_id ?? (input.entity_name === 'project' ? input.entity_identifier : null),
     workspaceId: workspace.id
   }
-  if (!(await getEntityDataWorkspaceRecentVisit(db, actor.userId, ref)))
+  if (!(await getFavoriteEntitiesBatch(db, actor.userId, [ref], 'recent', true))[0])
     throw new ServiceError(404, 'ENTITY_NOT_FOUND', 'Recent visit entity not found')
   await recordRecentVisit(db, {
     ...input,

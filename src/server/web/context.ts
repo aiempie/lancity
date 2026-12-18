@@ -6,11 +6,11 @@ import { linkto } from '@/data/linkto'
 import { getDb } from '@/db/client'
 import { getActor } from '@/lib/auth/server-session'
 import { ServiceError } from '@/server/common/errors'
-import { getCurrentUser, retrieveUserSettings } from '@/server/identity/service'
+import { getCurrentUserForRender, retrieveUserSettings } from '@/server/identity/service'
 import { loadAdminMe, queryInstanceAdmins } from '@/server/instance/admin'
 import { currentInstance, findInstanceAdmin } from '@/server/instance/permissions'
 import { instanceDisplayName, workspaceCreationDisabled } from '@/server/instance/service'
-import { getConfigurationValue, getConfigurationValues, getEmailConfiguration } from '@/server/instance/instance-value'
+import { getConfigurationValues, getEmailConfiguration, isMailConfigured } from '@/server/instance/instance-value'
 import { toInstanceWorkspaceResponse } from '@/server/instance/presenters'
 import { queryInstanceWorkspaces } from '@/server/instance/workspace'
 import { loadAuthSettings, type OauthProviderSettings } from '@/server/identity/settings'
@@ -21,18 +21,27 @@ import {
   listModelOptions,
   listModels,
   listProviders,
+  listSkillOptions,
   listSkills,
   usageSummary
 } from '@/server/ai/admin'
 import { aiFunctionViews } from '@/server/ai/functions'
 import { getChat, listChats } from '@/server/ai/chat'
-import { agentMcpEditors, customMcpEnabled, getMcpServer, listMcpServers, workspaceMcpEditors } from '@/server/ai/mcp'
+import {
+  agentMcpEditors,
+  customMcpEnabled,
+  getMcpServer,
+  listMcpServerOptions,
+  listMcpServers,
+  workspaceMcpEditors
+} from '@/server/ai/mcp'
 import { getMemberAiOptions, workspaceHasAi } from '@/server/ai/member'
 import { sharedDocument, workspaceShares } from '@/server/ai/shares'
 import { aiIdSchema, aiUsageQuerySchema } from '@/types/ai/schema'
 import { listProjectMembers } from '@/server/project/member'
-import { projectMemberIds } from '@/server/project/queries'
-import { getProject, listProjects } from '@/server/project/service'
+import { listProjectOptions } from '@/server/project/options'
+import { getProject, listProjectsForMember } from '@/server/project/service'
+import { querySidebarProjects } from '@/server/project/queries'
 import { listLabels } from '@/server/issue/label'
 import { getWorkspaceStates, listStates } from '@/server/issue/state'
 import { listWorkspaceMembers } from '@/server/workspace/member'
@@ -55,8 +64,8 @@ import {
 import { idParamSchema, type WebPage } from '@/types/common/schema'
 import { getProjectUserDisplayProperty } from '@/server/issue/properties'
 import { listProjectLayoutIssues } from '@/server/issue/list'
-import { listIssueComments } from '@/server/issue/comment'
-import { listIssueHistory } from '@/server/issue/activity'
+import { listIssueCommentsPage } from '@/server/issue/comment'
+import { createIssueReadContext } from '@/server/issue/read-context'
 import { listArchivedCycles } from '@/server/cycle/archive'
 import {
   getCycleAnalytics,
@@ -69,18 +78,13 @@ import { projectUsesPoints as cycleProjectUsesPoints } from '@/server/cycle/quer
 import { listEstimates } from '@/server/estimate/service'
 import { getIntakeIssue, listIntakeIssues } from '@/server/intake/issue'
 import { getSlackConnection } from '@/server/notification/channels'
-import { listNotificationPage, unreadNotificationCounts } from '@/server/notification/service'
+import { listNotificationPage, unreadNotificationCountsForMember } from '@/server/notification/service'
 import { notificationListQuerySchema } from '@/types/notification/schema'
 import { listStickies } from '@/server/sticky/service'
-import { getWorkspaceHomePreference } from '@/server/workspace/home'
+import { getWorkspaceHomePreferenceForMember } from '@/server/workspace/home'
 import { listQuickLinks } from '@/server/workspace/quick-link'
-import { createRecentVisit, listUserRecentVisits } from '@/server/workspace/recent-visit'
-import { getAdvanceAnalytics, getAdvanceAnalyticsChart, getAdvanceAnalyticsStats } from '@/server/analytics/advance'
-import {
-  getProjectAdvanceAnalytics,
-  getProjectAdvanceAnalyticsChart,
-  getProjectAdvanceAnalyticsStats
-} from '@/server/analytics/project-analytics'
+import { createRecentVisit, listUserRecentVisitsForMember, recordRecentVisit } from '@/server/workspace/recent-visit'
+import { projectAnalyticsPage, workspaceAnalyticsPage } from '@/server/analytics/page-aggregate'
 import { toChartPoints } from '@/lib/analytics/chart'
 import { listWorkspaceInvitations } from '@/server/workspace/invite'
 import { listExports } from '@/server/export/service'
@@ -90,15 +94,13 @@ import { getView, listProjectViews, listViews, listWorkspaceViewIssues } from '@
 import { listArchivedModules } from '@/server/module/archive'
 import { getModuleUserProperties } from '@/server/module/user-properties'
 import { getModuleDetail, listModules } from '@/server/module/service'
-import { listIssueAttachments } from '@/server/issue/attachment'
+import { getIssueDetailMetadata } from '@/server/issue/detail-metadata'
 import { listIssueLinks } from '@/server/issue/link'
-import { listIssueReactions } from '@/server/issue/reaction'
-import { listDescriptionVersionsPage } from '@/server/issue/version'
-import { getIssueVotes } from '@/server/issue/vote'
 import { listIssueRelations } from '@/server/issue/relation'
 import { getSubIssues } from '@/server/issue/sub-issue'
-import { retrieveIssueDetail } from '@/server/issue/list'
-import { sql } from 'drizzle-orm'
+import { retrieveIssueDetail, getIssueById } from '@/server/issue/list'
+import { and, count, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { projectMembers } from '@/db/schema/workspace'
 import {
   issueViewSettingsSchema,
   workItemIdentifierSchema,
@@ -136,7 +138,6 @@ import {
   type SavedViewItem,
   type WorkspaceIssueRow,
   type EstimateView,
-  type IssueActivityView,
   type IssueActor,
   type IssueCommentView,
   type IssueDetailData,
@@ -169,7 +170,7 @@ export const requireWebActor = cache(async () => {
   return actor
 })
 
-export const loadCurrentUser = cache(async () => getCurrentUser(await requireWebActor()))
+export const loadCurrentUser = cache(async () => getCurrentUserForRender(await requireWebActor()))
 
 /** The instance row, read once per request and shared by the instance loaders below. */
 export const loadCurrentInstance = cache(async () => currentInstance(getDb()))
@@ -205,27 +206,19 @@ export const loadInstanceGeneral = cache(async (): Promise<AdminGeneralSettings>
   return { instanceName: instance.instanceName, adminEmail: admin?.email ?? '' }
 })
 
-/** Email page: stored SMTP settings (env values as defaults), without the password itself. */
+/** Admin SMTP settings without credentials that must stay on the server. */
 export const loadAdminEmailSettings = cache(async (): Promise<AdminEmailSettings> => {
   await requireInstanceAdminAccess()
-  const db = getDb()
-  const env = getEnv() as Record<string, unknown>
-  const [config, [enableSmtp]] = await Promise.all([
-    getEmailConfiguration(db, env),
-    getConfigurationValue(
-      db,
-      [{ key: 'ENABLE_SMTP', default: typeof env.ENABLE_SMTP === 'string' ? env.ENABLE_SMTP : undefined }],
-      env
-    )
-  ])
+  const config = await getEmailConfiguration(getDb())
   return {
-    enabled: enableSmtp === '1',
-    host: config.host ?? '',
-    port: String(config.port),
-    from: config.from ?? '',
-    user: config.user ?? '',
-    passwordSet: Boolean(config.password),
-    security: config.useSsl ? 'ssl' : config.useTls ? 'tls' : 'none'
+    enabled: config.enabled,
+    configured: isMailConfigured(config),
+    host: config.host,
+    port: Number.isNaN(config.port) ? '' : String(config.port),
+    from: config.from,
+    user: config.user,
+    security: config.security,
+    passwordSet: Boolean(config.password)
   }
 })
 
@@ -292,19 +285,20 @@ export const loadAdminAiAgents = cache(async () => {
 /** One agent's page (`new` for the create form), with every model, skill, MCP server and function it may use. */
 export const loadAdminAiAgent = cache(async (rawId: string) => {
   await requireInstanceAdminAccess()
-  const db = getDb()
-  const [modelOptions, skills, mcpServers] = await Promise.all([
-    listModelOptions(db),
-    listSkills(db),
-    listMcpServers(db)
-  ])
-  const options = { modelOptions, skills, mcpServers, functions: aiFunctionViews() }
-  if (rawId === 'new') return { agent: null, mcpEditors: [], ...options }
+  const creating = rawId === 'new'
   const id = idParamSchema.safeParse(rawId)
-  if (!id.success) notFound()
-  const agent = (await listAgents(db)).find(item => item.id === id.data)
-  if (!agent) notFound()
-  return { agent, mcpEditors: await agentMcpEditors(db, agent.id), ...options }
+  if (!creating && !id.success) notFound()
+  const db = getDb()
+  const [modelOptions, skills, mcpServers, agents, mcpEditors] = await Promise.all([
+    listModelOptions(db),
+    listSkillOptions(db),
+    listMcpServerOptions(db),
+    id.success ? listAgents(db, id.data) : [],
+    id.success ? agentMcpEditors(db, id.data) : []
+  ])
+  const [agent] = agents
+  if (!creating && !agent) notFound()
+  return { agent: agent ?? null, mcpEditors, modelOptions, skills, mcpServers, functions: aiFunctionViews() }
 })
 
 /** Skills page. */
@@ -349,7 +343,7 @@ export const loadWorkspaceAiEnabled = cache(async (slug: string) => {
 
 /** Projects the member has joined, for the chat's project picker and history groups. */
 export const loadAiChatProjects = cache(async (slug: string) =>
-  (await loadProjects(slug))
+  (await loadSidebarProjects(slug))
     .filter(project => project.memberRole !== null)
     .map(project => ({ id: project.id, name: project.name, identifier: project.identifier }))
 )
@@ -458,8 +452,14 @@ export const loadWorkspace = cache(async (slug: string) => {
 
 /** Projects of the workspace the user can see, joined or not, archived excluded. */
 export const loadProjects = cache(async (slug: string) => {
-  const { actor } = await loadWorkspace(slug)
-  return listProjects(getDb(), actor, slug)
+  const context = await loadWorkspace(slug)
+  return listProjectsForMember(getDb(), context.actor, context)
+})
+
+/** Only the fields needed by the workspace sidebar. */
+export const loadSidebarProjects = cache(async (slug: string) => {
+  const { actor, workspace, role } = await loadWorkspace(slug)
+  return querySidebarProjects(getDb(), actor.userId, workspace.id, role)
 })
 
 export type WebProject = Awaited<ReturnType<typeof loadProjects>>[number]
@@ -505,15 +505,17 @@ export const loadProjectMembers = cache(async (slug: string, projectId: number) 
 
 /** Project cards of the projects page, with member counts. `archived` lists archived projects instead. */
 export async function loadProjectCards(slug: string, archived = false): Promise<ProjectCardData[]> {
-  const { actor, workspace } = await loadWorkspace(slug)
+  const context = await loadWorkspace(slug)
+  const { actor, workspace } = context
   const rows = archived
-    ? (await listProjects(getDb(), actor, slug, { includeArchived: true })).filter(row => row.archivedAt)
+    ? (await listProjectsForMember(getDb(), actor, context, { includeArchived: true })).filter(row => row.archivedAt)
     : await loadProjects(slug)
-  const members = await projectMemberIds(
-    getDb(),
-    workspace.id,
-    rows.map(row => row.id)
-  )
+  const counts = rows.length ? await getDb().select({ projectId: projectMembers.projectId, total: count(projectMembers.memberId) })
+    .from(projectMembers)
+    .where(and(eq(projectMembers.workspaceId, workspace.id), inArray(projectMembers.projectId, rows.map(row => row.id)),
+      eq(projectMembers.isActive, true), isNull(projectMembers.deletedAt)))
+    .groupBy(projectMembers.projectId) : []
+  const members = new Map(counts.map(row => [row.projectId, row.total]))
   const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString())
   return rows.map(row => ({
     id: row.id,
@@ -525,55 +527,42 @@ export async function loadProjectCards(slug: string, archived = false): Promise<
     coverImageUrl: row.coverImage,
     isFavorite: Boolean(row.isFavorite),
     memberRole: row.memberRole,
-    totalMembers: members.get(row.id)?.length ?? 0,
+    totalMembers: members.get(row.id) ?? 0,
     createdAt: iso(row.createdAt)!,
     archivedAt: iso(row.archivedAt)
   }))
 }
 
+/** Map service rows to the shared issue-picker and settings shapes. */
+function stateOptions(states: Awaited<ReturnType<typeof loadProjectStates>>): StateOption[] {
+  return states.map(state => ({
+    id: state.id, name: state.name, color: state.color, group: state.group as StateOption['group'],
+    default: Boolean(state.default), description: state.description, sequence: state.sequence
+  })).sort((a, b) => a.sequence - b.sequence)
+}
+function labelOptions(labels: Awaited<ReturnType<typeof loadProjectLabels>>): LabelOption[] {
+  return labels.map(label => ({
+    id: label.id, name: label.name, color: label.color || '#5C5C5C', parentId: label.parentId, sortOrder: label.sortOrder
+  })).sort((a, b) => a.sortOrder - b.sortOrder)
+}
+function memberOptions(members: Awaited<ReturnType<typeof loadProjectMembers>>): (MemberOption & { role: number; rowId: number })[] {
+  return members.flatMap(member => member.memberId === null ? [] : [{
+    id: member.memberId, rowId: member.id, role: member.role, name: member.name,
+    email: member.email ?? '', image: member.image
+  }])
+}
+
+export const loadProjectStateOptions = cache(async (slug: string, projectId: number) =>
+  stateOptions(await loadProjectStates(slug, projectId)))
+export const loadProjectLabelOptions = cache(async (slug: string, projectId: number) =>
+  labelOptions(await loadProjectLabels(slug, projectId)))
+export const loadProjectMemberOptions = cache(async (slug: string, projectId: number) =>
+  memberOptions(await loadProjectMembers(slug, projectId)))
+
 /** States, labels and members of a project in the shape of the issue pickers. */
 export const loadProjectOptions = cache(async (slug: string, projectId: number) => {
-  const [states, labels, members] = await Promise.all([
-    loadProjectStates(slug, projectId),
-    loadProjectLabels(slug, projectId),
-    loadProjectMembers(slug, projectId)
-  ])
-  return {
-    states: states
-      .map((state): StateOption => ({
-        id: state.id,
-        name: state.name,
-        color: state.color,
-        group: state.group as StateOption['group'],
-        default: Boolean(state.default),
-        description: state.description,
-        sequence: state.sequence
-      }))
-      .sort((a, b) => a.sequence - b.sequence),
-    labels: labels
-      .map((label): LabelOption => ({
-        id: label.id,
-        name: label.name,
-        color: label.color || '#5C5C5C',
-        parentId: label.parentId,
-        sortOrder: label.sortOrder
-      }))
-      .sort((a, b) => a.sortOrder - b.sortOrder),
-    members: members.flatMap((member): (MemberOption & { role: number; rowId: number })[] =>
-      member.memberId === null
-        ? []
-        : [
-            {
-              id: member.memberId,
-              rowId: member.id,
-              role: member.role,
-              name: member.name,
-              email: member.email ?? '',
-              image: member.image
-            }
-          ]
-    )
-  }
+  const { states, labels, members } = await listProjectOptions(getDb(), await requireWebActor(), slug, projectId)
+  return { states: stateOptions(states), labels: labelOptions(labels), members: memberOptions(members) }
 })
 
 /** Active members of the workspace. The service also returns removed members (`isActive: false`). */
@@ -623,6 +612,15 @@ export const loadProjectIssues = cache(async (slug: string, projectId: number): 
   return (await listProjectLayoutIssues(getDb(), actor, slug, projectId)).map(toIssueRow)
 })
 
+/** Issues in one planning container. Full project candidates are loaded separately when a peek is open. */
+export const loadPlanningIssues = cache(async (
+  slug: string, projectId: number, kind: 'cycle' | 'module', id: number
+): Promise<IssueRow[]> => {
+  const actor = await requireWebActor()
+  const filter = kind === 'cycle' ? { cycleId: id } : { moduleId: id }
+  return (await listProjectLayoutIssues(getDb(), actor, slug, projectId, filter)).map(toIssueRow)
+})
+
 /** The user's layout, grouping, ordering, filters and visible properties for the project, with upstream's defaults. */
 export const loadIssueView = cache(async (slug: string, projectId: number) => {
   const row = await getProjectUserDisplayProperty(getDb(), await requireWebActor(), slug, projectId)
@@ -643,27 +641,19 @@ export const loadIssueDetail = cache(
   async (slug: string, projectId: number, issueId: number): Promise<IssueDetailData> => {
     const actor = await requireWebActor()
     const db = getDb()
-    const row = await retrieveIssueDetail(db, actor, slug, projectId, sql`issues.id = ${issueId}`).catch(
+    const scope = createIssueReadContext(db, actor, slug, projectId, issueId)
+    const row = await retrieveIssueDetail(db, actor, slug, projectId, sql`issues.id = ${issueId}`, scope).catch(
       notFoundOnServiceError
     )
-    // Attachments are hidden from guests (upstream `hideFromGuest`); their section stays empty.
-    const hiddenFromGuest = (error: unknown) => {
-      if (error instanceof ServiceError && [403, 404].includes(error.status)) return []
-      throw error
-    }
-    const [sub, comments, history, relations, links, attachments, reactions, votes, versions, projects] =
+    const [sub, comments, relations, links, metadata, projects, parent] =
       await Promise.all([
-        getSubIssues(db, actor, slug, projectId, issueId),
-        listIssueComments(db, actor, slug, projectId, issueId),
-        // Property changes only; comments come from their own list.
-        listIssueHistory(db, actor, slug, projectId, issueId, { activity_type: 'issue-property' }),
-        listIssueRelations(db, actor, slug, projectId, issueId),
-        listIssueLinks(db, actor, slug, projectId, issueId),
-        listIssueAttachments(db, actor, slug, projectId, issueId).catch(hiddenFromGuest),
-        listIssueReactions(db, actor, slug, projectId, issueId),
-        getIssueVotes(db, actor, slug, projectId, issueId),
-        listDescriptionVersionsPage(db, actor, slug, projectId, issueId, { per_page: '50' }),
-        loadProjects(slug)
+        getSubIssues(db, actor, slug, projectId, issueId, {}, scope),
+        listIssueCommentsPage(db, actor, slug, projectId, issueId, undefined, scope),
+        listIssueRelations(db, actor, slug, projectId, issueId, scope),
+        listIssueLinks(db, actor, slug, projectId, issueId, scope),
+        getIssueDetailMetadata(db, actor, slug, projectId, issueId, scope),
+        loadSidebarProjects(slug),
+        row.parentId ? getIssueById(db, actor, slug, projectId, Number(row.parentId)).catch(() => null) : null
       ])
     const identifierOf = new Map(projects.map(project => [project.id, project.identifier]))
     return {
@@ -673,8 +663,9 @@ export const loadIssueDetail = cache(
         descriptionHtml: text(row.descriptionHtml) ?? '<p></p>',
         archivedAt: iso(row.archivedAt)
       },
+      parentIssue: parent ? toIssueRow(parent) : null,
       subIssues: (sub.subIssues as Record<string, unknown>[]).map(toIssueRow),
-      comments: comments.map((comment): IssueCommentView => ({
+      comments: comments.comments.map((comment): IssueCommentView => ({
         id: comment.id,
         html: comment.commentHtml ?? '<p></p>',
         actor: toActor(comment.actorDetail),
@@ -682,17 +673,8 @@ export const loadIssueDetail = cache(
         editedAt: iso(comment.editedAt),
         reactions: comment.commentReactions.map(item => ({ code: item.reaction, actorId: num(item.actorId) }))
       })),
-      activity: (history as Record<string, unknown>[]).map((entry): IssueActivityView => ({
-        id: num(entry.id),
-        verb: String(entry.verb ?? ''),
-        field: text(entry.field),
-        oldValue: text(entry.oldValue),
-        newValue: text(entry.newValue),
-        oldIdentifier: entry.oldIdentifier == null ? null : num(entry.oldIdentifier),
-        newIdentifier: entry.newIdentifier == null ? null : num(entry.newIdentifier),
-        actor: toActor(entry.actorDetail),
-        createdAt: iso(entry.createdAt)!
-      })),
+      commentsHaveMore: comments.hasMore,
+      activity: [],
       relations: Object.entries(relations).flatMap(([kind, items]) =>
         items.map(item => ({
           kind,
@@ -707,7 +689,7 @@ export const loadIssueDetail = cache(
         }))
       ),
       links: links.map(link => ({ id: link.id, title: link.title, url: link.url, createdAt: iso(link.createdAt)! })),
-      attachments: (attachments as Awaited<ReturnType<typeof listIssueAttachments>>).map(asset => {
+      attachments: metadata.attachments.map(asset => {
         const attributes = (asset.attributes ?? {}) as { name?: string; type?: string; size?: number }
         return {
           id: asset.id,
@@ -718,13 +700,13 @@ export const loadIssueDetail = cache(
           createdAt: iso(asset.createdAt)!
         }
       }),
-      reactions: reactions.map(item => ({ code: item.reaction, actorId: num(item.actorId) })),
+      reactions: metadata.reactions.map(item => ({ code: item.reaction, actorId: num(item.actorId) })),
       votes: {
-        up: num(votes.up),
-        down: num(votes.down),
-        vote: votes.vote === 1 || votes.vote === -1 ? votes.vote : null
+        up: num(metadata.votes.up),
+        down: num(metadata.votes.down),
+        vote: metadata.votes.vote === 1 || metadata.votes.vote === -1 ? metadata.votes.vote : null
       },
-      descriptionVersions: versions.results.map(version => ({
+      descriptionVersions: metadata.versions.results.map(version => ({
         id: version.id,
         ownedById: version.ownedById,
         savedAt: iso(version.lastSavedAt ?? version.createdAt)!
@@ -738,7 +720,7 @@ export const loadIssueDetail = cache(
 export async function loadWorkItem(slug: string, rawIdentifier: string) {
   const parsed = workItemIdentifierSchema.safeParse(decodeURIComponent(rawIdentifier))
   if (!parsed.success) notFound()
-  const project = (await loadProjects(slug)).find(
+  const project = (await loadSidebarProjects(slug)).find(
     item => item.identifier.toLowerCase() === parsed.data.projectIdentifier.toLowerCase()
   )
   if (!project) notFound()
@@ -927,7 +909,7 @@ export const loadCycleAnalytics = cache(
  * (`priority=urgent,high` on the cycle issues, default order `-created_at`).
  */
 export async function loadCyclePriorityIssues(slug: string, projectId: number, cycleId: number) {
-  const issues = await loadProjectIssues(slug, projectId)
+  const issues = (await listProjectLayoutIssues(getDb(), await requireWebActor(), slug, projectId, { cycleId })).map(toIssueRow)
   return issues
     .filter(issue => issue.cycleId === cycleId && (issue.priority === 'urgent' || issue.priority === 'high'))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -1298,7 +1280,8 @@ export async function loadNotifications(slug: string, filters: NotificationFilte
 
 /** Unread counts for the sidebar badge and the inbox tabs. */
 export const loadUnreadNotificationCounts = cache(async (slug: string) => {
-  const counts = await unreadNotificationCounts(getDb(), await requireWebActor(), slug)
+  const context = await loadWorkspace(slug)
+  const counts = await unreadNotificationCountsForMember(getDb(), context.actor, context)
   return {
     all: Number(counts.total_unread_notifications_count),
     mentions: Number(counts.mention_unread_notifications_count)
@@ -1307,7 +1290,8 @@ export const loadUnreadNotificationCounts = cache(async (slug: string) => {
 
 /** The user's home widgets in display order, created with upstream's defaults on the first visit. */
 export const loadHomePreferences = cache(async (slug: string): Promise<HomeWidgetPreference[]> => {
-  const rows = await getWorkspaceHomePreference(getDb(), await requireWebActor(), slug)
+  const { actor, workspace } = await loadWorkspace(slug)
+  const rows = await getWorkspaceHomePreferenceForMember(getDb(), actor, workspace.id)
   return rows
     .filter(row => (HOME_WIDGETS as readonly string[]).includes(row.key))
     .map(row => ({ key: row.key as HomeWidget, enabled: Boolean(row.is_enabled), sortOrder: Number(row.sort_order) }))
@@ -1323,7 +1307,8 @@ export async function loadQuickLinks(slug: string): Promise<QuickLinkItem[]> {
 
 /** Recently viewed work items, pages and projects; entries whose entity is gone are dropped. */
 export async function loadRecentVisits(slug: string): Promise<RecentVisitItem[]> {
-  const rows = await listUserRecentVisits(getDb(), await requireWebActor(), slug)
+  const { actor, workspace } = await loadWorkspace(slug)
+  const rows = await listUserRecentVisitsForMember(getDb(), actor, workspace.id, undefined, true)
   return rows.flatMap((row): RecentVisitItem[] => {
     const data = row.entity_data as Record<string, unknown> | null
     if (!data) return []
@@ -1388,11 +1373,21 @@ export async function loadStickies(slug: string): Promise<StickyItem[]> {
 }
 
 /** Record a visit for the home "Recents" list, as upstream's background task does; failures are ignored. */
-export async function recordVisit(slug: string, kind: 'issue' | 'project', id: number, projectId?: number) {
-  await createRecentVisit(getDb(), await requireWebActor(), slug, {
+export async function recordVisit(context: Awaited<ReturnType<typeof loadJoinedProject>>, kind: 'issue' | 'project', id: number) {
+  // The recents presenter applies the project guest restriction even to workspace admins.
+  // In that uncommon case, keep the existing entity check before recording an issue visit.
+  if (kind === 'issue' && context.workspaceRole === EUserRole.ADMIN && context.project.memberRole === EUserRole.GUEST && !context.project.guestViewAllFeatures) {
+    await createRecentVisit(getDb(), context.actor, context.workspace.slug, {
+      entity_name: kind, entity_identifier: id, project_id: context.project.id
+    }).catch(() => undefined)
+    return
+  }
+  await recordRecentVisit(getDb(), {
+    userId: context.actor.userId,
+    workspaceId: context.workspace.id,
     entity_name: kind,
     entity_identifier: id,
-    project_id: projectId ?? null
+    project_id: context.project.id
   }).catch(() => undefined)
 }
 
@@ -1436,50 +1431,28 @@ export async function loadWorkspaceAnalytics(slug: string, tab: 'overview' | 'wo
   const db = getDb()
   const actor = await requireWebActor()
   const run = <T>(work: Promise<T>) => work.catch(notFoundOnServiceError)
-  if (tab === 'overview') {
-    const [overview, projects] = await Promise.all([
-      run(getAdvanceAnalytics(db, actor, slug, analyticsQuery(filters, { tab: 'overview' }))),
-      run(getAdvanceAnalyticsChart(db, actor, slug, analyticsQuery(filters, { type: 'projects' })))
-    ])
-    const body = overview as Record<string, unknown>
+  const result = await run(workspaceAnalyticsPage(db, actor, slug, tab, analyticsQuery(filters, {
+    x_axis: filters.xAxis,
+    ...(filters.groupBy && { group_by: filters.groupBy })
+  })))
+  if (result.tab === 'overview') {
+    const body = result.overview as Record<string, unknown>
     return {
-      tab,
+      tab: 'overview',
       overview: {
-        users: countOf(body.total_users),
-        admins: countOf(body.total_admins),
-        members: countOf(body.total_members),
-        guests: countOf(body.total_guests),
-        projects: countOf(body.total_projects),
-        workItems: countOf(body.total_work_items),
-        cycles: countOf(body.total_cycles),
-        intake: countOf(body.total_intake)
+        users: countOf(body.total_users), admins: countOf(body.total_admins), members: countOf(body.total_members),
+        guests: countOf(body.total_guests), projects: countOf(body.total_projects), workItems: countOf(body.total_work_items),
+        cycles: countOf(body.total_cycles), intake: countOf(body.total_intake)
       },
-      entities: toChartPoints(projects as never).points
+      entities: toChartPoints(result.projects as never).points
     } as const
   }
-  const [counts, stats, created, custom] = await Promise.all([
-    run(getAdvanceAnalytics(db, actor, slug, analyticsQuery(filters, { tab: 'work-items' }))),
-    run(getAdvanceAnalyticsStats(db, actor, slug, analyticsQuery(filters))),
-    run(getAdvanceAnalyticsChart(db, actor, slug, analyticsQuery(filters, { type: 'work-items' }))),
-    run(
-      getAdvanceAnalyticsChart(
-        db,
-        actor,
-        slug,
-        analyticsQuery(filters, {
-          type: 'custom-work-items',
-          x_axis: filters.xAxis,
-          ...(filters.groupBy && { group_by: filters.groupBy })
-        })
-      )
-    )
-  ])
   return {
-    tab,
-    counts: toWorkItemCounts(counts as Record<string, unknown>),
-    stats: (stats as Record<string, unknown>[]).map(row => toStatsRow(row, 'project')),
-    createdVsResolved: toChartPoints(created),
-    custom: toChartPoints(custom as never)
+    tab: 'work-items',
+    counts: toWorkItemCounts(result.counts as Record<string, unknown>),
+    stats: result.stats.map(row => toStatsRow(row, 'project')),
+    createdVsResolved: toChartPoints(result.created),
+    custom: toChartPoints(result.custom as never)
   } as const
 }
 
@@ -1488,25 +1461,15 @@ export async function loadProjectAnalytics(slug: string, projectId: number, filt
   const db = getDb()
   const actor = await requireWebActor()
   const run = <T>(work: Promise<T>) => work.catch(notFoundOnServiceError)
-  const query = analyticsQuery({ ...filters, projectIds: [] })
-  const [counts, stats, created, custom] = await Promise.all([
-    run(getProjectAdvanceAnalytics(db, actor, slug, projectId, { ...query, tab: 'work-items' })),
-    run(getProjectAdvanceAnalyticsStats(db, actor, slug, projectId, query)),
-    run(getProjectAdvanceAnalyticsChart(db, actor, slug, projectId, { ...query, type: 'work-items' })),
-    run(
-      getProjectAdvanceAnalyticsChart(db, actor, slug, projectId, {
-        ...query,
-        type: 'custom-work-items',
-        x_axis: filters.xAxis,
-        ...(filters.groupBy && { group_by: filters.groupBy })
-      })
-    )
-  ])
+  const result = await run(projectAnalyticsPage(db, actor, slug, projectId, analyticsQuery({ ...filters, projectIds: [] }, {
+    x_axis: filters.xAxis,
+    ...(filters.groupBy && { group_by: filters.groupBy })
+  })))
   return {
-    counts: toWorkItemCounts(counts as Record<string, unknown>),
-    stats: (stats as Record<string, unknown>[]).map(row => toStatsRow(row, 'assignee')),
-    createdVsResolved: toChartPoints(created),
-    custom: toChartPoints(custom as never)
+    counts: toWorkItemCounts(result.counts as Record<string, unknown>),
+    stats: result.stats.map(row => toStatsRow(row, 'assignee')),
+    createdVsResolved: toChartPoints(result.created),
+    custom: toChartPoints(result.custom as never)
   }
 }
 

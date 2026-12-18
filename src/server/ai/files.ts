@@ -161,24 +161,23 @@ export async function deleteUnsentChatFile(
  * lose their chat).
  */
 export async function deleteChatFiles(db: LancityDb, bucket: R2Bucket | undefined, userId: number, chatId: number) {
-  const rows = await db
-    .select({ id: aiChatFiles.id, key: aiChatFiles.key })
-    .from(aiChatFiles)
-    .where(and(eq(aiChatFiles.chatId, chatId), eq(aiChatFiles.userId, userId)))
-  const unused = []
-  for (const row of rows) if (!(await fileInUse(db, userId, row.id, chatId))) unused.push(row)
-  if (!unused.length) return
-  await db.delete(aiChatFiles).where(
-    inArray(
-      aiChatFiles.id,
-      unused.map(row => row.id)
-    )
-  )
-  if (bucket)
-    await deleteFiles(
-      bucket,
-      unused.map(row => row.key)
-    ).catch(error => console.error('[ai-files] delete failed', { chatId, error: String(error) }))
+  return deleteChatsFiles(db, bucket, userId, [chatId])
+}
+
+/** Delete unreferenced files in one statement; references in other chats keep their files. */
+export async function deleteChatsFiles(db: LancityDb, bucket: R2Bucket | undefined, userId: number, chatIds: number[]) {
+  if (!chatIds.length) return
+  const ids = JSON.stringify(chatIds)
+  const unused = await db.delete(aiChatFiles).where(and(
+    eq(aiChatFiles.userId, userId),
+    sql`${aiChatFiles.chatId} in (select value from json_each(${ids}))`,
+    sql`not exists (select 1 from ai_chat_messages m join ai_chats c on c.id = m.chat_id
+      where c.user_id = ${userId} and c.id <> ${aiChatFiles.chatId}
+        and m.message like ('%/ai/files/' || ${aiChatFiles.id} || '"%'))`
+  )).returning({ key: aiChatFiles.key })
+  if (bucket && unused.length)
+    await deleteFiles(bucket, unused.map(row => row.key))
+      .catch(error => console.error('[ai-files] delete failed', { chatIds, error: String(error) }))
 }
 
 /** The file parts of a new message: files the member uploaded in this workspace, in the order given. */

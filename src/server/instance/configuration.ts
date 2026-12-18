@@ -1,17 +1,17 @@
-import { and, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { instanceConfigurations } from '@/db/schema/instance'
-import { getEnv } from '@/server/common/env'
 import { ServiceError } from '@/server/common/errors'
 import { logException } from '@/server/common/exception-logger'
-import { sendMail } from '@/server/common/mail'
+import { sendConfiguredMail } from '@/server/common/mail'
 import { getInstanceDisplayName } from '@/server/instance/service'
 import { encryptData } from '@/server/instance/encryption'
-import { getEmailConfiguration } from '@/server/instance/instance-value'
+import { getEmailConfiguration, isMailConfigured } from '@/server/instance/instance-value'
 import { requireInstanceAdmin } from '@/server/instance/permissions'
 import { toInstanceConfigurationResponse } from '@/server/instance/presenters'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { UpdateInstanceConfigurationValues } from '@/types/instance/instance-schema'
+import { SMTP_CONFIGURATION_KEYS, smtpHostSchema, smtpPortSchema } from '@/types/mail/schema'
 
 /**
  * Configuration keys upstream seeds with `configure_instance` (utils/instance_config_variables) and the category and
@@ -53,7 +53,7 @@ const CONFIGURATION_CATALOG: Record<string, { category: string; encrypted?: bool
   /** Whether MCP servers may be added in workspace, project and user settings (on when no row exists). */
   ENABLE_CUSTOM_MCP: { category: 'AI' }
 }
-const EMAIL_KEYS = ['EMAIL_HOST', 'EMAIL_HOST_USER', 'EMAIL_HOST_PASSWORD', 'ENABLE_SMTP', 'EMAIL_PORT', 'EMAIL_FROM']
+const SMTP_SETTING_KEYS = SMTP_CONFIGURATION_KEYS.filter(key => key !== 'ENABLE_SMTP')
 
 export async function listInstanceConfigurations(db: LancityDb, actor: Actor) {
   await requireInstanceAdmin(db, actor)
@@ -93,6 +93,33 @@ const configurationText = (raw: string | number | boolean | null | undefined) =>
  */
 export async function updateInstanceConfiguration(db: LancityDb, actor: Actor, values: UpdateInstanceConfigurationValues) {
   await requireInstanceAdmin(db, actor)
+  const changesHost = Object.hasOwn(values, 'EMAIL_HOST')
+  const changesUser = Object.hasOwn(values, 'EMAIL_HOST_USER')
+  const passwordResetConditions: SQL[] = []
+  if (changesHost || changesUser) {
+    const current = await getEmailConfiguration(db)
+    const host = changesHost ? configurationText(values.EMAIL_HOST) : current.host
+    const user = changesUser ? configurationText(values.EMAIL_HOST_USER) : current.user
+    if (host && !smtpHostSchema.safeParse(host).success)
+      throw new ServiceError(400, 'INVALID_INPUT', 'SMTP host must be a hostname or IP address')
+    if (changesUser && !user) {
+      values = { ...values, EMAIL_HOST_PASSWORD: '' }
+    } else if (!Object.hasOwn(values, 'EMAIL_HOST_PASSWORD')) {
+      // Compare with the values in the database in the same batch as the write.
+      const storedValue = (key: string) => db.select({ value: instanceConfigurations.value })
+        .from(instanceConfigurations)
+        .where(and(eq(instanceConfigurations.key, key), isNull(instanceConfigurations.deletedAt)))
+      if (changesHost) {
+        passwordResetConditions.push(sql`lower(coalesce(nullif((${storedValue('EMAIL_HOST')}), ''), ${current.host})) <> ${host.toLowerCase()}`)
+      }
+      if (changesUser) {
+        passwordResetConditions.push(sql`coalesce((${storedValue('EMAIL_HOST_USER')}), ${current.user}) <> ${user}`)
+      }
+    }
+  }
+  if (Object.hasOwn(values, 'EMAIL_PORT') && configurationText(values.EMAIL_PORT) &&
+    !smtpPortSchema.safeParse(Number(configurationText(values.EMAIL_PORT))).success)
+    throw new ServiceError(400, 'INVALID_INPUT', 'Invalid SMTP port')
   const keys = Object.keys(values)
   const existing = await db
     .select({ key: instanceConfigurations.key, isEncrypted: instanceConfigurations.isEncrypted })
@@ -103,7 +130,7 @@ export async function updateInstanceConfiguration(db: LancityDb, actor: Actor, v
     keys
       .filter(key => stored.has(key) || key in CONFIGURATION_CATALOG)
       .map(async key => {
-        const isEncrypted = stored.get(key) ?? CONFIGURATION_CATALOG[key].encrypted ?? false
+        const isEncrypted = CONFIGURATION_CATALOG[key]?.encrypted ?? stored.get(key) ?? false
         const text = configurationText(values[key])
         return {
           key,
@@ -114,14 +141,22 @@ export async function updateInstanceConfiguration(db: LancityDb, actor: Actor, v
       })
   )
   if (!rows.length) return []
-  for (const row of rows) {
-    await db
+  const [first, ...rest] = rows.map(row =>
+    db
       .insert(instanceConfigurations)
       .values({ ...row, createdById: actor.userId, updatedById: actor.userId })
       .onConflictDoUpdate({
         target: instanceConfigurations.key,
         set: { value: row.value, isEncrypted: row.isEncrypted, deletedAt: null, updatedById: actor.userId }
       })
+  )
+  if (passwordResetConditions.length) {
+    const reset = db.update(instanceConfigurations)
+      .set({ value: '', updatedById: actor.userId })
+      .where(and(eq(instanceConfigurations.key, 'EMAIL_HOST_PASSWORD'), or(...passwordResetConditions)))
+    await db.batch([reset, first, ...rest])
+  } else {
+    await db.batch([first, ...rest])
   }
   return rows.map(row => toInstanceConfigurationResponse(row))
 }
@@ -129,49 +164,53 @@ export async function updateInstanceConfiguration(db: LancityDb, actor: Actor, v
 /** PD-1549 `DisableEmailFeatureEndpoint.delete`: clear the stored email settings and switch `ENABLE_SMTP` off. */
 export async function deleteDisableEmailFeature(db: LancityDb, actor: Actor) {
   await requireInstanceAdmin(db, actor)
-  await db
-    .update(instanceConfigurations)
-    .set({ value: '', updatedById: actor.userId })
-    .where(inArray(instanceConfigurations.key, EMAIL_KEYS))
-  await db
-    .update(instanceConfigurations)
-    .set({ value: '0', updatedById: actor.userId })
-    .where(inArray(instanceConfigurations.key, ['ENABLE_SMTP']))
+  await db.batch([
+    db.update(instanceConfigurations)
+      .set({ value: '', updatedById: actor.userId })
+      .where(inArray(instanceConfigurations.key, SMTP_SETTING_KEYS)),
+    db.insert(instanceConfigurations)
+      .values({ key: 'ENABLE_SMTP', category: 'SMTP', value: '0', createdById: actor.userId, updatedById: actor.userId })
+      .onConflictDoUpdate({
+        target: instanceConfigurations.key,
+        set: { value: '0', isEncrypted: false, deletedAt: null, updatedById: actor.userId }
+      })
+  ])
 }
 
 const SMTP_ERRORS: Record<string, string> = {
   EAUTH: 'Invalid credentials provided',
   ECONNECTION: 'Could not connect with the SMTP server.',
   ESOCKET: 'Could not connect with the SMTP server.',
+  ETLS: 'Could not establish a TLS connection to the SMTP server.',
   ETIMEDOUT: 'Timeout error while trying to connect to the SMTP server.',
   ECONNRESET: 'SMTP server disconnected unexpectedly.',
   EENVELOPE: 'All recipient addresses were refused.',
   EMESSAGE: 'Invalid email header.'
 }
 
-/**
- * PD-1550 `EmailCredentialCheckEndpoint.post`: send a sample message with the stored email settings. Lancity sends
- * through Gmail SMTP, so the stored user and password are used as the Gmail account and app password.
- */
+/** PD-1550 `EmailCredentialCheckEndpoint.post`: send a sample message with the active SMTP settings. */
 export async function createEmailCredentialCheck(db: LancityDb, actor: Actor, receiverEmail: string) {
   await requireInstanceAdmin(db, actor)
-  const env = getEnv()
-  const config = await getEmailConfiguration(db, env)
+  const config = await getEmailConfiguration(db)
   const instanceName = await getInstanceDisplayName(db)
-  if (!config.user || !config.password) throw new ServiceError(400, 'SMTP_NOT_CONFIGURED', 'Could not send email. Please check your configuration')
+  if (!isMailConfigured(config)) throw new ServiceError(400, 'SMTP_NOT_CONFIGURED', 'Could not send email. Please check your configuration')
   try {
-    const result = await sendMail(
+    const result = await sendConfiguredMail(
       {
         to: receiverEmail,
         subject: `Email Notification from ${instanceName}`,
         text: `This is a sample email notification sent from ${instanceName}.`
       },
-      { GOOGLE_MAIL_USER: config.user, GOOGLE_MAIL_PASSWORD: config.password, MAIL_FROM: config.from ?? undefined }
+      config
     )
     if (!result.sent) throw new Error('Email was not sent')
   } catch (error) {
-    const code = (error as { code?: string }).code
-    logException(error, { warning: true })
+    const { code, command, responseCode } = (error ?? {}) as {
+      code?: string
+      command?: string
+      responseCode?: number
+    }
+    logException(error, { warning: true, context: { label: 'smtp.test', code, command, responseCode } })
     throw new ServiceError(400, 'EMAIL_CHECK_FAILED', (code && SMTP_ERRORS[code]) || 'Could not send email. Please check your configuration')
   }
   return { message: 'Email successfully sent.' }

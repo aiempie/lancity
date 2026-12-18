@@ -196,7 +196,10 @@ export async function saveAiAgentAction(agentId: unknown, input: unknown): Promi
   const parsed = aiAgentFormSchema.safeParse(input)
   if (!id.success || !parsed.success) return invalidInput
   const result = await runAction((db, actor) => saveAgent(db, actor, id.data, parsed.data))
-  if (result.ok) refresh()
+  if (result.ok) {
+    revalidatePath(linkto.adminAi('agents'))
+    if (id.data !== null) revalidatePath(linkto.adminAiAgent(result.data))
+  }
   return result
 }
 

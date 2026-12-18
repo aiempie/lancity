@@ -1,3 +1,4 @@
+import type { IssueReadContext } from '@/types/issue/schema'
 import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { issueLinks } from '@/db/schema/issue'
 import { ServiceError } from '@/server/common/errors'
@@ -38,8 +39,15 @@ async function queueTitleCrawl(linkId: number, url: string) {
 function liveIssue(issueId: number, projectId: number) {
   return sql`exists (select 1 from issues where id = ${issueId} and project_id = ${projectId} and deleted_at is null and archived_at is null and is_draft = 0)`
 }
-export async function listIssueLinks(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
-  await getIssue(db, actor, slug, projectId, issueId)
+export async function listIssueLinks(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  issueId: number,
+  readContext?: IssueReadContext
+) {
+  await getIssue(db, actor, slug, projectId, issueId, readContext)
   return db
     .select()
     .from(issueLinks)

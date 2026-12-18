@@ -65,89 +65,54 @@ export async function createProjectInvitations(
   const { workspace, project, access } = await loadProjectScope(db, actor, slug, projectId)
   forbidden(hasPermissionProjectAdminPermission(access))
   const emails = [...new Map(input.emails.map(entry => [entry.email, entry.role])).entries()]
-  const known = await db
-    .select({ email: user.email, memberId: user.id, role: workspaceMembers.role })
-    .from(user)
-    .innerJoin(
-      workspaceMembers,
-      and(
-        eq(workspaceMembers.memberId, user.id),
-        eq(workspaceMembers.workspaceId, workspace.id),
-        eq(workspaceMembers.isActive, true),
-        isNull(workspaceMembers.deletedAt)
-      )
-    )
-    .where(inArray(sql`lower(${user.email})`, emails.map(([email]) => email)))
+  if (!emails.length) return { message: 'Email sent successfully' }
+  const entries = emails.map(([email, role]) => ({ email, role, token: randomToken() }))
+  const request = JSON.stringify(entries)
+  const known = await db.all<{ email: string; role: number; active: number }>(sql`
+    select lower(u.email) as email, wm.role,
+      exists (select 1 from project_members pm where pm.project_id = ${projectId}
+        and pm.member_id = u.id and pm.is_active = 1 and pm.deleted_at is null) as active
+    from user u join workspace_members wm on wm.member_id = u.id and wm.workspace_id = ${workspace.id}
+      and wm.is_active = 1 and wm.deleted_at is null
+    where lower(u.email) in (select value ->> 'email' from json_each(${request}))
+  `)
+  const members = new Map<string, (typeof known)[number]>()
+  for (const row of known) if (!members.has(row.email)) members.set(row.email, row)
   for (const [email, role] of emails) {
-    const member = known.find(row => row.email.toLowerCase() === email)
+    const member = members.get(email)
     if (member && (member.role === EUserRole.GUEST || member.role === EUserRole.ADMIN) && member.role !== role)
       throw new ServiceError(400, 'INVALID_MEMBER_ROLE', 'You cannot invite a user with different role than workspace role')
-    if (member) {
-      const [active] = await db
-        .select({ id: projectMembers.id })
-        .from(projectMembers)
-        .where(
-          and(
-            eq(projectMembers.projectId, projectId),
-            eq(projectMembers.memberId, member.memberId),
-            eq(projectMembers.isActive, true),
-            isNull(projectMembers.deletedAt)
-          )
-        )
-      if (active) throw new ServiceError(409, 'ALREADY_MEMBER', 'User is already a project member')
-    }
+    if (member?.active) throw new ServiceError(409, 'ALREADY_MEMBER', 'User is already a project member')
   }
   const [inviter] = await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, actor.userId))
   const origin = await appOrigin()
   const instanceName = await getInstanceDisplayName(db)
-  for (const [email, role] of emails) {
-    const [pending] = await db
-      .select({ id: projectMemberInvites.id, token: projectMemberInvites.token })
-      .from(projectMemberInvites)
-      .where(
-        and(
-          eq(projectMemberInvites.projectId, projectId),
-          sql`lower(${projectMemberInvites.email}) = ${email}`,
-          isNull(projectMemberInvites.respondedAt),
-          isNull(projectMemberInvites.deletedAt)
-        )
-      )
-    const invitation = pending
-      ? (
-          await db
-            .update(projectMemberInvites)
-            .set({ role, updatedById: actor.userId })
-            .where(eq(projectMemberInvites.id, pending.id))
-            .returning({ id: projectMemberInvites.id, token: projectMemberInvites.token })
-        )[0]
-      : (
-          await db
-            .insert(projectMemberInvites)
-            .values({
-              email,
-              role,
-              token: randomToken(),
-              projectId,
-              workspaceId: workspace.id,
-              createdById: actor.userId,
-              updatedById: actor.userId
-            })
-            .returning({ id: projectMemberInvites.id, token: projectMemberInvites.token })
-        )[0]
-    await queueProjectMail(
-      email,
-      projectInvitationEmail({
-        inviter: inviter?.name || inviter?.email || 'A teammate',
-        projectName: project.name,
-        instanceName,
-        origin,
-        slug,
-        projectId,
-        invitationId: invitation.id,
-        email,
-        token: invitation.token
-      })
-    )
+  // Recheck pending invitations inside one transaction. This also protects concurrent requests without a unique index.
+  const [, , invitations] = await db.batch([
+    db.run(sql`update project_member_invites set
+      role = (select value ->> 'role' from json_each(${request}) e where e.value ->> 'email' = lower(project_member_invites.email)),
+      updated_by_id = ${actor.userId}, updated_at = ${Date.now()}
+      where id in (select min(i.id) from project_member_invites i join json_each(${request}) e
+        on lower(i.email) = e.value ->> 'email'
+        where i.project_id = ${projectId} and i.responded_at is null and i.deleted_at is null
+        group by lower(i.email))`),
+    db.run(sql`insert into project_member_invites (email, role, token, project_id, workspace_id, created_by_id, updated_by_id)
+      select e.value ->> 'email', e.value ->> 'role', e.value ->> 'token', ${projectId}, ${workspace.id}, ${actor.userId}, ${actor.userId}
+      from json_each(${request}) e where not exists (select 1 from project_member_invites i
+        where i.project_id = ${projectId} and lower(i.email) = e.value ->> 'email'
+          and i.responded_at is null and i.deleted_at is null)`),
+    db.select({ id: projectMemberInvites.id, token: projectMemberInvites.token, email: projectMemberInvites.email })
+      .from(projectMemberInvites).where(sql`${projectMemberInvites.id} in (
+        select min(i.id) from project_member_invites i join json_each(${request}) e on lower(i.email) = e.value ->> 'email'
+        where i.project_id = ${projectId} and i.responded_at is null and i.deleted_at is null group by lower(i.email))`)
+  ])
+  const byEmail = new Map(invitations.map(invitation => [invitation.email.toLowerCase(), invitation]))
+  for (const [email] of emails) {
+    const invitation = byEmail.get(email)!
+    await queueProjectMail(email, projectInvitationEmail({
+      inviter: inviter?.name || inviter?.email || 'A teammate', projectName: project.name, instanceName,
+      origin, slug, projectId, invitationId: invitation.id, email, token: invitation.token
+    }))
   }
   return { message: 'Email sent successfully' }
 }

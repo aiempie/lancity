@@ -4,7 +4,7 @@ import { instances } from '@/db/schema/instance'
 import { workspaces } from '@/db/schema/workspace'
 import { getEnv } from '@/server/common/env'
 import { ServiceError } from '@/server/common/errors'
-import { getConfigurationMap, getConfigurationValue } from '@/server/instance/instance-value'
+import { getConfigurationMap, getConfigurationValue, getEmailConfiguration, isMailConfigured } from '@/server/instance/instance-value'
 import { currentInstance, requireInstanceAdmin } from '@/server/instance/permissions'
 import { toInstanceResponse } from '@/server/instance/presenters'
 import type { Actor } from '@/types/auth/schema'
@@ -83,8 +83,6 @@ export async function getInstanceInfo(db: LancityDb, env: Record<string, unknown
       GITHUB_APP_NAME: text('GITHUB_APP_NAME') ?? '',
       IS_GITLAB_ENABLED: text('IS_GITLAB_ENABLED') ?? '0',
       IS_GITEA_ENABLED: text('IS_GITEA_ENABLED') ?? '0',
-      ENABLE_SMTP: text('ENABLE_SMTP'),
-      EMAIL_HOST: text('EMAIL_HOST') ?? text('GOOGLE_MAIL_USER') ?? '',
       ENABLE_MAGIC_LINK_LOGIN: text('ENABLE_MAGIC_LINK_LOGIN') ?? '1',
       ENABLE_EMAIL_PASSWORD: text('ENABLE_EMAIL_PASSWORD') ?? '1',
       SLACK_CLIENT_ID: text('SLACK_CLIENT_ID'),
@@ -92,9 +90,10 @@ export async function getInstanceInfo(db: LancityDb, env: Record<string, unknown
     },
     env
   )
-  const [[{ total }], [{ agents }]] = await Promise.all([
+  const [[{ total }], [{ agents }], smtp] = await Promise.all([
     db.select({ total: count() }).from(workspaces).where(isNull(workspaces.deletedAt)),
-    db.select({ agents: count() }).from(aiAgents).where(eq(aiAgents.isActive, true))
+    db.select({ agents: count() }).from(aiAgents).where(eq(aiAgents.isActive, true)),
+    getEmailConfiguration(db, env)
   ])
   const baseUrl = text('BETTER_AUTH_URL') ?? ''
   return {
@@ -113,8 +112,7 @@ export async function getInstanceInfo(db: LancityDb, env: Record<string, unknown
       // Lancity: AI runs on agents assigned per workspace (src/server/ai); this says whether any agent exists.
       has_llm_configured: agents > 0,
       file_size_limit: Number(text('FILE_SIZE_LIMIT') ?? 5242880),
-      // Mail goes through Gmail SMTP credentials (env) unless the admin stored EMAIL_HOST.
-      is_smtp_configured: Boolean(values.EMAIL_HOST),
+      is_smtp_configured: isMailConfigured(smtp),
       admin_base_url: text('ADMIN_BASE_URL') ?? baseUrl,
       space_base_url: text('SPACE_BASE_URL') ?? baseUrl,
       app_base_url: text('APP_BASE_URL') ?? baseUrl,

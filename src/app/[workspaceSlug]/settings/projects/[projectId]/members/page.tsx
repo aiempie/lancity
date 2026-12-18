@@ -1,5 +1,5 @@
 import { ProjectMembers } from '@/components/project/settings/members'
-import { loadJoinedProject, loadProjectOptions, loadWorkspaceMembers } from '@/server/web/context'
+import { loadJoinedProject, loadProjectMemberOptions, loadWorkspaceMembers } from '@/server/web/context'
 import { EUserRole } from '@/types/permission/schema'
 
 export default async function MembersSettingsPage({
@@ -7,8 +7,8 @@ export default async function MembersSettingsPage({
 }: PageProps<'/[workspaceSlug]/settings/projects/[projectId]/members'>) {
   const { workspaceSlug, projectId } = await params
   const { project, actor } = await loadJoinedProject(workspaceSlug, projectId)
-  const [{ members }, workspaceMembers] = await Promise.all([
-    loadProjectOptions(workspaceSlug, project.id),
+  const [members, workspaceMembers] = await Promise.all([
+    loadProjectMemberOptions(workspaceSlug, project.id),
     loadWorkspaceMembers(workspaceSlug)
   ])
   const inProject = new Set(members.map(member => member.id))

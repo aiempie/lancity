@@ -80,6 +80,8 @@ export function OptionPicker({
   searchPlaceholder,
   contentClassName,
   triggerStyle,
+  onOpenChange,
+  onSearchChange,
   matching = 'fuzzy',
   align = 'start'
 }: {
@@ -96,6 +98,8 @@ export function OptionPicker({
   contentClassName?: string
   /** Inline style of the trigger button, for a colored chip. */
   triggerStyle?: CSSProperties
+  onOpenChange?: (open: boolean) => void
+  onSearchChange?: (search: string) => void
   /** `contains` matches whole pieces of the text (`Ho_Chi_Minh`, `hanoi`) instead of cmdk's loose letter order. */
   matching?: 'fuzzy' | 'contains'
   align?: 'start' | 'center' | 'end'
@@ -103,7 +107,7 @@ export function OptionPicker({
   const t = useTranslations('common')
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={value => { setOpen(value); onOpenChange?.(value) }}>
       <PopoverTrigger
         disabled={disabled}
         aria-label={label}
@@ -122,8 +126,8 @@ export function OptionPicker({
         align={align}
         onClick={event => event.stopPropagation()}
       >
-        <Command filter={matching === 'contains' ? containsFilter : undefined}>
-          <CommandInput placeholder={searchPlaceholder} />
+        <Command shouldFilter={!onSearchChange} filter={matching === 'contains' ? containsFilter : undefined}>
+          <CommandInput placeholder={searchPlaceholder} onValueChange={onSearchChange} />
           <CommandList>
             <CommandEmpty>{t('noResults')}</CommandEmpty>
             <CommandGroup>

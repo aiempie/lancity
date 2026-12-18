@@ -17,7 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { getErrorMessage } from '@/data/i18n/config'
 import { getIssueDetailAction } from '@/server/web/actions/issue'
 import { cn } from '@/lib/utils'
-import type { IssueDetailData } from '@/types/issue/view-schema'
+import type { IssueDetailData, IssueRow } from '@/types/issue/view-schema'
 import { IssueDetail } from './issue-detail'
 import { PEEK_ENTRY, useIssueView } from './view-context'
 
@@ -103,33 +103,34 @@ const peekIdOf = (value: string | null) => (value && /^[1-9]\d{0,15}$/.test(valu
  * Opening only replaces the URL (see `openPeek`); the panel follows the URL and loads the issue with an action. The
  * page still renders it for a link that already carries `?peekId=`, and after a change revalidates the page.
  */
-export function IssuePeek({ data }: { data: IssueDetailData | null }) {
+export function IssuePeek({ data, projectIssues }: { data: IssueDetailData | null; projectIssues?: IssueRow[] }) {
   const t = useTranslations('issue')
   const te = useTranslations('errors')
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const { slug, project, options, canEdit, isAdmin, currentUserId, issues } = useIssueView()
+  const { slug, project, options, canEdit, isAdmin, currentUserId, issues, cycleId, moduleId } = useIssueView()
   const [mode, setMode] = usePeekMode()
   const panel = useRef<HTMLDivElement>(null)
   const issueId = peekIdOf(searchParams.get('peekId'))
-  const [loaded, setLoaded] = useState<{ id: number; data: IssueDetailData | null; error?: string } | null>(null)
+  const [loaded, setLoaded] = useState<{ id: number; projectId: number; slug: string; data: IssueDetailData | null; projectIssues?: IssueRow[]; error?: string } | null>(null)
   // The page's copy is the freshest (it is rendered again after every change); the loaded one fills the gap until then.
   const fromPage = data !== null && data.issue.id === issueId
-  const current = fromPage ? data : loaded?.id === issueId ? loaded.data : null
-  const failed = !fromPage && loaded?.id === issueId ? loaded.error : undefined
+  const matchesLoaded = loaded?.id === issueId && loaded.projectId === project.id && loaded.slug === slug
+  const current = fromPage ? data : matchesLoaded ? loaded.data : null
+  const failed = !fromPage && matchesLoaded ? loaded.error : undefined
 
   useEffect(() => {
     if (issueId === null || fromPage) return
     let live = true
     void getIssueDetailAction({ slug, projectId: project.id }, issueId).then(result => {
       if (live)
-        setLoaded({ id: issueId, data: result.ok ? result.data : null, error: result.ok ? undefined : result.error })
+        setLoaded({ id: issueId, projectId: project.id, slug, data: result.ok ? result.data.detail : null, error: result.ok ? undefined : result.error })
     })
     return () => {
       live = false
     }
     // `issues` changes after every change on the page, which is when a loaded copy may be out of date.
-  }, [issueId, fromPage, slug, project.id, issues])
+  }, [issueId, fromPage, slug, project.id, issues, cycleId, moduleId])
 
   const close = useCallback(() => {
     // Opened from the layout: step back to its entry, so Forward reopens the item. Opened from a link: drop the param.
@@ -229,7 +230,7 @@ export function IssuePeek({ data }: { data: IssueDetailData | null }) {
             isAdmin={isAdmin}
             currentUserId={currentUserId}
             data={current}
-            projectIssues={issues}
+            projectIssues={fromPage ? (projectIssues ?? issues) : (loaded?.projectIssues ?? issues)}
             onClose={close}
           />
         ) : (

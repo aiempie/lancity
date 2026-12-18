@@ -1,3 +1,4 @@
+import type { IssueReadContext } from '@/types/issue/schema'
 import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { user } from '@/db/schema/auth'
 import { issueReactions } from '@/db/schema/issue'
@@ -10,19 +11,17 @@ import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import { reactionInputSchema, type ReactionInput } from '@/types/issue/collab-schema'
 
-/** `IssueReactionViewSet.list`. Restricted guests only see reactions on issues they created. */
-export async function listIssueReactions(
-  db: LancityDb,
-  actor: Actor,
-  slug: string,
-  projectId: number,
-  issueId: number
-) {
-  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true })
-  const rows = await db
+/** Build the reaction query after authorizing access to the issue. */
+export function queryIssueReactions(db: LancityDb, projectId: number, issueId: number) {
+  return db
     .select({
       reaction: issueReactions,
-      actorDetail: { id: user.id, name: user.name, username: user.username, image: user.image }
+      actorDetail: {
+        id: sql<number | null>`${user.id}`.mapWith(user.id).as('reaction_actor_detail_id'),
+        name: sql<string | null>`${user.name}`.mapWith(user.name).as('reaction_actor_detail_name'),
+        username: sql<string | null>`${user.username}`.mapWith(user.username).as('reaction_actor_detail_username'),
+        image: sql<string | null>`${user.image}`.mapWith(user.image).as('reaction_actor_detail_image')
+      }
     })
     .from(issueReactions)
     .leftJoin(user, eq(user.id, issueReactions.actorId))
@@ -34,7 +33,18 @@ export async function listIssueReactions(
       )
     )
     .orderBy(desc(issueReactions.createdAt), desc(issueReactions.id))
-  return rows.map(row => ({ ...row.reaction, actorDetail: row.actorDetail }))
+}
+
+export function presentIssueReactions(rows: Awaited<ReturnType<typeof queryIssueReactions>>) {
+  return rows.map(row => ({ ...row.reaction, actorDetail: row.actorDetail.id === null ? null : row.actorDetail }))
+}
+
+/** `IssueReactionViewSet.list`. Restricted guests only see reactions on issues they created. */
+export async function listIssueReactions(
+  db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number, readContext?: IssueReadContext
+) {
+  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, readContext })
+  return presentIssueReactions(await queryIssueReactions(db, projectId, issueId))
 }
 
 /** `IssueReactionViewSet.create`. The same user may add each reaction code once per issue. */

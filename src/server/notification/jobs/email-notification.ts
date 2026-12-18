@@ -336,16 +336,12 @@ export async function sendEmailNotification(env: InfraEnv, raw: unknown): Promis
     const update = await loadIssueUpdate(db, env, 'email', issueId, receiverId, emailNotificationIds)
     if (!update) return false
     const html = renderIssueUpdatesEmail({ ...update.context, receiverEmail: update.receiverEmail })
-    const { isMailConfigured, sendMail } = await import('@/server/common/mail')
+    const { sendMail } = await import('@/server/common/mail')
     const result = await sendMail(
       { to: update.receiverEmail, subject: update.subject, html, text: generatePlainTextFromHtml(html) },
       env
     )
-    if (!result.sent) {
-      // Without SMTP credentials the logs stay unsent but processed; with credentials the failure is retried.
-      if (isMailConfigured(env)) throw new Error('Issue update email was not sent')
-      return false
-    }
+    if (!result.sent) return false
     await markSent(db, update.logs)
     return true
   })

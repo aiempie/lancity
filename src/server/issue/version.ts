@@ -1,3 +1,4 @@
+import type { IssueReadContext } from '@/types/issue/schema'
 import { and, desc, eq, isNull, lt } from 'drizzle-orm'
 import { issueDescriptionVersions, issueVersions } from '@/db/schema/issue'
 import { parseInput } from '@/server/api/v1/validation'
@@ -5,23 +6,23 @@ import { ServiceError } from '@/server/common/errors'
 import { collabIssue, parsePage } from '@/server/issue/collab-access'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
-import { collabPageQuerySchema } from '@/types/issue/collab-schema'
+import { collabPageQuerySchema, type CollabPageQuery } from '@/types/issue/collab-schema'
 
 type RawQuery = Record<string, string | undefined>
 
-/** `required_fields` of `IssueVersionEndpoint`: list rows carry metadata only, never the snapshot. */
-function versionSummary(row: typeof issueVersions.$inferSelect | typeof issueDescriptionVersions.$inferSelect) {
+/** Metadata list projections avoid loading binary snapshots. */
+function versionColumns(table: typeof issueVersions | typeof issueDescriptionVersions) {
   return {
-    id: row.id,
-    workspaceId: row.workspaceId,
-    projectId: row.projectId,
-    issueId: row.issueId,
-    lastSavedAt: row.lastSavedAt,
-    ownedById: row.ownedById,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    createdById: row.createdById,
-    updatedById: row.updatedById
+    id: table.id,
+    workspaceId: table.workspaceId,
+    projectId: table.projectId,
+    issueId: table.issueId,
+    lastSavedAt: table.lastSavedAt,
+    ownedById: table.ownedById,
+    createdAt: table.createdAt,
+    updatedAt: table.updatedAt,
+    createdById: table.createdById,
+    updatedById: table.updatedById
   }
 }
 
@@ -38,7 +39,7 @@ export async function listIssueVersionsPage(
   await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true })
   const perPage = query.per_page ?? 100
   const rows = await db
-    .select()
+    .select(versionColumns(issueVersions))
     .from(issueVersions)
     .where(
       and(
@@ -50,7 +51,20 @@ export async function listIssueVersionsPage(
     )
     .orderBy(desc(issueVersions.id))
     .limit(perPage + 1)
-  return parsePage(rows.map(versionSummary), perPage)
+  return parsePage(rows, perPage)
+}
+
+/** Project only the fields shown by the detail History tab in one authorized read. */
+export async function listIssueSnapshots(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
+  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true })
+  return db.select({
+    id: issueVersions.id, ownedById: issueVersions.ownedById, lastSavedAt: issueVersions.lastSavedAt,
+    createdAt: issueVersions.createdAt, name: issueVersions.name, state: issueVersions.state,
+    priority: issueVersions.priority, assignees: issueVersions.assignees, labels: issueVersions.labels,
+    cycle: issueVersions.cycle, modules: issueVersions.modules, parent: issueVersions.parent,
+    estimatePoint: issueVersions.estimatePoint, startDate: issueVersions.startDate, targetDate: issueVersions.targetDate
+  }).from(issueVersions).where(and(eq(issueVersions.issueId, issueId), eq(issueVersions.projectId, projectId),
+    isNull(issueVersions.deletedAt))).orderBy(desc(issueVersions.id)).limit(30)
 }
 
 /** `IssueVersionEndpoint.get` (detail, `IssueVersionDetailSerializer`). */
@@ -79,20 +93,11 @@ export async function getIssueVersion(
   return row
 }
 
-/** `WorkItemDescriptionVersionEndpoint.get` (list), newest first. */
-export async function listDescriptionVersionsPage(
-  db: LancityDb,
-  actor: Actor,
-  slug: string,
-  projectId: number,
-  issueId: number,
-  rawQuery: RawQuery = {}
-) {
-  const query = parseInput(collabPageQuerySchema, rawQuery)
-  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true })
+/** Build the metadata-only version query after authorizing access to the issue. */
+export function queryDescriptionVersions(db: LancityDb, projectId: number, issueId: number, query: CollabPageQuery) {
   const perPage = query.per_page ?? 100
-  const rows = await db
-    .select()
+  return db
+    .select(versionColumns(issueDescriptionVersions))
     .from(issueDescriptionVersions)
     .where(
       and(
@@ -104,7 +109,22 @@ export async function listDescriptionVersionsPage(
     )
     .orderBy(desc(issueDescriptionVersions.id))
     .limit(perPage + 1)
-  return parsePage(rows.map(versionSummary), perPage)
+}
+
+/** `WorkItemDescriptionVersionEndpoint.get` (list), newest first. */
+export async function listDescriptionVersionsPage(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  issueId: number,
+  rawQuery: RawQuery = {},
+  readContext?: IssueReadContext
+) {
+  const query = parseInput(collabPageQuerySchema, rawQuery)
+  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, readContext })
+  const rows = await queryDescriptionVersions(db, projectId, issueId, query)
+  return parsePage(rows, query.per_page ?? 100)
 }
 
 /** `WorkItemDescriptionVersionEndpoint.get` (detail). The binary description is returned base64-encoded. */

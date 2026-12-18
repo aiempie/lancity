@@ -147,14 +147,14 @@ maintenanceRoutes.post(paths.copyCommentDescriptions, async c => {
   return c.json({ message: 'Queued: copy issue comments to descriptions' }, 202)
 })
 
-// test_email: sends through `sendMail` (Gmail SMTP secrets). The stored-settings check is `email-credentials-check`.
+// test_email: sends through the same SMTP settings as application mail.
 maintenanceRoutes.post(paths.testEmail, async c => {
   const { to } = await readJson(c, testEmailSchema)
   const instanceName = await getInstanceDisplayName(getDb())
   const message = `This is a test email from your ${instanceName} instance. Email delivery works.`
   const result = await sendMail({ to, subject: `Test email from ${instanceName}`, text: message, html: `<p>${escapeHtml(message)}</p>` })
   if (!result.sent)
-    throw new ServiceError(400, 'EMAIL_NOT_SENT', 'Email could not be delivered. Check GOOGLE_MAIL_USER and GOOGLE_MAIL_PASSWORD.')
+    throw new ServiceError(400, 'EMAIL_NOT_SENT', 'Email could not be delivered. Check the instance SMTP settings.')
   return c.json({ message: 'Email successfully sent' })
 })
 

@@ -1,4 +1,5 @@
 import { and, asc, count, eq, isNull } from 'drizzle-orm'
+import { cache } from 'react'
 import { getDb } from '@/db/client'
 import { account, user } from '@/db/schema/auth'
 import { fileAssets } from '@/db/schema/content'
@@ -15,7 +16,15 @@ import { defaultTimeZone } from '@/data/i18n/config'
 
 async function ensureProfile(actor: Actor) {
   const db = getDb()
-  await db
+  const [existing] = await db.select().from(profiles).where(eq(profiles.userId, actor.userId)).limit(1)
+  if (existing) return existing
+  return createMissingProfile(actor)
+}
+
+// A competing request may insert the profile after the read. In that case read its values instead of defaults.
+async function createMissingProfile(actor: Actor) {
+  const db = getDb()
+  const [created] = await db
     .insert(profiles)
     .values({
       userId: actor.userId,
@@ -25,6 +34,8 @@ async function ensureProfile(actor: Actor) {
       productTour: getDefaultProductTour()
     })
     .onConflictDoNothing({ target: profiles.userId })
+    .returning()
+  if (created) return created
   const [profile] = await db.select().from(profiles).where(eq(profiles.userId, actor.userId)).limit(1)
   if (!profile) throw new ServiceError(404, 'NOT_FOUND', 'Profile not found')
   return profile
@@ -42,25 +53,51 @@ async function requireOwnAsset(actor: Actor, assetId: number | null, entityType:
   return assetId
 }
 
-export async function getCurrentUser(actor: Actor) {
+async function readCurrentUser(userId: number) {
   const db = getDb()
-  const [person] = await db
+  const [row] = await db
     .select({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      emailVerified: user.emailVerified,
-      image: user.image,
-      username: user.username,
-      createdAt: user.createdAt
+      person: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        emailVerified: user.emailVerified,
+        image: user.image,
+        username: user.username,
+        createdAt: user.createdAt
+      },
+      profile: profiles,
+      security: userSecurity
     })
     .from(user)
-    .where(eq(user.id, actor.userId))
+    .leftJoin(profiles, eq(profiles.userId, user.id))
+    .leftJoin(userSecurity, eq(userSecurity.userId, user.id))
+    .where(eq(user.id, userId))
     .limit(1)
-  if (!person) throw new ServiceError(404, 'NOT_FOUND', 'User not found')
-  const profile = await ensureProfile(actor)
-  const [security] = await db.select().from(userSecurity).where(eq(userSecurity.userId, actor.userId)).limit(1)
-  return presentCurrentUser(person, profile, security)
+  return row
+}
+
+// Render-only sharing; mutation services continue to read fresh state through getCurrentUser.
+const readCurrentUserForRender = cache(readCurrentUser)
+
+async function presentUser(actor: Actor, row: Awaited<ReturnType<typeof readCurrentUser>>) {
+  if (!row) throw new ServiceError(404, 'NOT_FOUND', 'User not found')
+  const profile = row.profile ?? await createMissingProfile(actor)
+  return presentCurrentUser(row.person, profile, row.security ?? undefined)
+}
+
+export async function getCurrentUser(actor: Actor) {
+  return presentUser(actor, await readCurrentUser(actor.userId))
+}
+
+/** Read-only render loader; never use it to obtain fresh state after a write. */
+export async function getCurrentUserForRender(actor: Actor) {
+  return presentUser(actor, await readCurrentUserForRender(actor.userId))
+}
+
+/** A missing legacy profile falls back without creating one on pages that only need the time zone. */
+export async function getUserTimeZoneForRender(actor: Actor) {
+  return (await readCurrentUserForRender(actor.userId))?.profile?.userTimezone
 }
 
 export async function retrieveInstanceAdminUser(actor: Actor) {
@@ -74,8 +111,14 @@ export async function retrieveInstanceAdminUser(actor: Actor) {
 
 export async function retrieveUserSettings(actor: Actor) {
   const db = getDb()
-  const person = await getCurrentUser(actor)
-  const profile = await ensureProfile(actor)
+  const [person] = await db
+    .select({ id: user.id, email: user.email, profile: profiles })
+    .from(user)
+    .leftJoin(profiles, eq(profiles.userId, user.id))
+    .where(eq(user.id, actor.userId))
+    .limit(1)
+  if (!person) throw new ServiceError(404, 'NOT_FOUND', 'User not found')
+  const profile = person.profile ?? await createMissingProfile(actor)
   const available = await db
     .select({ id: workspaces.id, slug: workspaces.slug, name: workspaces.name })
     .from(workspaces)

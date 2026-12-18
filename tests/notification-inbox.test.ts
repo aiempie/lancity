@@ -8,7 +8,8 @@ import {
   listNotificationPage,
   listNotifications,
   markAllNotificationsRead,
-  unreadNotificationCounts
+  unreadNotificationCounts,
+  unreadNotificationCountsForMember
 } from '../src/server/notification/service'
 import { notificationListQuerySchema, notificationMarkAllSchema } from '../src/types/notification/schema'
 
@@ -53,6 +54,11 @@ test('notification pages, unread counts and bulk read agree on snooze expiry and
       total_unread_notifications_count: 2,
       mention_unread_notifications_count: 1
     })
+    assert.deepEqual(
+      await unreadNotificationCountsForMember(db, actor, { workspace: { id: 1 }, role: 20 }, now),
+      await unreadNotificationCounts(db, actor, 'ws', now)
+    )
+    await assert.rejects(unreadNotificationCounts(db, { userId: 2 }, 'ws', now))
     await markAllNotificationsRead(db, actor, 'ws', notificationMarkAllSchema.parse({ mentioned: false }), now)
     assert.deepEqual(
       sqlite

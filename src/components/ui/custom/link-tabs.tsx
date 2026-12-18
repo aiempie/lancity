@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 export type LinkTabItem = { key: string; href: string; label: ReactNode; active: boolean }
 
 /**
- * Tabs that are pages: each tab is a link to its own URL, so reload, Back, sharing and prefetch work, and the server
+ * Tabs that are pages: each tab is a link to its own URL, so reload, Back and sharing work, and the server
  * loads only the open tab. They look like shadcn `Tabs` (`default` or `line`) but are a `<nav>` of links with
  * `aria-current`, not a tablist. Use shadcn `Tabs` when the tabs only switch content on the page.
  */

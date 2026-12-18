@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
+import { searchDetailIssues } from '@/server/issue/detail-search'
 import { linkto } from '@/data/linkto'
 import { ServiceError } from '@/server/common/errors'
 import { createProjectBulkAsset } from '@/server/asset/v2'
@@ -14,15 +15,17 @@ import { deleteIssueAttachment } from '@/server/issue/attachment'
 import {
   createCommentReaction,
   createIssueComment,
+  listIssueCommentsPage,
   deleteCommentReaction,
   deleteIssueComment,
   updateIssueComment
 } from '@/server/issue/comment'
+import { listIssueHistory } from '@/server/issue/activity'
 import { createIssueLink, deleteIssueLink, updateIssueLink } from '@/server/issue/link'
 import { createIssueReaction, deleteIssueReaction } from '@/server/issue/reaction'
 import { createIssueRelations, removeIssueRelation } from '@/server/issue/relation'
 import { addIssueSubscriber, removeIssueSubscriber } from '@/server/issue/subscriber'
-import { getDescriptionVersion, getIssueVersion, listIssueVersionsPage } from '@/server/issue/version'
+import { getDescriptionVersion, listIssueSnapshots } from '@/server/issue/version'
 import { getIssueVotes, removeIssueVote, voteOnIssue } from '@/server/issue/vote'
 import { createSubIssues } from '@/server/issue/sub-issue'
 import { getProjectUserDisplayProperty, updateProjectUserDisplayProperty } from '@/server/issue/properties'
@@ -30,19 +33,21 @@ import { createIssue, deleteIssue, updateIssue } from '@/server/issue/service'
 import { getIssueList } from '@/server/issue/list'
 import { getIssueSearch } from '@/server/search/issue'
 import { invalidInput, runAction } from '@/server/web/action'
-import { loadIssueDetail } from '@/server/web/context'
+import { loadIssueDetail, loadProjectIssues } from '@/server/web/context'
 import type { Actor } from '@/types/auth/schema'
 import { idParamSchema, type ActionResult } from '@/types/common/schema'
 import type { LancityDb } from '@/types/database/schema'
 import { issueRelationTypes, reactionCodeParamSchema } from '@/types/issue/collab-schema'
 import {
+  detailIssueSearchSchema,
+  detailCommentCursorSchema,
   createIssueInputSchema,
   createIssueLinkSchema,
   projectUserPropertyInputSchema,
   updateIssueInputSchema,
   updateIssueLinkSchema
 } from '@/types/issue/schema'
-import type { IssueDetailData, IssueEmbedItem, IssueVersionView, IssueVotesView } from '@/types/issue/view-schema'
+import type { IssueDetailData, IssueEmbedItem, IssueRow, IssueHistorySnapshotPage, IssueVotesView } from '@/types/issue/view-schema'
 import { issueSearchQuerySchema } from '@/types/reporting/view-schema'
 
 /** The cycle or module page an issue view belongs to. */
@@ -427,17 +432,16 @@ export async function getDescriptionVersionAction(
 }
 
 /** The last 30 property snapshots of the issue, newest first, for the History tab. Read only. */
-export async function listIssueHistoryAction(scope: Scope, issueId: number): Promise<ActionResult<IssueVersionView[]>> {
+export async function listIssueHistoryAction(scope: Scope, issueId: number): Promise<ActionResult<IssueHistorySnapshotPage>> {
   const id = idParamSchema.safeParse(issueId)
   if (!id.success) return invalidInput
   return inProject(
     scope,
     async (db, actor, slug, projectId) => {
-      const page = await listIssueVersionsPage(db, actor, slug, projectId, id.data, { per_page: '30' })
-      const rows = await Promise.all(
-        page.results.map(version => getIssueVersion(db, actor, slug, projectId, id.data, version.id))
-      )
-      return rows.map(row => ({
+      const rows = await listIssueSnapshots(db, actor, slug, projectId, id.data)
+      const parentIds = [...new Set(rows.map(row => row.parent).filter((id): id is number => id !== null))]
+      const parents = parentIds.length ? await getIssueList(db, actor, slug, projectId, { issues: parentIds.join(',') }) : []
+      return { parents: parents.map(row => ({ id: Number(row.id), sequenceId: Number(row.sequenceId), name: String(row.name) })), versions: rows.map(row => ({
         id: row.id,
         ownedById: row.ownedById,
         savedAt: (row.lastSavedAt ?? row.createdAt).toISOString(),
@@ -452,7 +456,7 @@ export async function listIssueHistoryAction(scope: Scope, issueId: number): Pro
         estimatePointId: row.estimatePoint,
         startDate: row.startDate,
         targetDate: row.targetDate
-      }))
+      })) }
     },
     false
   )
@@ -462,14 +466,74 @@ export async function listIssueHistoryAction(scope: Scope, issueId: number): Pro
  * The peek panel's data for one issue, loaded when a card is clicked (the URL is only replaced, so the page itself is
  * not rendered again). Read only. A missing or hidden issue is `notFound`.
  */
-export async function getIssueDetailAction(scope: Scope, issueId: unknown): Promise<ActionResult<IssueDetailData>> {
+export async function getIssueDetailAction(
+  scope: Scope, issueId: unknown
+): Promise<ActionResult<{ detail: IssueDetailData }>> {
   const parsed = scopeSchema.safeParse(scope)
   const id = idParamSchema.safeParse(issueId)
   if (!parsed.success || !id.success) return invalidInput
   try {
-    return { ok: true, data: await loadIssueDetail(parsed.data.slug, parsed.data.projectId, id.data) }
+    const detail = await loadIssueDetail(parsed.data.slug, parsed.data.projectId, id.data)
+    return { ok: true, data: { detail } }
   } catch {
     // `loadIssueDetail` calls `notFound()` for a missing issue or a service error.
+    return { ok: false, error: 'notFound' }
+  }
+}
+
+/** Lightweight, authorized issue picker search. Hierarchy exclusions apply before the limit. */
+export async function searchDetailIssuesAction(scope: Scope, issueId: unknown, kind: unknown, search: unknown) {
+  const id = idParamSchema.safeParse(issueId)
+  const parsed = detailIssueSearchSchema.safeParse({ kind, search })
+  if (!id.success || !parsed.success) return invalidInput
+  return inProject(scope, (db, actor, slug, projectId) =>
+    searchDetailIssues(db, actor, slug, projectId, id.data, parsed.data), false)
+}
+
+/** Load older comments without changing the legacy unpaginated API. */
+export async function getIssueCommentsPageAction(scope: Scope, issueId: unknown, cursor: unknown) {
+  const id = idParamSchema.safeParse(issueId)
+  const parsed = detailCommentCursorSchema.safeParse(cursor)
+  if (!id.success || !parsed.success) return invalidInput
+  return inProject(scope, async (db, actor, slug, projectId) => {
+    const page = await listIssueCommentsPage(db, actor, slug, projectId, id.data,
+      { id: parsed.data.id, createdAt: new Date(parsed.data.createdAt) })
+    return { hasMore: page.hasMore, comments: page.comments.map(comment => ({
+      id: comment.id, html: comment.commentHtml ?? '<p></p>',
+      actor: comment.actorDetail?.id ? { id: comment.actorDetail.id, name: comment.actorDetail.name ?? '', image: comment.actorDetail.image ?? null } : null,
+      createdAt: comment.createdAt.toISOString(), editedAt: comment.editedAt?.toISOString() ?? null,
+      reactions: comment.commentReactions.map(item => ({ code: item.reaction, actorId: Number(item.actorId) }))
+    })) }
+  }, false)
+}
+
+/** Property activity is loaded only when its feed or transition tab is viewed. */
+export async function getIssuePropertyActivityAction(scope: Scope, issueId: unknown) {
+  const id = idParamSchema.safeParse(issueId)
+  if (!id.success) return invalidInput
+  return inProject(scope, async (db, actor, slug, projectId) => {
+    const rows = await listIssueHistory(db, actor, slug, projectId, id.data, { activity_type: 'issue-property' })
+    return rows.map(raw => {
+      const entry = raw as Record<string, unknown>
+      const person = entry.actorDetail as { id?: number; name?: string | null; image?: string | null } | null
+      return {
+        id: Number(entry.id), verb: String(entry.verb ?? ''), field: entry.field == null ? null : String(entry.field),
+        oldValue: entry.oldValue == null ? null : String(entry.oldValue), newValue: entry.newValue == null ? null : String(entry.newValue),
+        oldIdentifier: entry.oldIdentifier == null ? null : Number(entry.oldIdentifier), newIdentifier: entry.newIdentifier == null ? null : Number(entry.newIdentifier),
+        actor: person?.id ? { id: person.id, name: person.name ?? '', image: person.image ?? null } : null,
+        createdAt: (entry.createdAt as Date).toISOString()
+      }
+    })
+  }, false)
+}
+
+/** Load the project-wide candidates only when a planning picker is opened. */
+export async function getProjectIssuesAction(scope: Scope): Promise<ActionResult<IssueRow[]>> {
+  const parsed = scopeSchema.safeParse(scope)
+  if (!parsed.success) return invalidInput
+  try {
+    return { ok: true, data: await loadProjectIssues(parsed.data.slug, parsed.data.projectId) }
+  } catch {
     return { ok: false, error: 'notFound' }
   }
 }

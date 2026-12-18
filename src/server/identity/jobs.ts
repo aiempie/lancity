@@ -17,8 +17,7 @@ export function queueAuthMail(to: string, content: MailContent): Promise<void> {
 
 export function register(): void {
   registerJobHandler<SendMailPayload>(SEND_MAIL, async (payload, env) => {
-    const result = await sendMail({ to: payload.to, subject: payload.subject, html: payload.html, text: payload.text }, env)
-    if (!result.sent && env.GOOGLE_MAIL_USER && env.GOOGLE_MAIL_PASSWORD) throw new Error('Auth email was not sent')
+    await sendMail({ to: payload.to, subject: payload.subject, html: payload.html, text: payload.text }, env)
   })
   // Drop expired throttle windows; the table is also pruned opportunistically on writes.
   registerScheduled('15 3 * * *', async env => {

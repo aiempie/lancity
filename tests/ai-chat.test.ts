@@ -7,7 +7,7 @@ import { getDb } from '../src/db/client'
 import { chartColors } from '../src/lib/ai/chart'
 import { parseCommandText, skillCommand, skillCommands } from '../src/lib/ai/commands'
 import { branchChat, bulkChats, chatReply, getChat, listChats, selectChatVersion, updateChat } from '../src/server/ai/chat'
-import { deleteChatFiles } from '../src/server/ai/files'
+import { deleteChatFiles, deleteChatsFiles } from '../src/server/ai/files'
 import { approvalsFor, type AgentTools } from '../src/server/ai/tools'
 import { aiChartSchema } from '../src/types/ai/schema'
 import type { Actor } from '../src/types/auth/schema'
@@ -340,4 +340,42 @@ test('chart series get distinct palette colors, and keep the ones the model chos
   assert.deepEqual(chartColors([undefined, 'blue', 'gray'], 4).map(name), ['orange', 'blue', 'gray', 'green'])
   // More items than colors: the palette comes round again.
   assert.equal(chartColors([], 10).map(name)[8], 'blue')
+})
+
+
+test('batch file deletion preserves references in another chat and removes only unused objects', async () => {
+  const { raw, db } = openDb()
+  try {
+    raw.exec(`insert into ai_chats(id, user_id, workspace_id, title) values (2, 1, 1, 'Second'), (3, 1, 1, 'Branch');
+      insert into ai_chat_files(id, user_id, workspace_id, chat_id, key, name, media_type, size) values
+        (1, 1, 1, 1, 'k1', 'a.png', 'image/png', 1), (2, 1, 1, 2, 'k2', 'b.png', 'image/png', 1);`)
+    raw.prepare('insert into ai_chat_messages(chat_id, message_id, role, message) values (3, ?, ?, ?)')
+      .run('file', 'user', JSON.stringify({ id: 'file', role: 'user', parts: [{ type: 'file', url: '/ai/files/1' }] }))
+    const deleted: string[][] = []
+    const bucket = { delete: async (keys: string[]) => void deleted.push(keys) } as unknown as R2Bucket
+    await deleteChatsFiles(db, bucket, 1, [1, 2])
+    assert.deepEqual(deleted, [['k2']])
+    assert.deepEqual(raw.prepare('select id from ai_chat_files').all().map(row => row.id), [1])
+  } finally {
+    raw.close()
+  }
+})
+
+test('chat checkpoint rolls back messages and leaf together and can be retried', async () => {
+  const { saveChatCheckpoint } = await import('../src/server/ai/chat')
+  const { raw, db } = openDb()
+  try {
+    const branch = [
+      { id: 'new-user', role: 'user' as const, parts: [{ type: 'text' as const, text: 'Hello' }] },
+      { id: 'new-answer', role: 'assistant' as const, parts: [{ type: 'text' as const, text: 'Hi' }] }
+    ]
+    raw.exec(`create trigger fail_checkpoint before insert on ai_chat_messages when new.message_id = 'new-answer' begin select raise(abort, 'failure'); end`)
+    await assert.rejects(saveChatCheckpoint(db, 1, branch, 0, { leafMessageId: 'new-answer' }))
+    assert.equal((raw.prepare('select leaf_message_id from ai_chats where id = 1').get() as { leaf_message_id: string }).leaf_message_id, 'a2b')
+    assert.equal((raw.prepare("select count(*) as n from ai_chat_messages where message_id like 'new-%'").get() as { n: number }).n, 0)
+    raw.exec('drop trigger fail_checkpoint')
+    await saveChatCheckpoint(db, 1, branch, 0, { leafMessageId: 'new-answer' })
+    assert.equal((raw.prepare('select leaf_message_id from ai_chats where id = 1').get() as { leaf_message_id: string }).leaf_message_id, 'new-answer')
+    assert.equal((raw.prepare("select parent_message_id from ai_chat_messages where message_id = 'new-answer'").get() as { parent_message_id: string }).parent_message_id, 'new-user')
+  } finally { raw.close() }
 })

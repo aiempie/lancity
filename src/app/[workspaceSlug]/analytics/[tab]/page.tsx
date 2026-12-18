@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server'
 import { AnalyticsScreen } from '@/components/analytics/analytics-screen'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { parseAnalyticsFilters } from '@/lib/analytics/chart'
-import { loadProjects, loadWorkspace, loadWorkspaceAnalytics } from '@/server/web/context'
+import { loadSidebarProjects, loadWorkspace, loadWorkspaceAnalytics } from '@/server/web/context'
 import { ANALYTICS_TABS, type AnalyticsTab } from '@/types/issue/view-schema'
 
 export default async function AnalyticsPage({ params, searchParams }: PageProps<'/[workspaceSlug]/analytics/[tab]'>) {
@@ -13,7 +13,7 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
   const filters = parseAnalyticsFilters(query)
   const [data, projects, t] = await Promise.all([
     loadWorkspaceAnalytics(workspaceSlug, tab as AnalyticsTab, filters),
-    loadProjects(workspaceSlug),
+    loadSidebarProjects(workspaceSlug),
     getTranslations('analytics')
   ])
   return (

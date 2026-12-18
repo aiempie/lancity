@@ -1,3 +1,4 @@
+import type { IssueReadContext } from '@/types/issue/schema'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { issues, states } from '@/db/schema/issue'
@@ -18,6 +19,7 @@ type CollabIssueOptions = {
   hideFromGuest?: boolean
   /** Writes are refused for triage issues, matching `Issue.issue_objects`. */
   write?: boolean
+  readContext?: IssueReadContext
 }
 
 /**
@@ -32,22 +34,41 @@ export async function collabIssue(
   issueId: number,
   options: CollabIssueOptions = {}
 ) {
-  const access = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
-  const [row] = await db
-    .select({ issue: issues, stateGroup: states.group, stateIsTriage: states.isTriage })
-    .from(issues)
-    .leftJoin(states, eq(states.id, issues.stateId))
-    .where(
-      and(
-        eq(issues.id, issueId),
-        eq(issues.projectId, projectId),
-        eq(issues.workspaceId, access.workspace.id),
-        isNull(issues.deletedAt),
-        eq(issues.isDraft, false),
-        options.includeArchived ? undefined : isNull(issues.archivedAt)
+  const loadAccess = () => requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
+  const access =
+    options.readContext && !options.write
+      ? await options.readContext.read(`project:${EUserRole.GUEST}`, db, actor, slug, projectId, issueId, loadAccess)
+      : await loadAccess()
+  const loadRow = async () => {
+    const [row] = await db
+      .select({ issue: issues, stateGroup: states.group, stateIsTriage: states.isTriage })
+      .from(issues)
+      .leftJoin(states, eq(states.id, issues.stateId))
+      .where(
+        and(
+          eq(issues.id, issueId),
+          eq(issues.projectId, projectId),
+          eq(issues.workspaceId, access.workspace.id),
+          isNull(issues.deletedAt),
+          eq(issues.isDraft, false),
+          options.includeArchived ? undefined : isNull(issues.archivedAt)
+        )
       )
-    )
-    .limit(1)
+      .limit(1)
+    return row
+  }
+  const row =
+    options.readContext && !options.write
+      ? await options.readContext.read(
+          `collab-row:${Boolean(options.includeArchived)}`,
+          db,
+          actor,
+          slug,
+          projectId,
+          issueId,
+          loadRow
+        )
+      : await loadRow()
   if (!row || (options.write && (row.stateGroup === 'triage' || row.stateIsTriage)))
     throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
   const isAdmin = access.workspaceMembership.role === EUserRole.ADMIN || access.membership.role === EUserRole.ADMIN

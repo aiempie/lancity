@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import type { IssueReadContext } from '@/types/issue/schema'
+import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import { user } from '@/db/schema/auth'
 import { descriptions } from '@/db/schema/content'
 import { commentReactions, issueComments } from '@/db/schema/issue'
@@ -25,13 +26,15 @@ import { EUserRole } from '@/types/permission/schema'
 
 const actorDetail = { id: user.id, name: user.name, username: user.username, image: user.image }
 
-async function loadComments(db: LancityDb, filter: ReturnType<typeof and>) {
-  const rows = await db
+async function loadComments(db: LancityDb, filter: ReturnType<typeof and>, limit?: number) {
+  const query = db
     .select({ comment: issueComments, actorDetail })
     .from(issueComments)
     .leftJoin(user, eq(user.id, issueComments.actorId))
     .where(filter)
-    .orderBy(issueComments.createdAt, issueComments.id)
+    .orderBy(desc(issueComments.createdAt), desc(issueComments.id))
+  const rows = limit ? await query.limit(limit) : await query
+  if (!limit) rows.reverse()
   if (!rows.length) return []
   const reactions = await db
     .select({ reaction: commentReactions, displayName: user.name })
@@ -39,31 +42,55 @@ async function loadComments(db: LancityDb, filter: ReturnType<typeof and>) {
     .leftJoin(user, eq(user.id, commentReactions.actorId))
     .where(
       and(
-        inArray(
-          commentReactions.commentId,
-          rows.map(row => row.comment.id)
-        ),
+        sql`${commentReactions.commentId} in (select value from json_each(${JSON.stringify(rows.map(row => row.comment.id))}))`,
         isNull(commentReactions.deletedAt)
       )
     )
     .orderBy(desc(commentReactions.createdAt))
+  const byComment = new Map<number, (typeof reactions)[number][]>()
+  for (const reaction of reactions) {
+    const id = reaction.reaction.commentId
+    if (id !== null) (byComment.get(id) ?? (byComment.set(id, []), byComment.get(id)!)).push(reaction)
+  }
   return rows.map(row => ({
     ...row.comment,
     actorDetail: row.actorDetail,
     isMember: true,
-    commentReactions: reactions
-      .filter(item => item.reaction.commentId === row.comment.id)
-      .map(item => ({ ...item.reaction, displayName: item.displayName }))
+    commentReactions: (byComment.get(row.comment.id) ?? []).map(item => ({
+      ...item.reaction,
+      displayName: item.displayName
+    }))
   }))
 }
 
 /** `IssueCommentViewSet.list` and `IssueCommentListCreateAPIEndpoint.get`. */
-export async function listIssueComments(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
-  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true })
+export async function listIssueComments(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  issueId: number,
+  readContext?: IssueReadContext
+) {
+  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, readContext })
   return loadComments(
     db,
     and(eq(issueComments.issueId, issueId), eq(issueComments.projectId, projectId), isNull(issueComments.deletedAt))
   )
+}
+
+/** Bounded newest-first detail feed; the cursor is the last returned (timestamp, id) pair. */
+export async function listIssueCommentsPage(
+  db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number,
+  cursor?: { createdAt: Date; id: number }, readContext?: IssueReadContext
+) {
+  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, readContext })
+  const rows = await loadComments(db, and(
+    eq(issueComments.issueId, issueId), eq(issueComments.projectId, projectId), isNull(issueComments.deletedAt),
+    cursor ? or(lt(issueComments.createdAt, cursor.createdAt),
+      and(eq(issueComments.createdAt, cursor.createdAt), lt(issueComments.id, cursor.id))) : undefined
+  ), 21)
+  return { comments: rows.slice(0, 20), hasMore: rows.length > 20 }
 }
 
 /** `IssueCommentViewSet.retrieve` and `IssueCommentDetailAPIEndpoint.get`. */
@@ -165,7 +192,12 @@ export async function createIssueComment(
       html,
       mutationId
     ),
-    issueEventStatement(db, mutationId, event, sql`json_set(${JSON.stringify(issueEventBody(event, mutationId))}, '$.requestedData.id', (select issue_comment_id from issue_activities where mutation_id = ${mutationId} limit 1))`)
+    issueEventStatement(
+      db,
+      mutationId,
+      event,
+      sql`json_set(${JSON.stringify(issueEventBody(event, mutationId))}, '$.requestedData.id', (select issue_comment_id from issue_activities where mutation_id = ${mutationId} limit 1))`
+    )
   ])
   const [created] = results[1] as (typeof issueComments.$inferSelect)[]
   if (!created) {
@@ -259,12 +291,12 @@ export async function updateIssueComment(
   const descriptionId = comment.descriptionId
   const mutationId = crypto.randomUUID()
   const event = {
-      type: 'comment.activity.updated',
-      issueId,
-      projectId,
-      actorId: actor.userId,
-      requestedData: { comment_html: body?.html },
-      currentInstance: { id: commentId, comment_html: comment.commentHtml }
+    type: 'comment.activity.updated',
+    issueId,
+    projectId,
+    actorId: actor.userId,
+    requestedData: { comment_html: body?.html },
+    currentInstance: { id: commentId, comment_html: comment.commentHtml }
   }
   const statements = [
     db

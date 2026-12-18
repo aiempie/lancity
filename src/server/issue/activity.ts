@@ -1,3 +1,4 @@
+import type { IssueReadContext } from '@/types/issue/schema'
 import { and, desc, eq, gt, isNull, lt, notInArray, or } from 'drizzle-orm'
 import { user } from '@/db/schema/auth'
 import { intakeIssues } from '@/db/schema/planning'
@@ -47,10 +48,11 @@ export async function listIssueHistory(
   slug: string,
   projectId: number,
   issueId: number,
-  rawQuery: Record<string, string | undefined> = {}
+  rawQuery: Record<string, string | undefined> = {},
+  readContext?: IssueReadContext
 ) {
   const query = parseInput(issueHistoryQuerySchema, rawQuery)
-  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true })
+  await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, readContext })
   const after = query.created_at__gt
   const activities =
     query.activity_type === 'issue-comment'

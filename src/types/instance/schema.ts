@@ -2,6 +2,7 @@ import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { z } from 'zod'
 import { changelogs, instanceAdmins, instanceConfigurations, instances } from '@/db/schema/instance'
 import { jsonValueSchema } from '@/types/database/schema'
+import type { SmtpSecurity } from '@/types/mail/schema'
 
 export const instanceSchema = createSelectSchema(instances).strict()
 export const instanceInsertSchema = createInsertSchema(instances).omit({ id: true }).strict()
@@ -138,15 +139,15 @@ export const adminAuthToggleSchema = z
   .strict()
 
 /** Email page. Stored secrets never reach the browser; `passwordSet` only says one exists. */
-export type AdminEmailSecurity = 'tls' | 'ssl' | 'none'
 export type AdminEmailSettings = {
   enabled: boolean
+  configured: boolean
   host: string
   port: string
   from: string
   user: string
   passwordSet: boolean
-  security: AdminEmailSecurity
+  security: SmtpSecurity
 }
 export const adminTestEmailSchema = z.object({ email: z.email('invalidEmail').max(255, 'invalidEmail') }).strict()
 

@@ -74,105 +74,99 @@ type EntityRef = { entityType: string; entityIdentifier: number | null; projectI
  * see it. Pages and views are owner-only unless public; guests without guest_view_all_features only see their own.
  * Returns null when the entity is gone or hidden.
  */
-export async function getFavoriteEntities(
+export async function getFavoriteEntitiesBatch(
   db: LancityDb,
   userId: number,
-  ref: EntityRef,
-  shape: 'favorite' | 'recent' = 'favorite'
-): Promise<Record<string, unknown> | null> {
-  const id = ref.entityIdentifier
-  const { workspaceId, projectId } = ref
-  if (!id) return null
-  const member = (pid: unknown) => sql`exists (select 1 from project_members pm join projects p on p.id = pm.project_id
-    where pm.project_id = ${pid} and pm.member_id = ${userId} and pm.is_active = 1 and pm.deleted_at is null
-      and p.archived_at is null and p.deleted_at is null)`
-  const restricted = (
-    pid: unknown
-  ) => sql`exists (select 1 from project_members pm join projects p on p.id = pm.project_id
-    where pm.project_id = ${pid} and pm.member_id = ${userId} and pm.is_active = 1 and pm.deleted_at is null
-      and pm.role = ${sqlRole(EUserRole.GUEST)} and p.guest_view_all_features = 0)`
-  const first = async (query: ReturnType<typeof sql>) => (await db.all<Record<string, unknown>>(query))[0] ?? null
-  if (ref.entityType === 'view' && !projectId) {
-    const row = await first(sql`select v.id, v.name, v.logo_props, v.project_id from issue_views v
-      where v.id = ${id} and v.workspace_id = ${workspaceId} and v.project_id is null and v.deleted_at is null
+  refs: EntityRef[],
+  shape: 'favorite' | 'recent' = 'favorite',
+  lean = false
+): Promise<(Record<string, unknown> | null)[]> {
+  if (!refs.length) return []
+  // Each reference keeps its own project and workspace binding, including duplicate entity IDs.
+  const rows = await db.all<{
+    idx: number; kind: string; id: number; name: string; logo: string | null; project_id: number | null;
+    identifier: string | null; owned_by: number | null; state: number | null; priority: string | null;
+    issue_type: number | null; sequence_id: number | null; related: string | null
+  }>(sql`
+    with refs as (
+      select cast(key as integer) as idx, value ->> 'entityType' as kind,
+        value ->> 'entityIdentifier' as id, value ->> 'projectId' as project_id,
+        value ->> 'workspaceId' as workspace_id from json_each(${JSON.stringify(refs)})
+    ), visible as (
+      select r.*, p.guest_view_all_features, p.identifier,
+        exists (select 1 from project_members pm where pm.project_id = p.id and pm.member_id = ${userId}
+          and pm.is_active = 1 and pm.deleted_at is null and pm.role = ${sqlRole(EUserRole.GUEST)}
+          and p.guest_view_all_features = 0) as restricted
+      from refs r join projects p on p.id = r.project_id and p.workspace_id = r.workspace_id
+      where p.archived_at is null and p.deleted_at is null and exists (
+        select 1 from project_members pm where pm.project_id = p.id and pm.member_id = ${userId}
+          and pm.is_active = 1 and pm.deleted_at is null
+      )
+    ), planning as (
+      select 'cycle' as kind, id, name, logo_props, project_id, workspace_id, deleted_at from cycles
+      union all
+      select 'module', id, name, logo_props, project_id, workspace_id, deleted_at from modules
+    ), views as (
+      select r.idx, r.kind, v.id, v.name, v.logo_props as logo, v.project_id
+      from visible r join issue_views v on v.id = r.id and v.project_id = r.project_id and v.workspace_id = r.workspace_id
+      where r.kind = 'view' and v.deleted_at is null
+        and (v.owned_by_id = ${userId} or (v.access = 1 and not r.restricted))
+      union all
+      select r.idx, r.kind, v.id, v.name, v.logo_props, null
+      from refs r join issue_views v on v.id = r.id and v.workspace_id = r.workspace_id and v.project_id is null
+      where r.kind = 'view' and r.project_id is null and v.deleted_at is null
         and exists (select 1 from workspace_members w where w.workspace_id = v.workspace_id and w.member_id = ${userId} and w.is_active = 1 and w.deleted_at is null)
-        and (v.owned_by_id = ${userId} or (v.access = 1 and not exists (select 1 from workspace_members w where w.workspace_id = v.workspace_id and w.member_id = ${userId} and w.is_active = 1 and w.role = ${sqlRole(EUserRole.GUEST)})))`)
-    return row ? { id: row.id, name: row.name, logo_props: parseJson(row.logo_props), project_id: null } : null
+        and (v.owned_by_id = ${userId} or (v.access = 1 and not exists
+          (select 1 from workspace_members w where w.workspace_id = v.workspace_id and w.member_id = ${userId} and w.is_active = 1 and w.role = ${sqlRole(EUserRole.GUEST)})))
+    )
+    select r.idx, r.kind, p.id, p.name, p.logo_props as logo, p.id as project_id, p.identifier,
+      null as owned_by, null as state, null as priority, null as issue_type, null as sequence_id,
+      ${shape === 'recent' && !lean ? sql`(select json_group_array(member_id) from project_members where project_id = p.id and is_active = 1 and deleted_at is null)` : sql`null`} as related
+      from visible r join projects p on p.id = r.id and p.id = r.project_id
+      where r.kind = 'project' and p.workspace_id = r.workspace_id and p.deleted_at is null
+    union all
+    select r.idx, r.kind, i.id, i.name, null, i.project_id, r.identifier, null, i.state_id, i.priority, i.type_id, i.sequence_id,
+      ${shape === 'recent' && !lean ? sql`(select json_group_array(assignee_id) from issue_assignees where issue_id = i.id and deleted_at is null)` : sql`null`}
+      from visible r join issues i on i.id = r.id and i.project_id = r.project_id and i.workspace_id = r.workspace_id
+      where r.kind = 'issue' and ${shape === 'recent' ? 1 : 0} = 1 and i.deleted_at is null
+        and (i.created_by_id = ${userId} or not r.restricted)
+    union all
+    select r.idx, r.kind, g.id, g.name, g.logo_props, r.project_id, r.identifier, g.owned_by_id, null, null, null, null, null
+      from visible r join project_pages pp on pp.project_id = r.project_id and pp.deleted_at is null
+      join pages g on g.id = pp.page_id and g.id = r.id and g.workspace_id = r.workspace_id
+      where r.kind = 'page' and g.deleted_at is null
+        and (g.owned_by_id = ${userId} or (g.access = 0 and (not r.restricted)))
+    union all
+    select r.idx, r.kind, t.id, t.name, t.logo_props, t.project_id, null, null, null, null, null, null, null
+      from visible r join planning t on t.kind = r.kind and t.id = r.id and t.project_id = r.project_id and t.workspace_id = r.workspace_id
+      where t.deleted_at is null
+    union all
+    select idx, kind, id, name, logo, project_id, null, null, null, null, null, null, null from views
+  `)
+  const result: (Record<string, unknown> | null)[] = refs.map(() => null)
+  for (const row of rows) {
+    const base = { id: row.id, name: row.name }
+    const logo = { ...base, logo_props: parseJson(row.logo) }
+    if (row.kind === 'project') result[row.idx] = shape === 'favorite' ? logo : {
+      ...logo, ...(!lean && { project_members: parseJson(row.related) }), identifier: row.identifier
+    }
+    else if (row.kind === 'issue') result[row.idx] = {
+      ...base, state: row.state, priority: row.priority, ...(!lean && { assignees: parseJson(row.related) }),
+      type: row.issue_type, sequence_id: row.sequence_id, project_id: row.project_id, project_identifier: row.identifier
+    }
+    else if (row.kind === 'page') result[row.idx] = {
+      ...logo, project_id: row.project_id,
+      ...(shape === 'recent' && { owned_by: row.owned_by, project_identifier: row.identifier })
+    }
+    else result[row.idx] = { ...logo, project_id: row.project_id }
   }
-  if (!projectId) return null
-  const inProject = member(projectId)
-  switch (ref.entityType) {
-    case 'project': {
-      if (projectId !== id) return null
-      const row = await first(sql`select p.id, p.name, p.logo_props, p.identifier from projects p
-        where p.id = ${id} and p.workspace_id = ${workspaceId} and p.deleted_at is null and ${inProject}`)
-      if (!row) return null
-      if (shape === 'favorite') return { id: row.id, name: row.name, logo_props: parseJson(row.logo_props) }
-      const members = await db.all<{ member_id: number }>(
-        sql`select member_id from project_members where project_id = ${id} and is_active = 1 and deleted_at is null`
-      )
-      return {
-        id: row.id,
-        name: row.name,
-        logo_props: parseJson(row.logo_props),
-        project_members: members.map(item => item.member_id),
-        identifier: row.identifier
-      }
-    }
-    case 'cycle':
-    case 'module': {
-      const table = ref.entityType === 'cycle' ? 'cycles' : 'modules'
-      const row = await first(sql`select t.id, t.name, t.logo_props, t.project_id
-        from ${sql.raw(table)} t where t.id = ${id} and t.project_id = ${projectId} and t.workspace_id = ${workspaceId}
-        and t.deleted_at is null and ${inProject}`)
-      return row
-        ? { id: row.id, name: row.name, logo_props: parseJson(row.logo_props), project_id: row.project_id }
-        : null
-    }
-    case 'view': {
-      const row = await first(sql`select v.id, v.name, v.logo_props, v.project_id from issue_views v
-        where v.id = ${id} and v.project_id = ${projectId} and v.workspace_id = ${workspaceId} and v.deleted_at is null
-        and ${inProject} and (v.owned_by_id = ${userId} or (v.access = 1 and not ${restricted(projectId)}))`)
-      return row
-        ? { id: row.id, name: row.name, logo_props: parseJson(row.logo_props), project_id: row.project_id }
-        : null
-    }
-    case 'page': {
-      const row = await first(sql`select g.id, g.name, g.logo_props, g.owned_by_id, pr.identifier from pages g
-        join project_pages pp on pp.page_id = g.id and pp.project_id = ${projectId} and pp.deleted_at is null
-        join projects pr on pr.id = pp.project_id
-        where g.id = ${id} and g.workspace_id = ${workspaceId} and g.deleted_at is null and ${inProject}
-        and (g.owned_by_id = ${userId} or (g.access = 0 and not ${restricted(projectId)}))`)
-      if (!row) return null
-      const lite = { id: row.id, name: row.name, logo_props: parseJson(row.logo_props), project_id: projectId }
-      return shape === 'favorite' ? lite : { ...lite, owned_by: row.owned_by_id, project_identifier: row.identifier }
-    }
-    case 'issue': {
-      if (shape === 'favorite') return null
-      const row =
-        await first(sql`select i.id, i.name, i.state_id, i.priority, i.type_id, i.sequence_id, i.project_id, pr.identifier
-        from issues i join projects pr on pr.id = i.project_id
-        where i.id = ${id} and i.project_id = ${projectId} and i.workspace_id = ${workspaceId} and i.deleted_at is null
-        and ${inProject} and (i.created_by_id = ${userId} or not ${restricted(projectId)})`)
-      if (!row) return null
-      const assignees = await db.all<{ assignee_id: number }>(
-        sql`select assignee_id from issue_assignees where issue_id = ${id} and deleted_at is null`
-      )
-      return {
-        id: row.id,
-        name: row.name,
-        state: row.state_id,
-        priority: row.priority,
-        assignees: assignees.map(item => item.assignee_id),
-        type: row.type_id,
-        sequence_id: row.sequence_id,
-        project_id: row.project_id,
-        project_identifier: row.identifier
-      }
-    }
-    default:
-      return null
-  }
+  return result
+}
+
+export async function getFavoriteEntities(
+  db: LancityDb, userId: number, ref: EntityRef, shape: 'favorite' | 'recent' = 'favorite'
+): Promise<Record<string, unknown> | null> {
+  return (await getFavoriteEntitiesBatch(db, userId, [ref], shape))[0]
 }
 
 /** UserFavoriteSerializer.get_entity_data. */

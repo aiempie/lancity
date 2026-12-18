@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { test, vi } from 'vitest'
 import { createLocalD1 } from '../scripts/maintenance/d1-shim'
 import { getDb } from '../src/db/client'
-import { fillTemplate, getMcpServerRow, missingFields, resolveMcpValues, saveMcpServer, saveMcpValues } from '../src/server/ai/mcp'
+import { agentMcpEditors, workspaceMcpEditors, memberMcpEditors, fillTemplate, getMcpServer, getMcpServerRow, missingFields, resolveMcpValues, saveMcpServer, saveMcpValues } from '../src/server/ai/mcp'
 import type { Actor } from '../src/types/auth/schema'
 
 // Secrets are encrypted with INSTANCE_ENCRYPTION_KEY from the Workers env, which unit tests do not have.
@@ -110,6 +110,42 @@ test('values resolve user over workspace over agent over default; secrets are en
     })
     const updated = await getMcpServerRow(db, serverId)
     assert.deepEqual(await resolveMcpValues(db, updated, { agentId: 1, workspaceId: 1, userId: 2 }), { site: 'agent' })
+  } finally {
+    raw.close()
+  }
+})
+
+
+test('batched MCP editors keep server and scope values separate and hide secrets', async () => {
+  const { raw, db } = openDb()
+  try {
+    const ids = []
+    for (const name of ['One', 'Two']) {
+      const id = await saveMcpServer(db, actor, null, {
+        name, description: '', transport: 'http', url: 'https://example.com/mcp',
+        headers: [{ name: 'Authorization', value: 'Bearer {{token}}' }],
+        fields: [{ key: 'token', label: 'Token', type: 'text', required: true, description: '' },
+          { key: 'site', label: 'Site', type: 'text', required: false, description: '' }], isActive: true
+      })
+      ids.push(id)
+      await saveMcpValues(db, actor, id, 'default', {}, { site: `${name}-default`, token: `${name}-secret` })
+      await saveMcpValues(db, actor, id, 'agent', { agentId: 1 }, { site: `${name}-agent` })
+      await saveMcpValues(db, actor, id, 'workspace', { workspaceId: 1 }, { site: `${name}-workspace` })
+      raw.prepare('insert into ai_agent_mcp_servers(agent_id, server_id) values (1, ?)').run(id)
+    }
+    raw.exec('insert into workspace_ai_agents(workspace_id, agent_id) values (1, 1)')
+    const agent = await agentMcpEditors(db, 1)
+    assert.deepEqual(agent.map(editor => editor.values.site.value), ['One-agent', 'Two-agent'])
+    assert.ok(agent.every(editor => editor.inherited.site && editor.values.token.value === '' && editor.inherited.token))
+    const workspace = await workspaceMcpEditors(db, 1)
+    assert.deepEqual(workspace.map(editor => editor.values.site.value), ['One-workspace', 'Two-workspace'])
+    const member = await memberMcpEditors(db, 1, 2)
+    assert.ok(member.every(editor => editor.inherited.site && editor.inherited.token && !editor.values.token.isSet))
+    const detail = await getMcpServer(db, ids[0])
+    assert.equal(detail.server.agentCount, 1)
+    assert.equal(detail.defaults.values.token.value, '')
+    assert.equal(detail.defaults.values.token.isSet, true)
+    await assert.rejects(getMcpServer(db, 999), { status: 404 })
   } finally {
     raw.close()
   }

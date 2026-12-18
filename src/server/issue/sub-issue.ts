@@ -1,3 +1,4 @@
+import type { IssueReadContext } from '@/types/issue/schema'
 import { and, eq, isNull, sql, type SQL } from 'drizzle-orm'
 import { issues } from '@/db/schema/issue'
 import type { BatchItem } from 'drizzle-orm/batch'
@@ -31,9 +32,10 @@ export async function getSubIssues(
   slug: string,
   projectId: number,
   issueId: number,
-  query: IssueListQuery = {}
+  query: IssueListQuery = {},
+  readContext?: IssueReadContext
 ) {
-  const ctx = await issueListContext(db, actor, slug, projectId)
+  const ctx = await issueListContext(db, actor, slug, projectId, EUserRole.GUEST, readContext, issueId)
   const [parent] = await db.all<{ created_by_id: number | null }>(
     sql`select created_by_id from issues where id = ${issueId} and project_id = ${projectId} and workspace_id = ${ctx.workspaceId} and deleted_at is null`
   )
@@ -42,7 +44,9 @@ export async function getSubIssues(
   const where = listWhere(ctx, {}, 'live', [sql`issues.parent_id = ${issueId}`])
   const order = orderIssueQueryset(query.order_by)
   const rows = issueOnResults(
-    await db.all<Record<string, unknown>>(sql`select ${ISSUE_LIST_SELECT} from issues where ${where} order by ${order.orderBy}`)
+    await db.all<Record<string, unknown>>(
+      sql`select ${ISSUE_LIST_SELECT} from issues where ${where} order by ${order.orderBy}`
+    )
   )
   const stateDistribution = distribution(rows)
   const groupBy = query.group_by
@@ -86,7 +90,8 @@ export async function createSubIssues(
   const forbidden = await db.all<{ id: number }>(sql`with recursive up(id) as (
     select ${issueId} union select i.parent_id from issues i join up on i.id = up.id where i.parent_id is not null
   ) select id from up where id in (${idList})`)
-  if (forbidden.length) throw new ServiceError(400, 'INVALID_PARENT', 'An issue cannot be a sub-issue of its own descendant')
+  if (forbidden.length)
+    throw new ServiceError(400, 'INVALID_PARENT', 'An issue cannot be a sub-issue of its own descendant')
   const children = await db.all<{ id: number; parent_id: number | null }>(
     sql`select id, parent_id from issues where id in (${idList}) and project_id = ${projectId} and workspace_id = ${ctx.workspaceId}
       and deleted_at is null and archived_at is null and is_draft = 0`
@@ -148,7 +153,9 @@ export async function createSubIssues(
   }
   const where: SQL = listWhere(ctx, {}, 'live', [sql`issues.id in (${idList})`, sql`issues.parent_id = ${issueId}`])
   const rows = issueOnResults(
-    await db.all<Record<string, unknown>>(sql`select ${ISSUE_LIST_SELECT} from issues where ${where} order by issues.id`)
+    await db.all<Record<string, unknown>>(
+      sql`select ${ISSUE_LIST_SELECT} from issues where ${where} order by issues.id`
+    )
   )
   return { subIssues: rows, stateDistribution: distribution(rows) }
 }

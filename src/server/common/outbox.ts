@@ -23,8 +23,9 @@ async function publishRow(db: LancityDb, row: { id: number }, env: InfraEnv) {
 
 /** Store a child with a stable key before publishing, so retries rebuild the same child. */
 export async function enqueueOutboxChild(db: LancityDb, eventKey: string, type: string, payload: unknown, env: InfraEnv): Promise<void> {
-  await db.insert(jobOutbox).values({ eventKey, type, payload: JSON.stringify(payload) }).onConflictDoNothing()
-  const [row] = await db.select({ id: jobOutbox.id, publishedAt: jobOutbox.publishedAt, completedAt: jobOutbox.completedAt }).from(jobOutbox).where(eq(jobOutbox.eventKey, eventKey)).limit(1)
+  const [inserted] = await db.insert(jobOutbox).values({ eventKey, type, payload: JSON.stringify(payload) })
+    .onConflictDoNothing().returning({ id: jobOutbox.id, publishedAt: jobOutbox.publishedAt, completedAt: jobOutbox.completedAt })
+  const [row] = inserted ? [inserted] : await db.select({ id: jobOutbox.id, publishedAt: jobOutbox.publishedAt, completedAt: jobOutbox.completedAt }).from(jobOutbox).where(eq(jobOutbox.eventKey, eventKey)).limit(1)
   if (!row) throw new Error(`Outbox row ${eventKey} missing`)
   if (!row.publishedAt && !row.completedAt) await publishRow(db, row, env)
 }

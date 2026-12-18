@@ -1,5 +1,5 @@
 import { ProjectStates } from '@/components/project/settings/states'
-import { loadJoinedProject, loadProjectOptions } from '@/server/web/context'
+import { loadJoinedProject, loadProjectStateOptions } from '@/server/web/context'
 import { EUserRole } from '@/types/permission/schema'
 
 export default async function StatesSettingsPage({
@@ -7,7 +7,7 @@ export default async function StatesSettingsPage({
 }: PageProps<'/[workspaceSlug]/settings/projects/[projectId]/states'>) {
   const { workspaceSlug, projectId } = await params
   const { project } = await loadJoinedProject(workspaceSlug, projectId)
-  const { states } = await loadProjectOptions(workspaceSlug, project.id)
+  const states = await loadProjectStateOptions(workspaceSlug, project.id)
   return (
     <ProjectStates
       slug={workspaceSlug}

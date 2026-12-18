@@ -5,7 +5,7 @@ import { cycles, modules } from '@/db/schema/planning'
 import { ServiceError } from '@/server/common/errors'
 import { requireProjectAccess } from '@/server/project/permissions'
 import { saveUserFavorite } from '@/server/workspace/model-rules'
-import { getEntityDataUserFavorite, getFavoriteEntities } from '@/server/workspace/presenters'
+import { getFavoriteEntitiesBatch, getFavoriteEntities } from '@/server/workspace/presenters'
 import { getWorkspace } from '@/server/workspace/service'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
@@ -30,17 +30,11 @@ async function findFavorite(db: LancityDb, actor: Actor, workspaceId: number, id
 type FavoriteRow = typeof userFavorites.$inferSelect
 /** UserFavoriteSerializer: add the entity data (null when the entity is gone or hidden from the user). */
 async function withEntityData(db: LancityDb, favorites: FavoriteRow[]) {
-  return Promise.all(
-    favorites.map(async favorite => ({
-      ...favorite,
-      entityData: await getEntityDataUserFavorite(db, favorite.userId, {
-        entityType: favorite.entityType,
-        entityIdentifier: favorite.entityIdentifier,
-        projectId: favorite.projectId,
-        workspaceId: favorite.workspaceId
-      })
-    }))
-  )
+  const entities = await getFavoriteEntitiesBatch(db, favorites[0]?.userId ?? 0, favorites.map(favorite => ({
+    entityType: favorite.entityType, entityIdentifier: favorite.entityIdentifier,
+    projectId: favorite.projectId, workspaceId: favorite.workspaceId
+  })))
+  return favorites.map((favorite, index) => ({ ...favorite, entityData: entities[index] }))
 }
 async function validateFolder(db: LancityDb, actor: Actor, workspaceId: number, parent: number | null | undefined) {
   if (!parent) return

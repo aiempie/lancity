@@ -11,6 +11,7 @@ export function Link({ href, onNavigate, ...props }: ComponentProps<typeof NextL
     <NextLink
       {...props}
       href={href}
+      prefetch={false}
       onNavigate={event => {
         let prevented = false
         onNavigate?.({

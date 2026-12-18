@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
+import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { user } from '@/db/schema/auth'
 import { profiles } from '@/db/schema/identity'
 import { notifications } from '@/db/schema/notification'
@@ -61,22 +61,16 @@ export async function loadNotificationDetails(db: LancityDb, workspaceId: number
   ]
   const users = new Map<number, ReturnType<typeof toUserLite>>()
   const intake = new Set<number>()
-  // Chunks keep each statement under the D1 limit of 100 bound parameters.
-  for (let i = 0; i < userIds.length; i += 80) {
-    const found = await db
-      .select(memberUserFields)
-      .from(user)
-      .leftJoin(profiles, eq(profiles.userId, user.id))
-      .where(inArray(user.id, userIds.slice(i, i + 80)))
-    for (const row of found) users.set(row.userId, toUserLite(row))
-  }
-  for (let i = 0; i < issueIds.length; i += 80) {
-    const found = await db.all<{ issue_id: number }>(
-      sql`select distinct issue_id from intake_issues where workspace_id = ${workspaceId} and deleted_at is null
-        and status in (0, 2, -2) and issue_id in (select value from json_each(${JSON.stringify(issueIds.slice(i, i + 80))}))`
-    )
-    for (const row of found) intake.add(row.issue_id)
-  }
+  if (!userIds.length && !issueIds.length) return { users, intake }
+  const [foundUsers, foundIntake] = await db.batch([
+    db.select(memberUserFields).from(user).leftJoin(profiles, eq(profiles.userId, user.id))
+      .where(sql`${user.id} in (select value from json_each(${JSON.stringify(userIds)}))`),
+    db.selectDistinct({ issueId: sql<number>`issue_id` }).from(sql`intake_issues`)
+      .where(sql`workspace_id = ${workspaceId} and deleted_at is null and status in (0, 2, -2)
+        and issue_id in (select value from json_each(${JSON.stringify(issueIds)}))`)
+  ])
+  for (const row of foundUsers) users.set(row.userId, toUserLite(row))
+  for (const row of foundIntake) intake.add(row.issueId)
   return { users, intake }
 }
 export type NotificationDetails = Awaited<ReturnType<typeof loadNotificationDetails>>

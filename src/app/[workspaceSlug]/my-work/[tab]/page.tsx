@@ -9,7 +9,7 @@ import { getMyWorkCounts, getMyWorkOverview, myWorkIssueFilters } from '@/server
 import {
   loadCurrentUser,
   loadMyWorkActivity,
-  loadProjects,
+  loadSidebarProjects,
   loadWorkspace,
   loadWorkspaceIssues,
   loadWorkspaceMemberRows,
@@ -44,7 +44,7 @@ export default async function MyWorkPage({ params, searchParams }: PageProps<'/[
     listFilters
       ? loadWorkspaceIssues(workspaceSlug, listFilters, idParamSchema.catch(1).parse(firstParam(query.page)))
       : null,
-    listFilters ? loadProjects(workspaceSlug) : [],
+    listFilters ? loadSidebarProjects(workspaceSlug) : [],
     listFilters || tab === 'activity' ? loadWorkspaceStates(workspaceSlug) : [],
     tab === 'activity' ? loadMyWorkActivity(workspaceSlug) : null,
     getTranslations('myWork')

@@ -16,7 +16,7 @@ import {
   loadProjectCycles,
   loadProjectModules,
   loadProjectEstimates,
-  loadProjectIssues,
+  loadPlanningIssues,
   loadProjectOptions
 } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
@@ -32,7 +32,7 @@ export default async function ModulePage({
   const peekId = idParamSchema.safeParse(firstParam(query.peekId))
   const [options, issues, estimates, cycles, modules, settings, t, peek, detail] = await Promise.all([
     loadProjectOptions(workspaceSlug, project.id),
-    loadProjectIssues(workspaceSlug, project.id),
+    loadPlanningIssues(workspaceSlug, project.id, 'module', module.id),
     loadProjectEstimates(workspaceSlug, project.id, project.estimateId),
     project.cycleView ? loadProjectCycles(workspaceSlug, project.id) : undefined,
     project.moduleView ? loadProjectModules(workspaceSlug, project.id) : undefined,

@@ -1,3 +1,4 @@
+import type { IssueReadContext } from '@/types/issue/schema'
 import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { issueRelations, issues } from '@/db/schema/issue'
 import { workspaces } from '@/db/schema/workspace'
@@ -49,7 +50,18 @@ async function visibleIssue(db: LancityDb, actor: Actor, slug: string, workspace
     .limit(1)
   if (!target) throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
 }
-function readableTarget(actor: Actor, slug: string, workspaceId: number, issueId: number | SQL) {
+/** Validate in input order so an earlier missing target still precedes a later self-reference. */
+async function validateRelationTargets(db: LancityDb, actor: Actor, slug: string, workspaceId: number, issueId: number, ids: number[]) {
+  if (!ids.length) return
+  const [invalid] = await db.all<{ id: number }>(sql`select target.value as id from json_each(${JSON.stringify(ids)}) target
+    where target.value = ${issueId} or not ${readableTarget(actor, slug, workspaceId, sql`target.value`)}
+    order by cast(target.key as integer) limit 1`)
+  if (!invalid) return
+  if (Number(invalid.id) === issueId) throw new ServiceError(400, 'INVALID_RELATION', 'An issue cannot relate to itself')
+  throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
+}
+
+export function readableTarget(actor: Actor, slug: string, workspaceId: number, issueId: number | SQL) {
   return sql`exists (select 1 from issues i join projects p on p.id = i.project_id and p.workspace_id = i.workspace_id
     join workspaces w on w.id = p.workspace_id
     join workspace_members wm on wm.workspace_id = w.id and wm.member_id = ${actor.userId}
@@ -67,9 +79,10 @@ export async function listIssueRelations(
   actor: Actor,
   slug: string,
   projectId: number,
-  issueId: number
+  issueId: number,
+  readContext?: IssueReadContext
 ) {
-  const source = await getIssue(db, actor, slug, projectId, issueId)
+  const source = await getIssue(db, actor, slug, projectId, issueId, readContext)
   await visibleIssue(db, actor, slug, source.workspaceId, issueId)
   const otherIssueId = sql`case when ${issueRelations.issueId} = ${issueId}
     then ${issueRelations.relatedIssueId} else ${issueRelations.issueId} end`
@@ -158,10 +171,7 @@ export async function createIssueRelations(
   await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
   const issue = await getIssue(db, actor, slug, projectId, issueId)
   await visibleIssue(db, actor, slug, issue.workspaceId, issueId)
-  for (const id of input.issues) {
-    if (id === issueId) throw new ServiceError(400, 'INVALID_RELATION', 'An issue cannot relate to itself')
-    await visibleIssue(db, actor, slug, issue.workspaceId, id)
-  }
+  await validateRelationTargets(db, actor, slug, issue.workspaceId, issueId, input.issues)
   const allTargetsVisible = sql`not exists (select 1 from json_each(${JSON.stringify(input.issues)}) target
     where not ${readableTarget(actor, slug, issue.workspaceId, sql`target.value`)})`
   const sourceVisible = readableTarget(actor, slug, issue.workspaceId, issueId)
@@ -218,7 +228,7 @@ export async function createIssueRelations(
   if (!inserted.length) {
     await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
     await visibleIssue(db, actor, slug, issue.workspaceId, issueId)
-    for (const id of input.issues) await visibleIssue(db, actor, slug, issue.workspaceId, id)
+    await validateRelationTargets(db, actor, slug, issue.workspaceId, issueId, input.issues)
   }
   if (inserted.length) await publishIssueEvent(db, mutationId)
   return inserted

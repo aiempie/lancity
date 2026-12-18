@@ -187,6 +187,16 @@ export async function setNotificationState(
 }
 export async function unreadNotificationCounts(db: LancityDb, actor: Actor, slug: string, now = new Date()) {
   const { workspace, membership } = await requireReportingWorkspace(db, actor, slug)
+  return unreadNotificationCountsForMember(db, actor, { workspace, role: membership.role }, now)
+}
+
+/** Caller must supply a workspace membership already checked for this actor. */
+export async function unreadNotificationCountsForMember(
+  db: LancityDb,
+  actor: Actor,
+  context: { workspace: { id: number }; role: number },
+  now = new Date()
+) {
   const [row] = await db
     .select({
       watching: sql<number>`count(*) filter (where ${notLike(notifications.sender, '%mentioned%')})`,
@@ -196,9 +206,9 @@ export async function unreadNotificationCounts(db: LancityDb, actor: Actor, slug
     .where(
       and(
         ...listConditions(
-          workspace.id,
+          context.workspace.id,
           actor.userId,
-          membership.role === EUserRole.GUEST,
+          context.role === EUserRole.GUEST,
           {
             archived: false,
             snoozed: false,

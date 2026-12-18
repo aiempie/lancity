@@ -1,5 +1,6 @@
 'use client'
 
+import { useDetailIssueSearch } from './use-detail-issue-search'
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -258,7 +259,6 @@ export function RelationsSection({
   scope,
   issueId,
   relations,
-  candidates,
   states,
   canEdit,
   request
@@ -266,7 +266,6 @@ export function RelationsSection({
   scope: Scope
   issueId: number
   relations: IssueDetailData['relations']
-  candidates: { id: number; label: string }[]
   states: StateOption[]
   canEdit: boolean
   request?: WidgetRequest | null
@@ -277,7 +276,8 @@ export function RelationsSection({
   useWidgetRequest(request, 'relation', next => setAdding(next.kind ?? 'relates_to'))
   const kinds = [...new Set<string>([...ISSUE_RELATION_KINDS, ...relations.map(item => item.kind)])]
   const related = new Set(relations.map(item => item.issue.id))
-  const options = candidates.filter(item => item.id !== issueId && !related.has(item.id))
+  const relationSearch = useDetailIssueSearch(scope.slug, Number(scope.projectId), issueId, 'relation', adding !== null)
+  const options = relationSearch.items.filter(item => item.id !== issueId && !related.has(item.id))
   const kindLabel = (kind: string) =>
     (ISSUE_RELATION_KINDS as readonly string[]).includes(kind)
       ? t(`relation.${kind as (typeof ISSUE_RELATION_KINDS)[number]}`)
@@ -286,9 +286,10 @@ export function RelationsSection({
   const dialog = (
     <WorkItemSearchDialog
       open={adding !== null}
-      onOpenChange={open => !open && setAdding(null)}
+      onOpenChange={open => { if (!open) { setAdding(null); relationSearch.setSearch('') } }}
       title={adding ? t('addRelation', { kind: kindLabel(adding) }) : ''}
       items={options.map(item => ({ value: String(item.id), label: item.label }))}
+      onSearchChange={relationSearch.setSearch}
       onSelect={id => adding && run(() => addRelationAction(scope, issueId, adding, [Number(id)]))}
     />
   )

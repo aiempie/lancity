@@ -7,10 +7,17 @@ import { and, isNull, sql } from 'drizzle-orm'
 import { issues, labels } from '../src/db/schema/issue'
 import { createLocalD1 } from '../scripts/maintenance/d1-shim'
 import { decryptData, decryptValue, encryptData, encryptFernet } from '../src/server/instance/encryption'
+import { listAgents } from '../src/server/ai/admin'
 import { loadAuthPageSettings, loadAuthSettings } from '../src/server/identity/settings'
-import { getConfigurationValue } from '../src/server/instance/instance-value'
+import {
+  getConfigurationValue,
+  getConfigurationValues,
+  getEmailConfiguration,
+  isMailConfigured,
+  resolveEmailConfiguration
+} from '../src/server/instance/instance-value'
 import { workspaceCreationDisabled } from '../src/server/instance/service'
-import { getConfigurationValues } from '../src/server/instance/instance-value'
+import { updateInstanceConfiguration } from '../src/server/instance/configuration'
 import { loadIssueExportRecords } from '../src/server/export/queries'
 import { searchIssues } from '../src/server/issue/filter'
 import { changePublicComment } from '../src/server/public/comments'
@@ -34,6 +41,36 @@ function openDb() {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = Record<string, any>
 const SECRET = 'legacy-secret'
+
+test('loading one agent returns only its own models, skills, MCP servers and workspace count', async () => {
+  const { raw, db } = openDb()
+  try {
+    raw.exec(`
+      INSERT INTO ai_agents (id, name) VALUES (1, 'First'), (2, 'Second');
+      INSERT INTO ai_providers (id, name, type) VALUES (1, 'Fixture', 'openai');
+      INSERT INTO ai_models (id, provider_id, model_id) VALUES (1, 1, 'first'), (2, 1, 'second');
+      INSERT INTO ai_agent_models (agent_id, model_id) VALUES (1, 1), (2, 2);
+      INSERT INTO ai_skills (id, name) VALUES (1, 'First skill'), (2, 'Second skill');
+      INSERT INTO ai_agent_skills (agent_id, skill_id) VALUES (1, 1), (2, 2);
+      INSERT INTO ai_mcp_servers (id, name, url) VALUES
+        (1, 'First server', 'https://first.example.com'), (2, 'Second server', 'https://second.example.com');
+      INSERT INTO ai_agent_mcp_servers (agent_id, server_id) VALUES (1, 1), (2, 2);
+      INSERT INTO workspace_ai_agents (workspace_id, agent_id) VALUES (1, 2);
+    `)
+    const all = await listAgents(db)
+    const selected = await listAgents(db, 2)
+    assert.deepEqual(selected, all.filter(agent => agent.id === 2))
+    assert.deepEqual(selected.map(agent => ({
+      models: agent.models.map(model => model.id),
+      skills: agent.skillIds,
+      servers: agent.mcpServers.map(server => server.serverId),
+      workspaces: agent.workspaceCount
+    })), [{ models: [2], skills: [2], servers: [2], workspaces: 1 }])
+    assert.deepEqual(await listAgents(db, 999), [])
+  } finally {
+    raw.close()
+  }
+})
 
 test('decryptValue reads a Fernet token produced by Python cryptography', async () => {
   const token = 'gAAAAABrGDxZ3F1kJTo54LD46_N9BulbiGk60fE7bRYJNx8ZVoWoWZlWuyA7y0Ya3v6r6lF9HyxcmMj_uYnABMuPV8m3cbIK6Q=='
@@ -78,6 +115,63 @@ test('auth pages use environment-only Google settings and still load other sign-
     assert.equal(settings.google.enabled, true)
     assert.equal(settings.github.enabled, true)
     assert.equal((await loadAuthPageSettings(db, { GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID })).google.enabled, false)
+  } finally {
+    raw.close()
+  }
+})
+
+test('stored SMTP provider is shared by mail and auth without borrowing legacy Gmail credentials', async () => {
+  const { raw, db } = openDb()
+  const env = {
+    GOOGLE_MAIL_USER: 'legacy@example.com',
+    GOOGLE_MAIL_PASSWORD: 'legacy-password',
+    INSTANCE_ENCRYPTION_KEY: SECRET
+  }
+  try {
+    const legacy = resolveEmailConfiguration({}, env)
+    assert.equal(legacy.host, 'smtp.gmail.com')
+    assert.equal(legacy.port, 465)
+    assert.equal(legacy.security, 'ssl')
+    assert.equal(isMailConfigured(legacy), true)
+
+    raw.exec(`INSERT INTO instance_configurations (key, value, category) VALUES
+      ('ENABLE_SMTP', '1', 'SMTP'), ('EMAIL_HOST', 'smtp.example.com', 'SMTP'),
+      ('EMAIL_PORT', '2525', 'SMTP'), ('EMAIL_USE_TLS', '1', 'SMTP'),
+      ('EMAIL_FROM', 'sender@example.com', 'SMTP'), ('EMAIL_HOST_USER', 'relay-user', 'SMTP')`)
+    assert.equal((await getEmailConfiguration(db, env)).password, '')
+    assert.equal((await loadAuthPageSettings(db, env)).smtpConfigured, false)
+
+    raw.prepare("INSERT INTO instance_configurations (key, value, category, is_encrypted) VALUES ('EMAIL_HOST_PASSWORD', ?, 'SMTP', 1)")
+      .run(await encryptData('relay-password', SECRET))
+    assert.deepEqual(await getEmailConfiguration(db, env), {
+      enabled: true, host: 'smtp.example.com', port: 2525, security: 'tls',
+      user: 'relay-user', password: 'relay-password', from: 'sender@example.com'
+    })
+    assert.equal((await loadAuthPageSettings(db, env)).smtpConfigured, true)
+
+    raw.exec("UPDATE instance_configurations SET value = '0' WHERE key = 'ENABLE_SMTP'")
+    assert.equal((await loadAuthSettings(db, env)).smtpConfigured, false)
+  } finally {
+    raw.close()
+  }
+})
+
+test('saving another SMTP host clears the previous password when no replacement is supplied', async () => {
+  const { raw, db } = openDb()
+  try {
+    raw.exec(`INSERT INTO instances (instance_name, instance_id, last_checked_at, current_version)
+      VALUES ('SMTP Fixture', 'smtp-fixture', 0, 'v0.0.0');
+      INSERT INTO instance_admins (instance_id, user_id, role) VALUES (1, 1, 20);
+      INSERT INTO instance_configurations (key, value, category) VALUES
+        ('EMAIL_HOST', 'smtp.old.example', 'SMTP'), ('EMAIL_HOST_USER', 'relay', 'SMTP'),
+        ('EMAIL_HOST_PASSWORD', 'legacy-plaintext-password', 'SMTP');`)
+    await updateInstanceConfiguration(db, { userId: 1 }, { EMAIL_HOST: 'smtp.old.example', EMAIL_PORT: '2525' })
+    assert.equal((await getEmailConfiguration(db, {})).password, 'legacy-plaintext-password')
+    await updateInstanceConfiguration(db, { userId: 1 }, { EMAIL_HOST: 'smtp.new.example' })
+    const settings = await getEmailConfiguration(db, {})
+    assert.equal(settings.host, 'smtp.new.example')
+    assert.equal(settings.password, '')
+    assert.equal(isMailConfigured(settings), false)
   } finally {
     raw.close()
   }

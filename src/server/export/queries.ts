@@ -122,7 +122,7 @@ export async function loadIssueExportRecords(db: LancityDb, scope: IssueExportSc
       }
       const [min, max] = [page[0].issue.id, after]
       const [labelRows, assigneeRows, subscriberRows, cycleRows, moduleRows, linkRows, relationRows, relatedRows, commentRows, assetRows] =
-        await Promise.all([
+        await db.batch([
           db
             .select({ issueId: issueLabels.issueId, name: labels.name })
             .from(issueLabels)

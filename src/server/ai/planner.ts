@@ -1,5 +1,5 @@
 import { generateText, tool } from 'ai'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import MarkdownIt from 'markdown-it'
 import { z } from 'zod'
 import { user } from '@/db/schema/auth'
@@ -12,7 +12,6 @@ import { prepareAgent, type PreparedAgent } from '@/server/ai/member'
 import { ServiceError } from '@/server/common/errors'
 import { listCycleIssues, retrieveCycle } from '@/server/cycle/service'
 import { getIntakeIssue } from '@/server/intake/issue'
-import { listIssueComments } from '@/server/issue/comment'
 import { listLabels } from '@/server/issue/label'
 import { createIssue } from '@/server/issue/service'
 import { listStates } from '@/server/issue/state'
@@ -30,6 +29,7 @@ import {
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import type { Locale } from '@/types/i18n/schema'
+import { EUserRole } from '@/types/permission/schema'
 
 // AI that plans work in a project: a work item from one sentence, work items from a page, intake triage and a cycle
 // review. The model only proposes; the member checks the proposal and Lancity's normal services do the writing, with
@@ -297,23 +297,36 @@ export async function reviewCycle(
     : []
   const groupOf = (stateId: number | null) => (stateId ? states.get(stateId)?.group : undefined) ?? 'backlog'
   const unfinished = items.filter(issue => !['completed', 'cancelled'].includes(groupOf(issue.stateId)))
-  const comments = new Map(
-    await Promise.all(
-      unfinished.slice(0, CYCLE_COMMENTED_MAX).map(async issue => {
-        const list = (await listIssueComments(db, actor, slug, projectId, issue.id).catch(
-          () => []
-        )) as unknown as Record<string, unknown>[]
-        return [
-          issue.id,
-          list.slice(-COMMENTS_EACH).map(comment => {
-            const author = (field(comment, 'actorDetail', 'actor_detail') ?? {}) as Record<string, unknown>
-            const text = clip(htmlToText(String(field(comment, 'commentHtml', 'comment_html') ?? '')), 600)
-            return `${field(author, 'display_name', 'displayName', 'name') ?? 'Someone'}: ${text}`
-          })
-        ] as const
-      })
-    )
-  )
+  const commentIds = unfinished.slice(0, CYCLE_COMMENTED_MAX).map(issue => issue.id)
+  // Apply the same project membership, draft and guest ownership checks as collabIssue, at read time.
+  const commentRows = commentIds.length ? await db.all<{ issueId: number; name: string | null; html: string }>(sql`
+    select issue_id as issueId, name, html from (
+      select c.issue_id, u.name, c.comment_html as html,
+        row_number() over (partition by c.issue_id order by c.created_at desc, c.id desc) as position,
+        c.created_at, c.id
+      from issue_comments c
+      join issues i on i.id = c.issue_id and i.project_id = c.project_id
+      join projects p on p.id = i.project_id and p.workspace_id = i.workspace_id
+      join workspaces w on w.id = p.workspace_id
+      join workspace_members wm on wm.workspace_id = w.id and wm.member_id = ${actor.userId}
+      join project_members pm on pm.project_id = p.id and pm.workspace_id = w.id and pm.member_id = ${actor.userId}
+      left join user u on u.id = c.actor_id
+      where c.issue_id in (select value from json_each(${JSON.stringify(commentIds)}))
+        and c.project_id = ${projectId} and w.slug = ${slug}
+        and c.deleted_at is null and i.deleted_at is null and i.is_draft = 0
+        and w.deleted_at is null and p.deleted_at is null
+        and wm.is_active = 1 and wm.deleted_at is null and pm.is_active = 1 and pm.deleted_at is null
+        and (wm.role = ${EUserRole.ADMIN} or pm.role >= ${EUserRole.GUEST})
+        and (wm.role = ${EUserRole.ADMIN} or pm.role <> ${EUserRole.GUEST}
+          or p.guest_view_all_features = 1 or i.created_by_id = ${actor.userId})
+    ) where position <= ${COMMENTS_EACH} order by issue_id, created_at, id
+  `).catch(() => []) : []
+  const comments = new Map<number, string[]>()
+  for (const row of commentRows) {
+    const notes = comments.get(row.issueId) ?? []
+    notes.push(`${row.name ?? 'Someone'}: ${clip(htmlToText(row.html), 600)}`)
+    comments.set(row.issueId, notes)
+  }
   const line = (issue: (typeof items)[number]) => {
     const state = issue.stateId ? states.get(issue.stateId) : undefined
     const people = assigned.filter(item => item.issueId === issue.id).map(item => item.name)

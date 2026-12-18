@@ -1,5 +1,5 @@
 import { ProjectGeneralForm } from '@/components/project/settings/general-form'
-import { loadJoinedProject, loadProjectOptions } from '@/server/web/context'
+import { loadJoinedProject, loadProjectMemberOptions } from '@/server/web/context'
 import { EUserRole } from '@/types/permission/schema'
 
 export default async function GeneralSettingsPage({
@@ -7,7 +7,7 @@ export default async function GeneralSettingsPage({
 }: PageProps<'/[workspaceSlug]/settings/projects/[projectId]'>) {
   const { workspaceSlug, projectId } = await params
   const { project } = await loadJoinedProject(workspaceSlug, projectId)
-  const { members } = await loadProjectOptions(workspaceSlug, project.id)
+  const members = await loadProjectMemberOptions(workspaceSlug, project.id)
   return (
     <ProjectGeneralForm
       slug={workspaceSlug}

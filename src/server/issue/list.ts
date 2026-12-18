@@ -1,3 +1,4 @@
+import type { IssueLayoutFilter, IssueReadContext } from '@/types/issue/schema'
 import { sql, type SQL } from 'drizzle-orm'
 import { ServiceError } from '@/server/common/errors'
 import { requireWorkspaceBySlug, visibleIssueSql } from '@/server/issue/access'
@@ -40,9 +41,22 @@ export type IssueListContext = {
   ownOnly: boolean
 }
 
-export async function issueListContext(db: LancityDb, actor: Actor, slug: string, projectId: number, minimumRole: EUserRole = EUserRole.GUEST) {
-  const { workspace, project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, minimumRole)
-  const ownOnly = membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
+export async function issueListContext(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  minimumRole: EUserRole = EUserRole.GUEST,
+  readContext?: IssueReadContext,
+  issueId?: number
+) {
+  const load = () => requireProjectAccess(db, actor, slug, projectId, minimumRole)
+  const { workspace, project, membership, workspaceMembership } =
+    readContext && issueId !== undefined
+      ? await readContext.read(`project:${minimumRole}`, db, actor, slug, projectId, issueId, load)
+      : await load()
+  const ownOnly =
+    membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
   return { actor, slug, projectId, workspaceId: workspace.id, ownOnly } satisfies IssueListContext
 }
 
@@ -166,9 +180,10 @@ export async function paginateIssues(
   const inner = sql`select ${select}, ${group.expr} as __g${subSelect},
     row_number() over (partition by ${partition} order by ${order.orderBy}) as __rn
     from issues ${joins} where ${where}`
-  const [rows, hasNext, total, groupTotals, subTotals] = await Promise.all([
-    db.all<Record<string, unknown>>(sql`select * from (${inner}) where __rn > ${offset} and __rn <= ${offset + limit} order by __rn`),
-    scalar(db, sql`select 1 as n from (${inner}) where __rn > ${offset + limit} limit 1`),
+  const [pageRows, total, groupTotals, subTotals] = await Promise.all([
+    db.all<Record<string, unknown>>(
+      sql`select * from (${inner}) where __rn > ${offset} and __rn <= ${offset + limit + 1} order by __rn`
+    ),
     scalar(db, sql`select count(*) as n from (select issues.id from issues ${joins} where ${where})`),
     db.all<{ g: unknown; n: number }>(
       sql`select ${group.expr} as g, count(distinct issues.id) as n from issues ${joins} where ${where} group by ${group.expr}`
@@ -179,6 +194,8 @@ export async function paginateIssues(
         )
       : Promise.resolve([])
   ])
+  const hasNext = pageRows.some(row => Number(row.__rn) > offset + limit)
+  const rows = pageRows.filter(row => Number(row.__rn) <= offset + limit)
   const groupValues = await issueGroupValues(db, groupBy, ctx.slug, ctx.projectId, where, { publicBoard })
   const groupTotal = new Map(groupTotals.map(row => [groupKey(row.g), Number(row.n)]))
   const maxGroup = Math.max(0, ...groupTotal.values())
@@ -210,7 +227,7 @@ export async function paginateIssues(
     total,
     limit,
     page,
-    hasNext: hasNext > 0,
+    hasNext,
     count: rows.length,
     totalPages: rows.length ? Math.ceil(maxGroup / limit) : 0,
     results
@@ -244,9 +261,24 @@ export async function listIssuesPaginated(db: LancityDb, actor: Actor, slug: str
 }
 
 /** Read the project layouts in stable ID batches. The layouts use all rows for grouping and drag-and-drop. */
-export async function listProjectLayoutIssues(db: LancityDb, actor: Actor, slug: string, projectId: number) {
+export async function listProjectLayoutIssues(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  filter: IssueLayoutFilter = {}
+) {
   const ctx = await issueListContext(db, actor, slug, projectId)
-  const where = listWhere(ctx, {})
+  const extra: SQL[] = []
+  if (filter.cycleId !== undefined)
+    extra.push(
+      sql`(select ic.cycle_id from cycle_issues ic where ic.issue_id = issues.id and ic.deleted_at is null limit 1) = ${filter.cycleId}`
+    )
+  if (filter.moduleId !== undefined)
+    extra.push(
+      sql`exists (select 1 from module_issues im join modules m on m.id = im.module_id and m.archived_at is null where im.issue_id = issues.id and im.module_id = ${filter.moduleId} and im.deleted_at is null)`
+    )
+  const where = listWhere(ctx, {}, 'live', extra)
   const size = 1000
   const rows: Record<string, unknown>[] = []
   let after = 0
@@ -293,9 +325,10 @@ export async function retrieveIssueDetail(
   actor: Actor,
   slug: string,
   projectId: number,
-  where: SQL
+  where: SQL,
+  readContext?: IssueReadContext
 ): Promise<Record<string, unknown>> {
-  const ctx = await issueListContext(db, actor, slug, projectId)
+  const ctx = await issueListContext(db, actor, slug, projectId, EUserRole.GUEST, readContext, readContext?.issueId)
   const own = ctx.ownOnly ? sql`and issues.created_by_id = ${actor.userId}` : sql``
   const [row] = await db.all<Record<string, unknown>>(sql`select issues.*, ${ISSUE_ANNOTATIONS},
     exists (select 1 from issue_subscribers sub where sub.issue_id = issues.id and sub.subscriber_id = ${actor.userId} and sub.deleted_at is null) as is_subscribed,

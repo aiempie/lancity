@@ -12,7 +12,7 @@ import {
   toUIMessageStream,
   type LanguageModelUsage
 } from 'ai'
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, lt, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, isNull, like, lt, or, sql } from 'drizzle-orm'
 import { aiChatMessages, aiChats } from '@/db/schema/ai'
 import { user } from '@/db/schema/auth'
 import { projects } from '@/db/schema/workspace'
@@ -20,7 +20,7 @@ import { chatContextTokens, compactAt } from '@/lib/ai/context'
 import { parseCommandText } from '@/lib/ai/commands'
 import { compactedHistory, summarizeChat, summaryInstructions, trimToolResults } from '@/server/ai/compaction'
 import { documentsPrompt, documentTools, withoutDocumentText } from '@/server/ai/documents'
-import { deleteChatFiles, filesForModel, messageFileParts } from '@/server/ai/files'
+import { deleteChatFiles, deleteChatsFiles, filesForModel, messageFileParts } from '@/server/ai/files'
 import { getUserInstructions, instructionsPrompt } from '@/server/ai/instructions'
 import { prepareAgent, type PreparedAgent } from '@/server/ai/member'
 import { chatShares, deleteChatShares } from '@/server/ai/shares'
@@ -169,10 +169,11 @@ async function deleteOldTemporaryChats(db: LancityDb, userId: number, workspaceI
         lt(aiChats.lastMessageAt, new Date(Date.now() - TEMPORARY_CHAT_MS))
       )
     )
-  for (const chat of old) {
-    await deleteChatFiles(db, getEnv().ASSET_BUCKET, userId, chat.id)
-    await db.delete(aiChats).where(eq(aiChats.id, chat.id))
-  }
+  if (!old.length) return
+  const ids = old.map(chat => chat.id)
+  await deleteChatsFiles(db, getEnv().ASSET_BUCKET, userId, ids)
+  await db.delete(aiChats).where(and(eq(aiChats.userId, userId), eq(aiChats.workspaceId, workspaceId),
+    sql`${aiChats.id} in (select value from json_each(${JSON.stringify(ids)}))`))
 }
 
 /** Delete or archive several of the member's chats; chats that are not theirs are left alone. */
@@ -182,18 +183,19 @@ export async function bulkChats(db: LancityDb, actor: Actor, input: AiChatBulkIn
     .select({ id: aiChats.id })
     .from(aiChats)
     .where(
-      and(eq(aiChats.userId, actor.userId), eq(aiChats.workspaceId, workspace.id), inArray(aiChats.id, input.chatIds))
+      and(eq(aiChats.userId, actor.userId), eq(aiChats.workspaceId, workspace.id),
+        sql`${aiChats.id} in (select value from json_each(${JSON.stringify(input.chatIds)}))`)
     )
   const ids = rows.map(row => row.id)
   if (!ids.length) return 0
   if (input.action === 'archive') {
-    await db.update(aiChats).set({ archivedAt: new Date(), pinnedAt: null }).where(inArray(aiChats.id, ids))
+    await db.update(aiChats).set({ archivedAt: new Date(), pinnedAt: null }).where(sql`${aiChats.id} in (select value from json_each(${JSON.stringify(ids)}))`)
     return ids.length
   }
-  for (const id of ids) await deleteChatFiles(db, getEnv().ASSET_BUCKET, actor.userId, id)
+  await deleteChatsFiles(db, getEnv().ASSET_BUCKET, actor.userId, ids)
   // Links to the chats' documents keep working unless the member chose to remove them too.
   if (input.deleteShares) await deleteChatShares(db, ids)
-  await db.delete(aiChats).where(inArray(aiChats.id, ids))
+  await db.delete(aiChats).where(sql`${aiChats.id} in (select value from json_each(${JSON.stringify(ids)}))`)
   return ids.length
 }
 
@@ -454,27 +456,23 @@ function declinePending(messages: AiChatMessage[]) {
   }
 }
 
-/**
- * Store the messages of the branch from index `from` on: new ones, and the last stored one, which may have been
- * continued or had its approvals answered. Each one's parent is the message before it on the branch.
- */
-async function saveMessages(db: LancityDb, chatId: number, branch: AiChatMessage[], from: number) {
-  for (let index = Math.max(0, from); index < branch.length; index++) {
-    const message = branch[index]
-    await db
-      .insert(aiChatMessages)
-      .values({
-        chatId,
-        messageId: message.id,
-        parentMessageId: branch[index - 1]?.id ?? null,
-        role: message.role,
-        message
-      })
-      .onConflictDoUpdate({
-        target: [aiChatMessages.chatId, aiChatMessages.messageId],
-        set: { message, updatedAt: new Date() }
-      })
-  }
+/** Save the branch and its chat checkpoint together. Each upsert stays below D1's parameter limit. */
+export async function saveChatCheckpoint(
+  db: LancityDb, chatId: number, branch: AiChatMessage[], from: number,
+  update: Partial<typeof aiChats.$inferInsert>
+) {
+  const statements = branch.slice(Math.max(0, from)).map((message, offset) => {
+    const index = Math.max(0, from) + offset
+    return db.insert(aiChatMessages).values({
+      chatId, messageId: message.id, parentMessageId: branch[index - 1]?.id ?? null, role: message.role, message
+    }).onConflictDoUpdate({
+      target: [aiChatMessages.chatId, aiChatMessages.messageId], set: { message, updatedAt: new Date() }
+    })
+  })
+  await db.batch([
+    db.update(aiChats).set(update).where(eq(aiChats.id, chatId)),
+    ...statements
+  ])
 }
 
 /** Save one stored message again, such as a message that got a summary. */
@@ -816,23 +814,19 @@ export async function chatReply(db: LancityDb, actor: Actor, slug: string, chatI
       savedFinal = true
     }
     return queueSave(async () => {
-      if (final) await saveMessages(db, chat.id, final, storedCount - 1)
-      await db
-        .update(aiChats)
-        .set({
-          // Only a new chat gets its name here; a chat renamed during the reply keeps the new name.
-          ...(!chat.title && { title }),
-          replyUntil: null,
-          ...(final && {
-            lastMessageAt: new Date(),
-            // A reply brings an archived chat back to the history.
-            archivedAt: null,
-            leafMessageId: final.at(-1)?.id ?? null,
-            agentId: agent.agent.id,
-            modelId: agent.modelId
-          })
+      await saveChatCheckpoint(db, chat.id, final ?? [], storedCount - 1, {
+        // Only a new chat gets its name here; a chat renamed during the reply keeps the new name.
+        ...(!chat.title && { title }),
+        replyUntil: null,
+        ...(final && {
+          lastMessageAt: new Date(),
+          // A reply brings an archived chat back to the history.
+          archivedAt: null,
+          leafMessageId: final.at(-1)?.id ?? null,
+          agentId: agent.agent.id,
+          modelId: agent.modelId
         })
-        .where(eq(aiChats.id, chat.id))
+      })
     })
   }
 
@@ -887,11 +881,7 @@ export async function chatReply(db: LancityDb, actor: Actor, slug: string, chatI
         const branch = [...(continuing ? messages.slice(0, -1) : messages), structuredClone(partial)]
         void queueSave(async () => {
           if (ended) return
-          await saveMessages(db, chat.id, branch, storedCount - 1)
-          await db
-            .update(aiChats)
-            .set({ leafMessageId: partial.id, ...renewLease() })
-            .where(eq(aiChats.id, chat.id))
+          await saveChatCheckpoint(db, chat.id, branch, storedCount - 1, { leafMessageId: partial.id, ...renewLease() })
         })
       }
     })().catch(error => logException(error, { context: { label: 'ai-chat-partial', chatId: chat.id } })),

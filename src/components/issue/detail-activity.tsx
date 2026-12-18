@@ -112,12 +112,13 @@ export function HistoryList({
   const day = useDayLabel()
   const [versions, setVersions] = useState<IssueVersionView[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [parents, setParents] = useState<{ id: number; sequenceId: number; name: string }[]>([])
 
   useEffect(() => {
     let live = true
     void listIssueHistoryAction(scope, issueId).then(result => {
       if (!live) return
-      if (result.ok) setVersions(result.data)
+      if (result.ok) { setVersions(result.data.versions); setParents(result.data.parents) }
       else setError(getErrorMessage(te, result.error))
     })
     return () => {
@@ -136,7 +137,7 @@ export function HistoryList({
     ids.length ? ids.map(id => list?.find(item => item.id === id)?.name ?? `#${id}`).join(', ') : none
   const members = options.members.map(member => ({ id: member.id, name: member.name }))
   const parentName = (id: number | null) => {
-    const parent = projectIssues.find(item => item.id === id)
+    const parent = parents.find(item => item.id === id) ?? projectIssues.find(item => item.id === id)
     return id === null ? none : parent ? `${identifier.split('-')[0]}-${parent.sequenceId} ${parent.name}` : `#${id}`
   }
   const changes = (now: IssueVersionView, before: IssueVersionView): Change[] => {

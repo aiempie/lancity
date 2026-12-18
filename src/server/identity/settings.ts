@@ -2,6 +2,7 @@ import { and, inArray, isNull } from 'drizzle-orm'
 import { instanceConfigurations, instances } from '@/db/schema/instance'
 import { decryptValue } from '@/server/instance/encryption'
 import { getEnv } from '@/server/common/env'
+import { getEmailConfiguration, isMailConfigured, resolveEmailConfiguration } from '@/server/instance/instance-value'
 import type { LancityDb } from '@/types/database/schema'
 
 const GOOGLE_KEYS = ['IS_GOOGLE_ENABLED', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'ENABLE_GOOGLE_SYNC'] as const
@@ -56,7 +57,7 @@ export function resolveAuthSettings(rows: Partial<Record<Key, string | null>>, e
     emailPasswordEnabled: get('ENABLE_EMAIL_PASSWORD', '1') !== '0',
     magicLinkEnabled: get('ENABLE_MAGIC_LINK_LOGIN', '1') !== '0',
     setupDone,
-    smtpConfigured: Boolean(trim(env.GOOGLE_MAIL_USER) && trim(env.GOOGLE_MAIL_PASSWORD)),
+    smtpConfigured: isMailConfigured(resolveEmailConfiguration({}, env)),
     google: provider('GOOGLE'),
     github: provider('GITHUB'),
     gitlab: provider('GITLAB', 'https://gitlab.com'),
@@ -79,13 +80,17 @@ export function loadAuthPageSettings(db: LancityDb, env: Record<string, unknown>
 }
 
 async function loadSettings(db: LancityDb, env: Record<string, unknown>, keys: readonly Key[]): Promise<AuthSettings> {
-  const [rows, [instance]] = await Promise.all([
+  const [rows, [instance], smtp] = await Promise.all([
     db
       .select({ key: instanceConfigurations.key, value: instanceConfigurations.value, isEncrypted: instanceConfigurations.isEncrypted })
       .from(instanceConfigurations)
       .where(and(inArray(instanceConfigurations.key, keys), isNull(instanceConfigurations.deletedAt))),
-    db.select({ isSetupDone: instances.isSetupDone }).from(instances).where(isNull(instances.deletedAt)).limit(1)
+    db.select({ isSetupDone: instances.isSetupDone }).from(instances).where(isNull(instances.deletedAt)).limit(1),
+    getEmailConfiguration(db, env)
   ])
   const resolved = await Promise.all(rows.map(async row => [row.key, row.isEncrypted ? await decryptValue(row.value, typeof env.INSTANCE_ENCRYPTION_KEY === 'string' ? env.INSTANCE_ENCRYPTION_KEY : '') : row.value] as const))
-  return resolveAuthSettings(Object.fromEntries(resolved), env, instance ? instance.isSetupDone : true)
+  return {
+    ...resolveAuthSettings(Object.fromEntries(resolved), env, instance ? instance.isSetupDone : true),
+    smtpConfigured: isMailConfigured(smtp)
+  }
 }

@@ -1,5 +1,5 @@
 import { ProjectLabels } from '@/components/project/settings/labels'
-import { loadJoinedProject, loadProjectOptions } from '@/server/web/context'
+import { loadJoinedProject, loadProjectLabelOptions } from '@/server/web/context'
 import { EUserRole } from '@/types/permission/schema'
 
 export default async function LabelsSettingsPage({
@@ -7,7 +7,7 @@ export default async function LabelsSettingsPage({
 }: PageProps<'/[workspaceSlug]/settings/projects/[projectId]/labels'>) {
   const { workspaceSlug, projectId } = await params
   const { project } = await loadJoinedProject(workspaceSlug, projectId)
-  const { labels } = await loadProjectOptions(workspaceSlug, project.id)
+  const labels = await loadProjectLabelOptions(workspaceSlug, project.id)
   return (
     <ProjectLabels
       slug={workspaceSlug}

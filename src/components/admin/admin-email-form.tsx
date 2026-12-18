@@ -16,8 +16,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { Label } from '@/components/ui/label'
 import { useRouter } from '@/hooks/use-router'
 import { useServerAction } from '@/hooks/use-server-action'
 import {
@@ -25,9 +25,8 @@ import {
   sendAdminTestEmailAction,
   updateAdminConfigurationAction
 } from '@/server/web/actions/instance'
-import type { AdminEmailSecurity, AdminEmailSettings } from '@/types/instance/schema'
-
-type Values = Omit<AdminEmailSettings, 'enabled' | 'passwordSet'> & { password: string }
+import type { AdminEmailSettings } from '@/types/instance/schema'
+import type { SmtpSecurity } from '@/types/mail/schema'
 
 /** Email page (upstream `apps/admin` email page): SMTP switch, SMTP settings and a test email. */
 export function AdminEmailForm({ settings }: { settings: AdminEmailSettings }) {
@@ -37,18 +36,20 @@ export function AdminEmailForm({ settings }: { settings: AdminEmailSettings }) {
   const [enabled, setEnabled] = useState(settings.enabled)
   const [confirmOff, setConfirmOff] = useState(false)
   const [testing, setTesting] = useState(false)
-  const initial: Values = {
+  const securityId = useId()
+  const initial = {
     host: settings.host,
     port: settings.port,
+    security: settings.security,
     from: settings.from,
     user: settings.user,
-    security: settings.security,
     password: ''
   }
   const [values, setValues] = useState(initial)
-  const set = (patch: Partial<Values>) => setValues(current => ({ ...current, ...patch }))
+  const set = (patch: Partial<typeof initial>) => setValues(current => ({ ...current, ...patch }))
   const dirty = JSON.stringify(values) !== JSON.stringify(initial) || !settings.enabled
-  const securityId = useId()
+  const keepPassword = settings.passwordSet && values.host.trim().toLowerCase() === settings.host.toLowerCase() &&
+    values.user.trim() === settings.user
 
   function save(event: FormEvent) {
     event.preventDefault()
@@ -58,13 +59,14 @@ export function AdminEmailForm({ settings }: { settings: AdminEmailSettings }) {
           ENABLE_SMTP: '1',
           EMAIL_HOST: values.host,
           EMAIL_PORT: values.port,
-          EMAIL_FROM: values.from,
-          EMAIL_HOST_USER: values.user,
           EMAIL_USE_TLS: values.security === 'tls' ? '1' : '0',
           EMAIL_USE_SSL: values.security === 'ssl' ? '1' : '0',
+          EMAIL_FROM: values.from,
+          EMAIL_HOST_USER: values.user,
           ...(values.password && { EMAIL_HOST_PASSWORD: values.password })
         }),
       () => {
+        set({ password: '' })
         toast.success(t('saved'))
         router.refresh()
       }
@@ -106,16 +108,10 @@ export function AdminEmailForm({ settings }: { settings: AdminEmailSettings }) {
               label={t('host')}
               value={values.host}
               onChange={host => set({ host })}
-              placeholder='smtp.gmail.com'
+              placeholder='smtp.example.com'
               required
             />
-            <TextField
-              label={t('port')}
-              value={values.port}
-              onChange={port => set({ port })}
-              placeholder='587'
-              required
-            />
+            <TextField label={t('port')} value={values.port} onChange={port => set({ port })} placeholder='587' required />
             <TextField
               label={t('from')}
               hint={t('fromHint')}
@@ -129,10 +125,10 @@ export function AdminEmailForm({ settings }: { settings: AdminEmailSettings }) {
               <SelectField
                 id={securityId}
                 value={values.security}
-                onValueChange={security => set({ security: security as AdminEmailSecurity })}
+                onValueChange={security => set({ security: security as SmtpSecurity })}
                 items={[
-                  { value: 'tls', label: 'TLS' },
-                  { value: 'ssl', label: 'SSL' },
+                  { value: 'tls', label: 'STARTTLS' },
+                  { value: 'ssl', label: 'SSL/TLS' },
                   { value: 'none', label: t('securityNone') }
                 ]}
               />
@@ -155,7 +151,9 @@ export function AdminEmailForm({ settings }: { settings: AdminEmailSettings }) {
                 label={t('password')}
                 value={values.password}
                 onChange={password => set({ password })}
-                isSet={settings.passwordSet}
+                isSet={keepPassword}
+                required={Boolean(values.user.trim())}
+                disabled={!values.user.trim()}
               />
             </div>
           </fieldset>
@@ -166,7 +164,7 @@ export function AdminEmailForm({ settings }: { settings: AdminEmailSettings }) {
             <Button
               type='button'
               variant='secondary'
-              disabled={pending || !settings.enabled}
+              disabled={pending || dirty || !settings.configured}
               onClick={() => setTesting(true)}
             >
               {t('sendTest')}

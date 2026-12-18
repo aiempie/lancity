@@ -37,6 +37,7 @@ import { linkto } from '@/data/linkto'
 import { useRouter } from '@/hooks/use-router'
 import { useServerAction } from '@/hooks/use-server-action'
 import { cn } from '@/lib/utils'
+import { getProjectIssuesAction } from '@/server/web/actions/issue'
 import {
   addModuleIssuesAction,
   createModuleAction,
@@ -45,7 +46,7 @@ import {
   setModuleFavoriteAction,
   updateModuleAction
 } from '@/server/web/actions/module'
-import { MODULE_STATUSES, type MemberOption, type ModuleStatus, type ModuleView } from '@/types/issue/view-schema'
+import { MODULE_STATUSES, type IssueRow, type MemberOption, type ModuleStatus, type ModuleView } from '@/types/issue/view-schema'
 
 type Scope = { slug: string; projectId: number }
 
@@ -396,7 +397,11 @@ export function ModuleSummary({ module }: { module: ModuleView }) {
   const { run } = useServerAction()
   const [editing, setEditing] = useState(false)
   const scope = { slug, projectId: project.id }
-  const candidates = issues.filter(issue => issue.id > 0 && !issue.moduleIds.includes(module.id))
+  const [projectIssues, setProjectIssues] = useState<{ projectId: number; rows: IssueRow[] } | null>(null)
+  const inModule = new Set(issues.map(issue => issue.id))
+  const candidates = (projectIssues?.projectId === project.id ? projectIssues.rows : []).filter(
+    issue => issue.id > 0 && !issue.moduleIds.includes(module.id) && !inModule.has(issue.id)
+  )
   return (
     <div className='flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-sm'>
       <Badge variant='secondary' className='rounded-md px-1.5'>
@@ -415,6 +420,11 @@ export function ModuleSummary({ module }: { module: ModuleView }) {
             label={t('addExisting')}
             searchPlaceholder={t('searchWorkItems')}
             selected={[]}
+            onOpenChange={open => {
+              if (!open) return
+              setProjectIssues(null)
+              run(() => getProjectIssuesAction(scope), rows => setProjectIssues({ projectId: project.id, rows }))
+            }}
             onChange={([id]) => run(() => addModuleIssuesAction(scope, module.id, [Number(id)]))}
             items={candidates.map(issue => ({
               value: String(issue.id),

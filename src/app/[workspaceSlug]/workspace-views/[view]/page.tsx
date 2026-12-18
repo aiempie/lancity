@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server'
 import { WorkspaceViews } from '@/components/view/workspace-views'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import {
-  loadProjects,
+  loadSidebarProjects,
   loadWorkspace,
   loadWorkspaceIssues,
   loadWorkspaceMembers,
@@ -44,7 +44,7 @@ export default async function WorkspaceViewsPage({
   const [savedViews, issues, projects, states, members, t] = await Promise.all([
     loadWorkspaceViews(workspaceSlug),
     loadWorkspaceIssues(workspaceSlug, toParams(filters), idParamSchema.catch(1).parse(firstParam(query.page))),
-    loadProjects(workspaceSlug),
+    loadSidebarProjects(workspaceSlug),
     loadWorkspaceStates(workspaceSlug),
     loadWorkspaceMembers(workspaceSlug),
     getTranslations('view')

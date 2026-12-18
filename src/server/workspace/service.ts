@@ -44,12 +44,22 @@ export async function requireWorkspaceMember(
 }
 
 async function bySlug(db: LancityDb, actor: Actor, slug: string, minimumRole: WorkspaceRole = EUserRole.GUEST) {
-  const [workspace] = await db
-    .select({ id: workspaces.id })
+  const [row] = await db
+    .select({ workspace: workspaces, membership: workspaceMembers })
     .from(workspaces)
-    .where(and(eq(workspaces.slug, slug), isNull(workspaces.deletedAt)))
-  if (!workspace) throw new ServiceError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found')
-  return requireWorkspaceMember(db, actor, workspace.id, minimumRole)
+    .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, workspaces.id))
+    .where(
+      and(
+        eq(workspaces.slug, slug),
+        isNull(workspaces.deletedAt),
+        eq(workspaceMembers.memberId, actor.userId),
+        eq(workspaceMembers.isActive, true),
+        isNull(workspaceMembers.deletedAt)
+      )
+    )
+  if (!row) throw new ServiceError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found')
+  if (row.membership.role < minimumRole) throw new ServiceError(403, 'FORBIDDEN', 'Insufficient workspace permissions')
+  return row
 }
 
 /** WorkSpaceViewSet.list: workspaces of the actor ordered by name, with role and member count. */

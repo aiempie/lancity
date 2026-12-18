@@ -22,6 +22,7 @@ import {
   type AdminAuthMethodKey,
   type AdminConfigurationValues
 } from '@/types/instance/schema'
+import { smtpHostSchema, smtpPortSchema } from '@/types/mail/schema'
 
 const refreshConsole = () => revalidatePath(linkto.admin, 'layout')
 
@@ -51,10 +52,8 @@ function configurationProblem(values: AdminConfigurationValues): string | null {
     const value = values[key]
     if (value !== undefined && value !== '' && !isHttpUrl(value)) return 'invalidUrl'
   }
-  if (values.EMAIL_PORT !== undefined) {
-    const port = Number(values.EMAIL_PORT)
-    if (!Number.isInteger(port) || port < 1 || port > 65535) return 'invalidPort'
-  }
+  if (values.EMAIL_HOST && !smtpHostSchema.safeParse(values.EMAIL_HOST).success) return 'invalidForm'
+  if (values.EMAIL_PORT !== undefined && !smtpPortSchema.safeParse(Number(values.EMAIL_PORT)).success) return 'invalidPort'
   return null
 }
 

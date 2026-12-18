@@ -1,3 +1,4 @@
+import type { IssueReadContext } from '@/types/issue/schema'
 import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import {
@@ -362,9 +363,35 @@ export async function listIssues(db: LancityDb, actor: Actor, slug: string, proj
     )
 }
 
-export async function getIssue(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
-  const { project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
-  const ownOnly = membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
+export async function getIssue(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  issueId: number,
+  readContext?: IssueReadContext
+): Promise<typeof issues.$inferSelect> {
+  if (readContext)
+    return readContext.read('getIssue', db, actor, slug, projectId, issueId, () =>
+      getIssueRead(db, actor, slug, projectId, issueId, readContext)
+    )
+  return getIssueRead(db, actor, slug, projectId, issueId)
+}
+
+async function getIssueRead(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  issueId: number,
+  readContext?: IssueReadContext
+) {
+  const loadAccess = () => requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
+  const { project, membership, workspaceMembership } = readContext
+    ? await readContext.read(`project:${EUserRole.GUEST}`, db, actor, slug, projectId, issueId, loadAccess)
+    : await loadAccess()
+  const ownOnly =
+    membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
   const [issue] = await db
     .select()
     .from(issues)

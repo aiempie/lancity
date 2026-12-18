@@ -91,7 +91,8 @@ export function SecretField({
   value,
   onChange,
   isSet,
-  required
+  required,
+  disabled
 }: {
   label: string
   hint?: ReactNode
@@ -99,6 +100,7 @@ export function SecretField({
   onChange: (value: string) => void
   isSet: boolean
   required?: boolean
+  disabled?: boolean
 }) {
   const t = useTranslations('admin.fields')
   const id = useId()
@@ -109,6 +111,7 @@ export function SecretField({
         id={id}
         type='password'
         value={value}
+        disabled={disabled}
         required={required && !isSet}
         autoComplete='new-password'
         maxLength={10_000}

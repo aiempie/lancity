@@ -10,7 +10,8 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useServerAction } from '@/hooks/use-server-action'
 import { addCycleIssuesAction } from '@/server/web/actions/cycle'
-import type { CycleView } from '@/types/issue/view-schema'
+import { getProjectIssuesAction } from '@/server/web/actions/issue'
+import type { CycleView, IssueRow } from '@/types/issue/view-schema'
 import { CycleDialog } from './cycle-list'
 
 /** Cycle header: dates, status, progress of its work items, and the "Add existing work item" picker. */
@@ -21,11 +22,15 @@ export function CycleSummary({ cycle }: { cycle: CycleView }) {
   const { slug, project, issues, canEdit, identifierOf } = useIssueView()
   const { run } = useServerAction()
   const [editing, setEditing] = useState(false)
+  const [projectIssues, setProjectIssues] = useState<{ projectId: number; rows: IssueRow[] } | null>(null)
   const scope = { slug, projectId: project.id }
   const done = cycle.completedIssues + cycle.cancelledIssues
   const percent = cycle.totalIssues ? Math.round((done / cycle.totalIssues) * 100) : 0
   const closed = cycle.status === 'COMPLETED'
-  const candidates = issues.filter(issue => issue.id > 0 && issue.cycleId !== cycle.id)
+  const inCycle = new Set(issues.map(issue => issue.id))
+  const candidates = (projectIssues?.projectId === project.id ? projectIssues.rows : []).filter(
+    issue => issue.id > 0 && issue.cycleId !== cycle.id && !inCycle.has(issue.id)
+  )
 
   return (
     <div className='flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-sm'>
@@ -51,6 +56,11 @@ export function CycleSummary({ cycle }: { cycle: CycleView }) {
               label={t('addExisting')}
               searchPlaceholder={t('searchWorkItems')}
               selected={[]}
+              onOpenChange={open => {
+                if (!open) return
+                setProjectIssues(null)
+                run(() => getProjectIssuesAction(scope), rows => setProjectIssues({ projectId: project.id, rows }))
+              }}
               onChange={([id]) => run(() => addCycleIssuesAction(scope, cycle.id, [Number(id)]))}
               items={candidates.map(issue => ({
                 value: String(issue.id),

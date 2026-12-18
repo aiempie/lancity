@@ -8,6 +8,7 @@ import { issueComments, issues } from '@/db/schema/issue'
 import { projectMembers, projects, workspaceMembers, workspaces } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
 import { isPasswordStrong } from '@/server/identity/password'
+import { resolveEmailConfiguration } from '@/server/instance/instance-value'
 import { changes } from '@/server/maintenance/cascade'
 import { userPropertyInsert } from '@/server/project/model-rules'
 import type { LancityDb } from '@/types/database/schema'
@@ -306,13 +307,20 @@ export async function configureInstance(
   encrypt: (plain: string) => Promise<string>
 ) {
   if (!env.BETTER_AUTH_SECRET) throw bad('SECRET_REQUIRED', 'BETTER_AUTH_SECRET env variable is required.')
+  const smtp = resolveEmailConfiguration({}, env)
+  const smtpDefaults: Record<string, string> = {
+    ENABLE_SMTP: smtp.enabled ? '1' : '0',
+    EMAIL_PORT: String(smtp.port),
+    EMAIL_USE_TLS: smtp.security === 'tls' ? '1' : '0',
+    EMAIL_USE_SSL: smtp.security === 'ssl' ? '1' : '0'
+  }
   const existing = new Set(
     (await db.select({ key: instanceConfigurations.key }).from(instanceConfigurations)).map(row => row.key)
   )
   const created: string[] = []
   for (const item of INSTANCE_CONFIG_VARIABLES) {
     if (existing.has(item.key)) continue
-    const raw = typeof env[item.key] === 'string' ? (env[item.key] as string) : item.fallback
+    const raw = typeof env[item.key] === 'string' ? (env[item.key] as string) : smtpDefaults[item.key] ?? item.fallback
     const value = item.encrypted && raw ? await encrypt(raw) : (raw ?? null)
     await db
       .insert(instanceConfigurations)

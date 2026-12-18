@@ -7,7 +7,6 @@ import {
   loadProjectCycles,
   loadProjectModules,
   loadProjectEstimates,
-  loadProjectIssues,
   loadProjectOptions,
   loadWorkItem,
   recordVisit
@@ -16,11 +15,11 @@ import { EUserRole } from '@/types/permission/schema'
 
 export default async function WorkItemPage({ params }: PageProps<'/[workspaceSlug]/browse/[workItem]'>) {
   const { workspaceSlug, workItem } = await params
-  const { project, actor, detail } = await loadWorkItem(workspaceSlug, workItem)
-  await recordVisit(workspaceSlug, 'issue', detail.issue.id, project.id)
-  const [options, issues, estimates, cycles, modules, t] = await Promise.all([
+  const context = await loadWorkItem(workspaceSlug, workItem)
+  const { project, actor, detail } = context
+  await recordVisit(context, 'issue', detail.issue.id)
+  const [options, estimates, cycles, modules, t] = await Promise.all([
     loadProjectOptions(workspaceSlug, project.id),
-    loadProjectIssues(workspaceSlug, project.id),
     loadProjectEstimates(workspaceSlug, project.id, project.estimateId),
     project.cycleView ? loadProjectCycles(workspaceSlug, project.id) : undefined,
     project.moduleView ? loadProjectModules(workspaceSlug, project.id) : undefined,
@@ -45,6 +44,7 @@ export default async function WorkItemPage({ params }: PageProps<'/[workspaceSlu
       />
       <PageBody>
         <IssueDetail
+          key={detail.issue.id}
           mode='page'
           slug={workspaceSlug}
           project={{ id: project.id, name: project.name, identifier: project.identifier }}
@@ -60,7 +60,7 @@ export default async function WorkItemPage({ params }: PageProps<'/[workspaceSlu
           isAdmin={project.memberRole === EUserRole.ADMIN}
           currentUserId={actor.userId}
           data={detail}
-          projectIssues={issues}
+          projectIssues={detail.parentIssue ? [detail.parentIssue] : []}
         />
       </PageBody>
     </div>
