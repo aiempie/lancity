@@ -6,15 +6,26 @@ import { pagePermissions } from '@/lib/page/permissions'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
+import { titledMetadata } from '@/lib/metadata'
 import { firstParam, idParamSchema } from '@/types/common/schema'
 import {
   loadCurrentUser,
   loadLinkablePages,
   loadPage,
   loadPageBacklinks,
+  loadPageMetadata,
   loadProjectOptions
 } from '@/server/web/context'
 import { EUserRole } from '@/types/permission/schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/projects/[projectId]/pages/[pageId]'>) {
+  const { workspaceSlug, projectId, pageId } = await params
+  const [{ projectName, pageName }, t] = await Promise.all([
+    loadPageMetadata(workspaceSlug, projectId, pageId),
+    getTranslations('page')
+  ])
+  return titledMetadata(pageName || t('untitled'), projectName)
+}
 
 export default async function ProjectPagePage({
   params,

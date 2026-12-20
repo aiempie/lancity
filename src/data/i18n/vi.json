@@ -396,6 +396,9 @@
     "notFoundBody": "Trang không tồn tại hoặc bạn không có quyền xem.",
     "goHome": "Về trang chủ"
   },
+  "metadata": {
+    "description": "Quản lý công việc, dự án và trang tài liệu cùng nhóm."
+  },
   "shell": {
     "projects": "Dự án",
     "favorites": "Yêu thích",
@@ -456,6 +459,7 @@
     "scopeJoined": "Đã tham gia",
     "scopeFavorites": "Yêu thích",
     "archives": "Đã lưu trữ",
+    "archivedTitle": "Dự án đã lưu trữ",
     "empty": "Chưa có dự án nào",
     "emptyDescription": "Tạo dự án để bắt đầu quản lý công việc và trang tài liệu.",
     "noMatch": "Không có dự án phù hợp",

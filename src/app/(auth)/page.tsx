@@ -1,5 +1,8 @@
 import { redirect } from 'next/navigation'
 import { resolveHomePath } from '@/server/web/context'
+import { pageMetadata } from '@/lib/metadata'
+
+export const generateMetadata = () => pageMetadata('home.title')
 
 /**
  * Root page: signed-in users go to their workspace (or invitations / onboarding).

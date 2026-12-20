@@ -1,9 +1,16 @@
 import { getTranslations } from 'next-intl/server'
 import { NotificationInbox } from '@/components/notification/notification-inbox'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
+import { titledMetadata } from '@/lib/metadata'
 import { loadNotifications, loadUnreadNotificationCounts, loadWorkspace } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
 import { NOTIFICATION_TYPES, type NotificationFilters, type NotificationType } from '@/types/issue/view-schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/notifications'>) {
+  const { workspaceSlug } = await params
+  const [{ workspace }, t] = await Promise.all([loadWorkspace(workspaceSlug), getTranslations('notification')])
+  return titledMetadata(t('title'), workspace.name)
+}
 
 /** Inbox filters from the query string; unknown values are ignored. */
 function parseFilters(query: Record<string, string | string[] | undefined>): NotificationFilters {

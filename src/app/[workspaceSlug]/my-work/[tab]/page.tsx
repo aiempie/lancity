@@ -5,6 +5,7 @@ import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { resolveTimeZone } from '@/data/i18n/config'
 import { getDb } from '@/db/client'
 import { dayIn } from '@/lib/issue/my-work'
+import { titledMetadata } from '@/lib/metadata'
 import { getMyWorkCounts, getMyWorkOverview, myWorkIssueFilters } from '@/server/view/my-work'
 import {
   loadCurrentUser,
@@ -23,6 +24,13 @@ import {
   type MyWorkCompletionFilter,
   type MyWorkTab
 } from '@/types/workspace/schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/my-work/[tab]'>) {
+  const { workspaceSlug, tab } = await params
+  if (!(MY_WORK_TABS as readonly string[]).includes(tab)) notFound()
+  const [{ workspace }, t] = await Promise.all([loadWorkspace(workspaceSlug), getTranslations('myWork')])
+  return titledMetadata(t('title'), workspace.name)
+}
 
 /**
  * "Your work" page: a summary of the work items assigned to and created by the user, the assigned, created and

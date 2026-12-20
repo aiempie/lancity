@@ -232,7 +232,7 @@ export function PromptInput({
 
   return (
     // A container, so the menus fold to icons when the chat is narrow (also beside the document panel).
-    <div className='@container/prompt mx-auto w-full max-w-3xl px-4 pb-4'>
+    <div className='@container/prompt mx-auto w-full max-w-4xl px-4 pb-4'>
       <form
         ref={form}
         onSubmit={submit}
@@ -280,7 +280,13 @@ export function PromptInput({
             ))}
           </ul>
         )}
-        <InputGroup className={cn(dragging && 'ring-3 ring-ring/50')}>
+        <InputGroup
+          className={cn(
+            'has-disabled:bg-transparent has-disabled:opacity-100 dark:has-disabled:bg-input/30',
+            'has-[textarea:disabled]:bg-input/50 has-[textarea:disabled]:opacity-50 dark:has-[textarea:disabled]:bg-input/80',
+            dragging && 'ring-3 ring-ring/50'
+          )}
+        >
           {attachments.length > 0 && (
             <InputGroupAddon align='block-start' className='flex-wrap gap-1.5'>
               {attachments.map(item => (

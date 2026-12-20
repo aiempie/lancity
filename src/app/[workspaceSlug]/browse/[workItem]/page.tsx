@@ -3,15 +3,23 @@ import { IssueDetail } from '@/components/issue/issue-detail'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
+import { titledMetadata } from '@/lib/metadata'
 import {
   loadProjectCycles,
   loadProjectModules,
   loadProjectEstimates,
   loadProjectOptions,
   loadWorkItem,
+  loadWorkItemMetadata,
   recordVisit
 } from '@/server/web/context'
 import { EUserRole } from '@/types/permission/schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/browse/[workItem]'>) {
+  const { workspaceSlug, workItem } = await params
+  const item = await loadWorkItemMetadata(workspaceSlug, workItem)
+  return titledMetadata(`${item.identifier}-${item.sequenceId} ${item.name}`, item.projectName)
+}
 
 export default async function WorkItemPage({ params }: PageProps<'/[workspaceSlug]/browse/[workItem]'>) {
   const { workspaceSlug, workItem } = await params

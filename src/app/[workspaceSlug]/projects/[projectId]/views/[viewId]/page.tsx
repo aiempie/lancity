@@ -6,6 +6,7 @@ import { IssueLayoutView, IssueViewControls } from '@/components/issue/view-cont
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
+import { titledMetadata } from '@/lib/metadata'
 import {
   loadIssueDetail,
   loadProjectCycles,
@@ -17,6 +18,12 @@ import {
 } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
 import { EUserRole } from '@/types/permission/schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/projects/[projectId]/views/[viewId]'>) {
+  const { workspaceSlug, projectId, viewId } = await params
+  const { project, view } = await loadProjectView(workspaceSlug, projectId, viewId)
+  return titledMetadata(view.name, project.name)
+}
 
 /** A saved view: the project's issue layouts with the view's filters and display settings. */
 export default async function ViewPage({

@@ -4,9 +4,18 @@ import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
 import { parseAnalyticsFilters } from '@/lib/analytics/chart'
+import { titledMetadata } from '@/lib/metadata'
 import { loadJoinedProject, loadProjectAnalytics } from '@/server/web/context'
 
 /** Project analytics page: shows the work items analytics for a single project. Guests get a 404. */
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/projects/[projectId]/analytics'>) {
+  const { workspaceSlug, projectId } = await params
+  const [{ project }, t] = await Promise.all([
+    loadJoinedProject(workspaceSlug, projectId),
+    getTranslations('analytics')
+  ])
+  return titledMetadata(t('title'), project.name)
+}
 export default async function ProjectAnalyticsPage({
   params,
   searchParams

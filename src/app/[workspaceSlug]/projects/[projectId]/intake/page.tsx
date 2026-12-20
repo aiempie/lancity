@@ -3,9 +3,22 @@ import { IntakeScreen } from '@/components/intake/intake-screen'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
-import { loadIntakeDetail, loadProjectIntake, loadProjectIssues, loadProjectOptions } from '@/server/web/context'
+import { titledMetadata } from '@/lib/metadata'
+import {
+  loadIntakeDetail,
+  loadJoinedProject,
+  loadProjectIntake,
+  loadProjectIssues,
+  loadProjectOptions
+} from '@/server/web/context'
 import { firstParam } from '@/types/common/schema'
 import { EUserRole } from '@/types/permission/schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/projects/[projectId]/intake'>) {
+  const { workspaceSlug, projectId } = await params
+  const [{ project }, t] = await Promise.all([loadJoinedProject(workspaceSlug, projectId), getTranslations('shell')])
+  return titledMetadata(t('intake'), project.name)
+}
 
 export default async function IntakePage({
   params,

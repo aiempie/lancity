@@ -716,6 +716,27 @@ export const loadIssueDetail = cache(
   }
 )
 
+/** The name and readable id of a work item, for the page metadata. */
+export const loadWorkItemMetadata = cache(async (slug: string, rawIdentifier: string) => {
+  const parsed = workItemIdentifierSchema.safeParse(decodeURIComponent(rawIdentifier))
+  if (!parsed.success) notFound()
+  const project = (await loadSidebarProjects(slug)).find(
+    item => item.identifier.toLowerCase() === parsed.data.projectIdentifier.toLowerCase()
+  )
+  if (!project) notFound()
+  const context = await loadJoinedProject(slug, String(project.id))
+  const [row] = await getDb().all<{ name: string; sequenceId: number }>(
+    sql`select name, sequence_id as "sequenceId" from issues where project_id = ${project.id} and sequence_id = ${parsed.data.sequenceId} and deleted_at is null limit 1`
+  )
+  if (!row) notFound()
+  return {
+    projectName: context.project.name,
+    identifier: context.project.identifier,
+    sequenceId: row.sequenceId,
+    name: row.name
+  }
+})
+
 /** `/:slug/browse/PROJ-12`: resolve the readable id to the project and issue, or show the not-found page. */
 export async function loadWorkItem(slug: string, rawIdentifier: string) {
   const parsed = workItemIdentifierSchema.safeParse(decodeURIComponent(rawIdentifier))
@@ -778,6 +799,20 @@ export async function loadPage(slug: string, rawProjectId: string, rawPageId: st
   )
   return { ...context, page: toPageItem(row as unknown as Record<string, unknown>) }
 }
+
+/** The project and page names for the page metadata, without recording a visit. */
+export const loadPageMetadata = cache(async (slug: string, rawProjectId: string, rawPageId: string) => {
+  const context = await loadJoinedProject(slug, rawProjectId)
+  const pageId = idParamSchema.safeParse(rawPageId)
+  if (!pageId.success) notFound()
+  const row = await getPage(getDb(), context.actor, slug, context.project.id, pageId.data).catch(
+    notFoundOnServiceError
+  )
+  return {
+    projectName: context.project.name,
+    pageName: toPageItem(row as unknown as Record<string, unknown>).name
+  }
+})
 
 /** Estimate systems of the project; `active` is the one the project uses (upstream allows one at a time). */
 export const loadProjectEstimates = cache(async (slug: string, projectId: number, activeId: number | null) => {

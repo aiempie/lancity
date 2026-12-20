@@ -4,6 +4,7 @@ import { CycleList } from '@/components/cycle/cycle-list'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
+import { titledMetadata } from '@/lib/metadata'
 import {
   loadCycleAnalytics,
   loadCyclePriorityIssues,
@@ -13,6 +14,12 @@ import {
 } from '@/server/web/context'
 import { firstParam } from '@/types/common/schema'
 import { EUserRole } from '@/types/permission/schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/projects/[projectId]/cycles'>) {
+  const { workspaceSlug, projectId } = await params
+  const [{ project }, t] = await Promise.all([loadJoinedProject(workspaceSlug, projectId), getTranslations('shell')])
+  return titledMetadata(t('cycles'), project.name)
+}
 
 export default async function CyclesPage({
   params,

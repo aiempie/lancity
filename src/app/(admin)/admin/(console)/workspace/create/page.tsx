@@ -4,6 +4,9 @@ import { AdminPage } from '@/components/admin/admin-page'
 import { linkto } from '@/data/linkto'
 import { getEnv } from '@/server/common/env'
 import { loadInstanceAdmin } from '@/server/web/context'
+import { pageMetadata } from '@/lib/metadata'
+
+export const generateMetadata = () => pageMetadata('admin.workspace.createTitle')
 
 /** `/admin/workspace/create`: an instance admin creates a workspace and becomes its owner. */
 export default async function AdminCreateWorkspacePage() {

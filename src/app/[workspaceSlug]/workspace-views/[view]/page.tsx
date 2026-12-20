@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import { WorkspaceViews } from '@/components/view/workspace-views'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
+import { titledMetadata } from '@/lib/metadata'
 import {
   loadSidebarProjects,
   loadWorkspace,
@@ -13,6 +14,19 @@ import {
 } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
 import { WORKSPACE_DEFAULT_VIEWS, type WorkspaceDefaultView } from '@/types/issue/view-schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/workspace-views/[view]'>) {
+  const { workspaceSlug, view: key } = await params
+  const builtIn = (WORKSPACE_DEFAULT_VIEWS as readonly string[]).includes(key)
+  const savedId = builtIn ? null : idParamSchema.safeParse(key)
+  if (savedId && !savedId.success) notFound()
+  const [{ workspace }, t, saved] = await Promise.all([
+    loadWorkspace(workspaceSlug),
+    getTranslations('view'),
+    savedId?.success ? loadWorkspaceView(workspaceSlug, savedId.data) : null
+  ])
+  return titledMetadata(saved?.view.name ?? t('workspaceTitle'), workspace.name)
+}
 
 /** Query parameters for a set of stored filters: `priority=high,urgent`. */
 function toParams(filters: Record<string, string[] | null>) {

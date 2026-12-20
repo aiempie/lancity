@@ -2,8 +2,15 @@ import { getTranslations } from 'next-intl/server'
 import { AdminPage } from '@/components/admin/admin-page'
 import { AdminAiMcpServerForm } from '@/components/admin/ai/mcp'
 import { linkto } from '@/data/linkto'
+import { titledMetadata } from '@/lib/metadata'
 import { loadAdminAiMcpServer } from '@/server/web/context'
 import { AI_MCP_PRESET_IDS } from '@/types/ai/schema'
+
+export async function generateMetadata({ params }: { params: Promise<{ serverId: string }> }) {
+  const { serverId } = await params
+  const [data, t] = await Promise.all([loadAdminAiMcpServer(serverId), getTranslations()])
+  return titledMetadata(data?.server.name ?? t('ai.mcp.addTitle'))
+}
 
 /**
  * `/admin/ai/mcp/:serverId` (`new` to create, `?preset=github` to start from a preset): one MCP server's connection,

@@ -2,6 +2,9 @@ import { getTranslations } from 'next-intl/server'
 import { AdminAiProviders } from '@/components/admin/ai/providers'
 import { AdminPage } from '@/components/admin/admin-page'
 import { loadAdminAiProviders } from '@/server/web/context'
+import { pageMetadata } from '@/lib/metadata'
+
+export const generateMetadata = () => pageMetadata('ai.providers.title')
 
 /** `/admin/ai/providers`: AI provider accounts. */
 export default async function AdminAiProvidersPage() {

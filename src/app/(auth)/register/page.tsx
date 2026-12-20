@@ -4,6 +4,9 @@ import { getDb } from '@/db/client'
 import { loadAuthPageSettings } from '@/server/identity/settings'
 import { enabledProviders, isGoogleEnabled } from '@/lib/auth/auth'
 import { loadInstanceName } from '@/server/web/context'
+import { pageMetadata } from '@/lib/metadata'
+
+export const generateMetadata = () => pageMetadata('auth.register')
 
 export default async function RegisterPage() {
   await headers()

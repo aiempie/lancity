@@ -1,6 +1,17 @@
+import { getTranslations } from 'next-intl/server'
 import { ProjectGeneralForm } from '@/components/project/settings/general-form'
+import { titledMetadata } from '@/lib/metadata'
 import { loadJoinedProject, loadProjectMemberOptions } from '@/server/web/context'
 import { EUserRole } from '@/types/permission/schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/settings/projects/[projectId]'>) {
+  const { workspaceSlug, projectId } = await params
+  const [{ project }, t] = await Promise.all([
+    loadJoinedProject(workspaceSlug, projectId),
+    getTranslations('projectSettings')
+  ])
+  return titledMetadata(t('title'), project.name)
+}
 
 export default async function GeneralSettingsPage({
   params

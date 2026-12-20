@@ -396,6 +396,9 @@
     "notFoundBody": "ページが存在しないか、閲覧する権限がありません。",
     "goHome": "ホームへ"
   },
+  "metadata": {
+    "description": "チームで作業、プロジェクト、共同ページを管理します。"
+  },
   "shell": {
     "projects": "プロジェクト",
     "favorites": "お気に入り",
@@ -456,6 +459,7 @@
     "scopeJoined": "参加中",
     "scopeFavorites": "お気に入り",
     "archives": "アーカイブ",
+    "archivedTitle": "アーカイブ済みプロジェクト",
     "empty": "プロジェクトはまだありません",
     "emptyDescription": "プロジェクトを作成して、作業項目とページの管理を始めましょう。",
     "noMatch": "一致するプロジェクトはありません",

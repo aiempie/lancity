@@ -382,7 +382,7 @@ export function ChatConversation({
             ) : (
               <MessageScroller>
                 <MessageScrollerViewport>
-                  <MessageScrollerContent aria-busy={busy} className='mx-auto w-full max-w-3xl gap-6 px-4 py-6'>
+                  <MessageScrollerContent aria-busy={busy} className='mx-auto w-full max-w-4xl gap-6 px-4 py-6'>
                     {messages.map((message, index) => (
                       <MessageScrollerItem
                         key={message.id}
@@ -458,7 +458,7 @@ export function ChatConversation({
             )}
           </div>
           {voiceMode && (
-            <div className='mx-auto flex w-full max-w-3xl items-center gap-2 px-4 pb-2 text-sm' role='status'>
+            <div className='mx-auto flex w-full max-w-4xl items-center gap-2 px-4 pb-2 text-sm' role='status'>
               <WaveformIcon className='size-4 animate-pulse text-primary' />
               <span className='text-muted-foreground'>
                 {voice.listening ? t('voice.listening') : speaking ? t('voice.reading') : t('voice.waiting')}
@@ -469,7 +469,7 @@ export function ChatConversation({
             </div>
           )}
           {queued.length > 0 && (
-            <ul className='mx-auto w-full max-w-3xl space-y-1 px-4 pb-2' aria-label={t('queue.label')}>
+            <ul className='mx-auto w-full max-w-4xl space-y-1 px-4 pb-2' aria-label={t('queue.label')}>
               {queued.map(message => (
                 <li
                   key={message.id}

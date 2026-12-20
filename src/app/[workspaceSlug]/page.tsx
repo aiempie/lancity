@@ -1,6 +1,7 @@
 import { getFormatter, getTranslations } from 'next-intl/server'
 import { HomeScreen, ManageWidgets } from '@/components/home/home-screen'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
+import { titledMetadata } from '@/lib/metadata'
 import {
   loadCurrentUser,
   loadHomePreferences,
@@ -9,6 +10,12 @@ import {
   loadStickies,
   loadWorkspace
 } from '@/server/web/context'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]'>) {
+  const { workspaceSlug } = await params
+  const { workspace } = await loadWorkspace(workspaceSlug)
+  return titledMetadata(workspace.name)
+}
 
 /** The hour in the user's time zone; an unknown zone falls back to UTC. */
 function hourIn(timeZone: string, now: Date) {

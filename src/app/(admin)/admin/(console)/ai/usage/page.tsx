@@ -2,6 +2,9 @@ import { getTranslations } from 'next-intl/server'
 import { AdminAiUsage } from '@/components/admin/ai/usage'
 import { AdminPage } from '@/components/admin/admin-page'
 import { loadAdminAiUsage } from '@/server/web/context'
+import { pageMetadata } from '@/lib/metadata'
+
+export const generateMetadata = () => pageMetadata('ai.usage.title')
 
 /** `/admin/ai/usage?period=YYYY-MM`: AI cost per workspace and agent in a month. */
 export default async function AdminAiUsagePage({

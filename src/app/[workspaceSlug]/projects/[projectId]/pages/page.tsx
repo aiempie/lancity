@@ -3,10 +3,17 @@ import { PageList } from '@/components/page/page-list'
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
+import { titledMetadata } from '@/lib/metadata'
 import { loadJoinedProject, loadProjectOptions, loadProjectPages } from '@/server/web/context'
 import { firstParam } from '@/types/common/schema'
 import type { PageTab } from '@/types/content/schema'
 import { EUserRole } from '@/types/permission/schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/projects/[projectId]/pages'>) {
+  const { workspaceSlug, projectId } = await params
+  const [{ project }, t] = await Promise.all([loadJoinedProject(workspaceSlug, projectId), getTranslations('shell')])
+  return titledMetadata(t('pages'), project.name)
+}
 
 export default async function PagesPage({
   params,

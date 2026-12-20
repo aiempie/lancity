@@ -6,6 +6,9 @@ import { getProjectJoin } from '@/server/project/invite'
 import { requireWebActor } from '@/server/web/context'
 import { listPendingWorkspaceInvitations } from '@/server/workspace/invite'
 import { firstParam, idParamSchema } from '@/types/common/schema'
+import { pageMetadata } from '@/lib/metadata'
+
+export const generateMetadata = () => pageMetadata('invitation.title')
 
 /**
  * `/invitations` page: displays workspace invitations sent to the user's email. Project invitation emails also

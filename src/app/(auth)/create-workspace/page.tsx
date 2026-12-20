@@ -3,6 +3,9 @@ import { CreateWorkspaceForm } from '@/components/workspace/create-workspace-for
 import { Link } from '@/components/ui/custom/link'
 import { linkto } from '@/data/linkto'
 import { loadWorkspaces } from '@/server/web/context'
+import { pageMetadata } from '@/lib/metadata'
+
+export const generateMetadata = () => pageMetadata('workspace.createTitle')
 
 export default async function CreateWorkspacePage() {
   const [t, workspaces] = await Promise.all([getTranslations('workspace'), loadWorkspaces()])

@@ -10,7 +10,7 @@ export async function generateMetadata({ params }: PageProps<'/artifact/[token]'
   const { token } = await params
   const result = await loadSharedDocument(token)
   return {
-    title: result.status === 'ok' ? `${result.document.title} · Lancity` : 'Lancity',
+    title: result.status === 'ok' && result.document.title ? result.document.title : { absolute: 'Lancity' },
     robots: { index: false, follow: false },
     referrer: 'no-referrer'
   }

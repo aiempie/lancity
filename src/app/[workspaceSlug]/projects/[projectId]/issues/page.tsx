@@ -8,6 +8,7 @@ import { ProjectLogo } from '@/components/workspace/logos'
 import { buttonVariants } from '@/components/ui/button'
 import { Link } from '@/components/ui/custom/link'
 import { linkto } from '@/data/linkto'
+import { titledMetadata } from '@/lib/metadata'
 import {
   loadIssueDetail,
   loadIssueView,
@@ -21,6 +22,12 @@ import {
 } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
 import { EUserRole } from '@/types/permission/schema'
+
+export async function generateMetadata({ params }: PageProps<'/[workspaceSlug]/projects/[projectId]/issues'>) {
+  const { workspaceSlug, projectId } = await params
+  const [{ project }, t] = await Promise.all([loadJoinedProject(workspaceSlug, projectId), getTranslations('shell')])
+  return titledMetadata(t('workItems'), project.name)
+}
 
 export default async function IssuesPage({
   params,

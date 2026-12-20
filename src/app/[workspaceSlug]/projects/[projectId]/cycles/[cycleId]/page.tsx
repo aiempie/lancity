@@ -8,6 +8,7 @@ import { IssueLayoutView, IssueViewControls } from '@/components/issue/view-cont
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
+import { titledMetadata } from '@/lib/metadata'
 import {
   loadCycle,
   loadCycleAnalytics,
@@ -21,6 +22,14 @@ import {
 } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
 import { EUserRole } from '@/types/permission/schema'
+
+export async function generateMetadata({
+  params
+}: PageProps<'/[workspaceSlug]/projects/[projectId]/cycles/[cycleId]'>) {
+  const { workspaceSlug, projectId, cycleId } = await params
+  const { project, cycle } = await loadCycle(workspaceSlug, projectId, cycleId)
+  return titledMetadata(cycle.name, project.name)
+}
 
 /** A cycle: the project's issue layouts limited to the cycle's work items, with the cycle's own display settings. */
 export default async function CyclePage({

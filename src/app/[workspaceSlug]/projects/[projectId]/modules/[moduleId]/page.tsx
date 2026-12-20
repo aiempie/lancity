@@ -8,6 +8,7 @@ import { IssueLayoutView, IssueViewControls } from '@/components/issue/view-cont
 import { PageBody, PageHeader } from '@/components/workspace/page-header'
 import { ProjectLogo } from '@/components/workspace/logos'
 import { linkto } from '@/data/linkto'
+import { titledMetadata } from '@/lib/metadata'
 import {
   loadModule,
   loadModuleDetail,
@@ -21,6 +22,14 @@ import {
 } from '@/server/web/context'
 import { firstParam, idParamSchema } from '@/types/common/schema'
 import { EUserRole } from '@/types/permission/schema'
+
+export async function generateMetadata({
+  params
+}: PageProps<'/[workspaceSlug]/projects/[projectId]/modules/[moduleId]'>) {
+  const { workspaceSlug, projectId, moduleId } = await params
+  const { project, module } = await loadModule(workspaceSlug, projectId, moduleId)
+  return titledMetadata(module.name, project.name)
+}
 
 /** A module: the project's issue layouts limited to the module's work items, with the module's own display settings. */
 export default async function ModulePage({

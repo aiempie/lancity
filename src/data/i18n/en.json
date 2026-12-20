@@ -396,6 +396,9 @@
     "notFoundBody": "The page doesn't exist or you don't have access to it.",
     "goHome": "Go to home"
   },
+  "metadata": {
+    "description": "Manage work, projects, and collaborative pages with your team."
+  },
   "shell": {
     "projects": "Projects",
     "favorites": "Favorites",
@@ -456,6 +459,7 @@
     "scopeJoined": "Joined",
     "scopeFavorites": "Favorites",
     "archives": "Archives",
+    "archivedTitle": "Archived projects",
     "empty": "No projects yet",
     "emptyDescription": "Create a project to start tracking work items and pages.",
     "noMatch": "No matching projects",

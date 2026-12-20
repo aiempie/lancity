@@ -4,6 +4,9 @@ import { enabledProviders, isGoogleEnabled } from '@/lib/auth/auth'
 import { getDb } from '@/db/client'
 import { loadAuthPageSettings } from '@/server/identity/settings'
 import { loadInstanceName } from '@/server/web/context'
+import { pageMetadata } from '@/lib/metadata'
+
+export const generateMetadata = () => pageMetadata('auth.login')
 
 export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
   const { error, token, forgot } = await searchParams
