@@ -266,7 +266,7 @@ export function DescriptionVersions({
               </DialogDescription>
             )}
           </DialogHeader>
-          <div className='min-h-40 overflow-y-auto rounded-lg border bg-card px-3 py-2'>
+          <div className='scrollbar-sm min-h-40 overflow-y-auto rounded-lg border bg-card px-3 py-2'>
             {current && html[current.id] !== undefined ? (
               <IssueTextEditor
                 key={current.id}

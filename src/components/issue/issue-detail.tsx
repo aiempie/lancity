@@ -342,8 +342,8 @@ export function IssueDetail(props: IssueDetailProps) {
         className={cn(
           'min-h-0 flex-1',
           mode === 'page'
-            ? 'flex flex-col gap-8 overflow-y-auto p-4 md:p-8 lg:flex-row lg:items-start'
-            : 'overflow-y-auto',
+            ? 'scrollbar-sm flex flex-col gap-8 overflow-y-auto p-4 md:p-8 lg:flex-row lg:items-start'
+            : 'scrollbar-sm overflow-y-auto',
           peekMode === 'full-screen' && 'flex overflow-hidden'
         )}
       >
@@ -355,8 +355,8 @@ export function IssueDetail(props: IssueDetailProps) {
         ) : columns ? (
           // Full-screen peek: content on the left, a 400px properties column on the right.
           <>
-            <div className='min-w-0 flex-1 overflow-y-auto p-4 py-5'>{main}</div>
-            <div className='w-[400px] shrink-0 overflow-y-auto border-l p-4 py-5'>{sidebar}</div>
+            <div className='scrollbar-sm min-w-0 flex-1 overflow-y-auto p-4 py-5'>{main}</div>
+            <div className='scrollbar-sm w-[400px] shrink-0 overflow-y-auto border-l p-4 py-5'>{sidebar}</div>
           </>
         ) : (
           <div className='space-y-6 p-4'>{main}</div>

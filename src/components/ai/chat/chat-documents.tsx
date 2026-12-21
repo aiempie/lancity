@@ -359,7 +359,7 @@ export function DocumentPanel({
           }
         />
       ) : (
-        <div className='min-h-0 flex-1 overflow-y-auto px-5 py-4'>
+        <div className='scrollbar-sm min-h-0 flex-1 overflow-y-auto px-5 py-4'>
           <AiMarkdown text={asMarkdown(view)} />
         </div>
       )}

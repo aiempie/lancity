@@ -65,7 +65,9 @@ export function Confirmation({
           {t('approve')}
         </Button>
       </ItemActions>
-      <pre className='max-h-48 w-full overflow-auto rounded-md bg-muted p-2 text-xs'>{json(part.input)}</pre>
+      <pre className='scrollbar-sm max-h-48 w-full overflow-auto rounded-md bg-muted p-2 text-xs'>
+        {json(part.input)}
+      </pre>
     </Item>
   )
 }
@@ -102,9 +104,11 @@ export function ToolStep({ part, streaming }: { part: ToolPartView; streaming: b
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent className='space-y-2'>
         <p className='text-xs font-medium'>{t('toolInput')}</p>
-        <pre className='max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs text-foreground'>{json(part.input)}</pre>
+        <pre className='scrollbar-sm max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs text-foreground'>
+          {json(part.input)}
+        </pre>
         <p className='text-xs font-medium'>{t('toolOutput')}</p>
-        <pre className='max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs text-foreground'>
+        <pre className='scrollbar-sm max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs text-foreground'>
           {failed ? part.errorText : json(part.output)}
         </pre>
       </TraceCollapsibleContent>

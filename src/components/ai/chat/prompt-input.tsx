@@ -255,7 +255,7 @@ export function PromptInput({
             id={listId}
             role='listbox'
             aria-label={t('commands.label')}
-            className='absolute inset-x-0 bottom-full z-10 mb-2 max-h-64 overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10'
+            className='scrollbar-sm absolute inset-x-0 bottom-full z-10 mb-2 max-h-64 overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10'
           >
             {matches.map(item => (
               <li

@@ -159,7 +159,10 @@ export function AiChatHistory(props: HistoryProps) {
       )}
     >
       {/* A fixed width, so the list does not reflow while it slides. */}
-      <nav aria-label={t('history')} className='flex h-full w-64 flex-col gap-4 overflow-y-auto border-r p-2'>
+      <nav
+        aria-label={t('history')}
+        className='scrollbar-sm flex h-full w-64 flex-col gap-4 overflow-y-auto border-r p-2'
+      >
         <HistoryList {...props} />
       </nav>
     </div>
@@ -182,7 +185,7 @@ export function AiChatHistoryButton(props: HistoryProps) {
         <SheetHeader className='border-b'>
           <SheetTitle>{t('history')}</SheetTitle>
         </SheetHeader>
-        <nav aria-label={t('history')} className='flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2'>
+        <nav aria-label={t('history')} className='scrollbar-sm flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2'>
           <HistoryList {...props} onPick={() => setOpenOn(null)} />
         </nav>
       </SheetContent>

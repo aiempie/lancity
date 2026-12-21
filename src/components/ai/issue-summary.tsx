@@ -139,7 +139,7 @@ function SummaryDialog({
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('askHint')}</DialogDescription>
         </DialogHeader>
-        <div className='-mx-4 min-h-0 space-y-4 overflow-y-auto px-4 pb-2'>
+        <div className='scrollbar-sm -mx-4 min-h-0 space-y-4 overflow-y-auto px-4 pb-2'>
           {summary ? (
             <AiMarkdown text={summary} />
           ) : (
