@@ -40,7 +40,7 @@ export const MAX_VAULT_PASSKEYS = 10
 /** Longest ciphertext of one sticky: 100 000 characters of HTML, padded and base64 encoded, with room to spare. */
 export const MAX_STICKY_CIPHERTEXT = 400_000
 /** Shortest note password. */
-export const MIN_NOTE_PASSWORD = 12
+export const MIN_NOTE_PASSWORD = 8
 
 export const vaultCreateSchema = z
   .object({ kdf: vaultKdfSchema, wrappedDek: wrappedKey, recoveryDek: wrappedKey })

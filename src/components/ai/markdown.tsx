@@ -51,7 +51,7 @@ function createMarkdown(withMath: MathPlugin | null) {
       ? hljs!.highlight(token.content, { language, ignoreIllegals: true }).value
       : markdown.utils.escapeHtml(token.content)
     const label = markdown.utils.escapeHtml(env.copyLabel)
-    return `<div class="ai-code"><div class="ai-code-header"><span>${markdown.utils.escapeHtml(language || 'text')}</span><button type="button" data-copy-code aria-label="${label}" title="${label}">${COPY_ICON}</button></div><pre><code class="hljs${known ? ` language-${language}` : ''}">${code}</code></pre></div>`
+    return `<div class="ai-code"><div class="ai-code-header"><span>${markdown.utils.escapeHtml(language || 'text')}</span><button type="button" data-copy-code aria-label="${label}" title="${label}">${COPY_ICON}</button></div><pre class="scrollbar-sm"><code class="hljs${known ? ` language-${language}` : ''}">${code}</code></pre></div>`
   }
   if (withMath)
     markdown.use(withMath.plugin, {

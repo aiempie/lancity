@@ -102,6 +102,10 @@ const HistoryShown = createContext<{ open: boolean; setOpen: (open: boolean) => 
   open: true,
   setOpen: () => undefined
 })
+const DeletedChats = createContext<{ ids: Set<number>; remove: (ids: number[]) => void }>({
+  ids: new Set(),
+  remove: () => undefined
+})
 
 /**
  * Keeps whether the chat history shows, in a cookie like the sidebar's, so the page renders it as it was left and
@@ -109,11 +113,17 @@ const HistoryShown = createContext<{ open: boolean; setOpen: (open: boolean) => 
  */
 export function AiChatHistoryProvider({ defaultOpen, children }: { defaultOpen: boolean; children: ReactNode }) {
   const [open, setOpenState] = useState(defaultOpen)
+  const [ids, setIds] = useState<Set<number>>(new Set())
+  const remove = (deleted: number[]) => setIds(current => new Set([...current, ...deleted]))
   const setOpen = (next: boolean) => {
     setOpenState(next)
     document.cookie = `${AI_CHAT_HISTORY_COOKIE}=${next}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`
   }
-  return <HistoryShown value={{ open, setOpen }}>{children}</HistoryShown>
+  return (
+    <HistoryShown value={{ open, setOpen }}>
+      <DeletedChats value={{ ids, remove }}>{children}</DeletedChats>
+    </HistoryShown>
+  )
 }
 
 /** Wide screens: hide or show the chat history beside the chat, like the sidebar toggle. */
@@ -203,6 +213,7 @@ function HistoryList({ slug, page, projects, onPick }: HistoryProps & { onPick?:
   const router = useRouter()
   const pathname = usePathname()
   const { run } = useServerAction()
+  const { ids: deletedIds, remove } = use(DeletedChats)
   const [renaming, setRenaming] = useState<AiChatListItem | null>(null)
   const [removing, setRemoving] = useState<AiChatListItem | null>(null)
   const [search, setSearch] = useState('')
@@ -219,7 +230,7 @@ function HistoryList({ slug, page, projects, onPick }: HistoryProps & { onPick?:
     return () => clearTimeout(timeout)
   }, [search])
   const older = useMoreChats(slug, '')
-  const pinned = page.pinned ?? []
+  const pinned = (page.pinned ?? []).filter(chat => !deletedIds.has(chat.id))
   // The newest page follows the server (a new chat moves to the top); older ones are added once.
   // A chat just opened (created or branched) is shown before the list is loaded again with it.
   const open = useOpenChat()
@@ -231,7 +242,7 @@ function HistoryList({ slug, page, projects, onPick }: HistoryProps & { onPick?:
       ? [open]
       : [])
   ]
-    .filter(chat => !pinned.some(item => item.id === chat.id))
+    .filter(chat => !deletedIds.has(chat.id) && !pinned.some(item => item.id === chat.id))
     .sort(newestFirst)
   const hasMore = older.hasMore ?? page.hasMore
 
@@ -257,6 +268,7 @@ function HistoryList({ slug, page, projects, onPick }: HistoryProps & { onPick?:
       () => bulkAiChatsAction({ workspaceSlug: slug, chatIds: [...selected], action, deleteShares }),
       count => {
         toast.success(action === 'archive' ? t('bulkArchived', { count }) : t('bulkDeleted', { count }))
+        if (action === 'delete' && count === selected.size) remove([...selected])
         const openId = [...selected].find(id => pathname === linkto.workspaceChat(slug, id))
         setSelected(null)
         setBulkDeleting(false)
@@ -272,9 +284,10 @@ function HistoryList({ slug, page, projects, onPick }: HistoryProps & { onPick?:
     selected: selected ?? undefined,
     onSelect: toggleSelected
   }
-  const item = (chat: AiChatListItem) => (
-    <ChatItem key={chat.id} slug={slug} chat={chat} onPick={onPick} actions={actions} />
-  )
+  const item = (chat: AiChatListItem) =>
+    deletedIds.has(chat.id) ? null : (
+      <ChatItem key={chat.id} slug={slug} chat={chat} onPick={onPick} actions={actions} />
+    )
   const byProject = projects
     .map(project => ({ project, chats: [...pinned, ...chats].filter(chat => chat.projectId === project.id) }))
     .filter(group => group.chats.length > 0)
@@ -418,6 +431,7 @@ function HistoryList({ slug, page, projects, onPick }: HistoryProps & { onPick?:
       <DeleteChat
         slug={slug}
         chat={removing}
+        onDeleted={id => remove([id])}
         onClose={() => {
           setRemoving(null)
           setVersion(value => value + 1)
@@ -609,7 +623,17 @@ function RenameDialog({ slug, chat, onClose }: { slug: string; chat: AiChatListI
   )
 }
 
-function DeleteChat({ slug, chat, onClose }: { slug: string; chat: AiChatListItem | null; onClose: () => void }) {
+function DeleteChat({
+  slug,
+  chat,
+  onClose,
+  onDeleted
+}: {
+  slug: string
+  chat: AiChatListItem | null
+  onClose: () => void
+  onDeleted: (id: number) => void
+}) {
   const t = useTranslations('ai.chat')
   const router = useRouter()
   const pathname = usePathname()
@@ -625,9 +649,11 @@ function DeleteChat({ slug, chat, onClose }: { slug: string; chat: AiChatListIte
         run(
           () => deleteAiChatAction(slug, chat.id, deleteShares),
           () => {
+            onDeleted(chat.id)
             onClose()
             toast.success(t('deleted'))
             if (pathname === linkto.workspaceChat(slug, chat.id)) router.push(linkto.workspaceChat(slug))
+            else router.refresh()
           }
         )
       }
