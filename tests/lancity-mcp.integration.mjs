@@ -110,11 +110,15 @@ test('MCP tools update Lancity tickets, isolate workspaces, and deduplicate conc
     const { tools } = await client.listTools()
     assert.deepEqual(tools.map(tool => tool.name).sort(), [
       'add_issue_comment',
+      'add_issue_relation',
       'create_issue',
       'get_issue',
       'list_issue_labels',
+      'list_issue_relations',
       'list_issue_states',
       'list_projects',
+      'list_sub_issues',
+      'remove_issue_relation',
       'search_issues',
       'update_issue'
     ])
@@ -205,6 +209,61 @@ test('MCP tools update Lancity tickets, isolate workspaces, and deduplicate conc
     assert.equal(detail.comments[0].id, comment.id)
     assert.match(detail.comments[0].bodyMarkdown, /Checked.*all.*cases/)
 
+    const childInput = { projectId: project.id, requestId: randomUUID(), name: 'Child', parentIssueKey: created.key }
+    const [child, childRetry] = await Promise.all([
+      execute('create_issue', childInput),
+      execute('create_issue', childInput, alternate)
+    ])
+    assert.equal(child.id, childRetry.id)
+    assert.equal((await execute('get_issue', { issueKey: child.key })).parentId, created.id)
+    assert.equal((await execute('get_issue', { issueKey: child.key })).parentKey, created.key)
+    assert.ok((await execute('list_sub_issues', { issueKey: created.key })).items.some(item => item.id === child.id))
+    await rejects('update_issue', { issueKey: created.key, parentIssueKey: child.key }, 'INVALID_PARENT')
+    await execute('update_issue', { issueKey: child.key, parentIssueKey: null })
+    assert.equal((await execute('get_issue', { issueKey: child.key })).parentId, null)
+    await execute('update_issue', { issueKey: child.key, parentIssueKey: created.key })
+    const relation = { issueKey: created.key, relatedIssueKey: child.key, relationType: 'blocking' }
+    await execute('add_issue_relation', relation)
+    await execute('add_issue_relation', relation)
+    assert.ok(
+      (await execute('list_issue_relations', { issueKey: created.key })).relations.blocking.some(
+        row => row.id === child.id && row.key === child.key
+      )
+    )
+    assert.ok(
+      (await execute('list_issue_relations', { issueKey: child.key })).relations.blocked_by.some(
+        row => row.id === created.id
+      )
+    )
+    await rejects('add_issue_relation', { ...relation, relationType: 'duplicate' }, 'RELATION_CONFLICT')
+    await rejects('add_issue_relation', { ...relation, relatedIssueKey: 'OUT-1' })
+    await execute('remove_issue_relation', { issueKey: created.key, relatedIssueKey: child.key })
+    assert.deepEqual((await execute('list_issue_relations', { issueKey: created.key })).relations.blocking, [])
+    const otherProject = await post(`/api/v1/workspaces/${slug}/projects`, {
+      name: 'Other project',
+      identifier: 'OTHER'
+    })
+    const otherIssue = await execute('create_issue', {
+      projectId: otherProject.id,
+      requestId: randomUUID(),
+      name: 'Related'
+    })
+    await rejects(
+      'create_issue',
+      { projectId: project.id, requestId: randomUUID(), name: 'Wrong parent', parentIssueKey: otherIssue.key },
+      'INVALID_PARENT'
+    )
+    await execute('add_issue_relation', {
+      issueKey: created.key,
+      relatedIssueKey: otherIssue.key,
+      relationType: 'relates_to'
+    })
+    assert.ok(
+      (await execute('list_issue_relations', { issueKey: created.key })).relations.relates_to.some(
+        row => row.key === otherIssue.key
+      )
+    )
+
     const issueRow = db
       .prepare('SELECT state_id, description_html, updated_by_id FROM issues WHERE id = ?')
       .get(created.id)
@@ -224,6 +283,9 @@ test('MCP tools update Lancity tickets, isolate workspaces, and deduplicate conc
     )
     assert.deepEqual((await execute('search_issues', { query: 'Findable' })).items, [])
     await rejects('get_issue', { issueKey: created.key })
+    await rejects('list_sub_issues', { issueKey: created.key })
+    await rejects('list_issue_relations', { issueKey: created.key })
+    await rejects('add_issue_relation', relation)
     await rejects('create_issue', input)
     await rejects('add_issue_comment', note)
 

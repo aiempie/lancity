@@ -221,6 +221,8 @@ Client cũng có thể gửi `Authorization: Bearer <api-token>`. Endpoint dùng
 
 Agent có thể tìm project và ticket, đọc trạng thái và nhãn, tạo ticket, sửa mô tả Markdown, đổi trạng thái, thêm hoặc gỡ nhãn và đăng bình luận. Với `create_issue` và `add_issue_comment`, dùng một `requestId` mới cho mỗi thao tác và giữ nguyên ID cùng nội dung khi gửi lại sau lỗi mạng. Với `update_issue`, gửi `expectedUpdatedAt` nhận từ `get_issue` để phát hiện ticket đã thay đổi sau lần đọc gần nhất.
 
+Để tạo công việc con, truyền `parentIssueKey` cho `create_issue`. Dùng `update_issue` với `parentIssueKey` để đổi công việc cha, hoặc `null` để bỏ công việc cha. `list_sub_issues` liệt kê các công việc con. Dùng `list_issue_relations`, `add_issue_relation` và `remove_issue_relation` để quản lý quan hệ giữa các ticket; `relationType` được hiểu theo chiều từ `issueKey` đến `relatedIssueKey`.
+
 Áp dụng các migration D1 mới trước khi triển khai Worker để bật cơ chế chống tạo ticket và bình luận trùng khi gửi lại.
 
 ## MCP tự thêm

@@ -14,6 +14,7 @@ import { containsFolded, searchValue } from '@/server/common/unicode'
 import { requireWorkspaceBySlug, visibleIssueSql } from '@/server/issue/access'
 import { collabIssue } from '@/server/issue/collab-access'
 import { createIssueComment, listIssueCommentsPage } from '@/server/issue/comment'
+import { createIssueRelations, listIssueRelations, removeIssueRelation } from '@/server/issue/relation'
 import { LIVE_ISSUES } from '@/server/issue/list'
 import { createIssue, updateIssue } from '@/server/issue/service'
 import { requireProjectAccess } from '@/server/project/permissions'
@@ -24,9 +25,13 @@ import {
   mcpCreateIssueSchema,
   mcpGetIssueSchema,
   mcpIssueKeySchema,
+  mcpListChildrenSchema,
   mcpListProjectsSchema,
   mcpListProjectValuesSchema,
   mcpSearchIssuesSchema,
+  mcpRelationCreateSchema,
+  mcpRelationListSchema,
+  mcpRelationTargetSchema,
   mcpUpdateIssueSchema,
   type LancityMcpContext,
   type McpIssueTarget
@@ -263,6 +268,15 @@ export function registerLancityTools(server: McpServer, context: LancityMcpConte
     true,
     async input => {
       const { issue, project } = await resolveIssue(context, input)
+      let parentKey: string | null = null
+      if (issue.parentId) {
+        try {
+          const parent = await resolveIssue(context, { projectId: project.id, issueId: issue.parentId })
+          parentKey = issueKey(project.identifier, parent.issue.sequenceId)
+        } catch (error) {
+          if (!(error instanceof ServiceError && (error.status === 403 || error.status === 404))) throw error
+        }
+      }
       const cursor = input.beforeComment
         ? { id: input.beforeComment.id, createdAt: new Date(input.beforeComment.createdAt) }
         : undefined
@@ -287,6 +301,8 @@ export function registerLancityTools(server: McpServer, context: LancityMcpConte
       const lastComment = comments.at(-1)
       return {
         ...issueResult(context, issue, project.identifier),
+        parentId: parentKey ? issue.parentId : null,
+        parentKey,
         descriptionMarkdown: description.text,
         descriptionTruncated: description.truncated,
         labelIds: linkedLabels.map(label => label.id),
@@ -351,8 +367,11 @@ export function registerLancityTools(server: McpServer, context: LancityMcpConte
     mcpCreateIssueSchema,
     false,
     async input => {
-      const { projectId, requestId, descriptionMarkdown, ...fields } = input
+      const { projectId, requestId, descriptionMarkdown, parentIssueKey, ...fields } = input
       const project = await requireProject(context, projectId, EUserRole.MEMBER)
+      const parent = parentIssueKey ? await resolveIssue(context, { issueKey: parentIssueKey }) : undefined
+      if (parent && parent.project.id !== projectId)
+        throw new ServiceError(400, 'INVALID_PARENT', 'Parent must be in the same project')
       const issue = await createIssue(
         db,
         actor,
@@ -360,6 +379,7 @@ export function registerLancityTools(server: McpServer, context: LancityMcpConte
         projectId,
         {
           ...fields,
+          ...(parent ? { parentId: parent.issue.id } : {}),
           descriptionHtml: descriptionMarkdown === undefined ? undefined : markdown.render(descriptionMarkdown)
         },
         undefined,
@@ -376,8 +396,20 @@ export function registerLancityTools(server: McpServer, context: LancityMcpConte
     mcpUpdateIssueSchema,
     false,
     async input => {
-      const { addLabelIds, removeLabelIds, expectedUpdatedAt, descriptionMarkdown, name, priority, stateId } = input
+      const {
+        addLabelIds,
+        removeLabelIds,
+        expectedUpdatedAt,
+        descriptionMarkdown,
+        name,
+        priority,
+        stateId,
+        parentIssueKey
+      } = input
       const { issue, project } = await resolveIssue(context, input)
+      const parent = parentIssueKey ? await resolveIssue(context, { issueKey: parentIssueKey }) : undefined
+      if (parent && parent.project.id !== project.id)
+        throw new ServiceError(400, 'INVALID_PARENT', 'Parent must be in the same project')
       const updated = await updateIssue(
         db,
         actor,
@@ -388,6 +420,7 @@ export function registerLancityTools(server: McpServer, context: LancityMcpConte
           ...(name === undefined ? {} : { name }),
           ...(priority === undefined ? {} : { priority }),
           ...(stateId === undefined ? {} : { stateId }),
+          ...(parentIssueKey === undefined ? {} : { parentId: parent?.issue.id ?? null }),
           ...(descriptionMarkdown === undefined
             ? {}
             : { descriptionHtml: markdown.render(descriptionMarkdown) || '<p></p>' })
@@ -400,6 +433,119 @@ export function registerLancityTools(server: McpServer, context: LancityMcpConte
         }
       )
       return issueResult(context, updated, project.identifier)
+    }
+  )
+
+  register(
+    server,
+    'list_sub_issues',
+    'List visible child work items of an issue.',
+    mcpListChildrenSchema,
+    true,
+    async input => {
+      const { issue, project } = await resolveIssue(context, input)
+      const { membership } = await requireWorkspace(context)
+      const visibility =
+        membership.role === EUserRole.ADMIN
+          ? sql`exists (select 1 from project_members pm where pm.project_id = ${issues.projectId} and pm.workspace_id = ${workspaceId} and pm.member_id = ${actor.userId} and pm.is_active = 1 and pm.deleted_at is null)`
+          : visibleIssueSql(actor.userId)
+      const rows = await db
+        .select()
+        .from(issues)
+        .where(
+          and(
+            eq(issues.workspaceId, workspaceId),
+            eq(issues.projectId, project.id),
+            eq(issues.parentId, issue.id),
+            LIVE_ISSUES,
+            visibility
+          )
+        )
+        .orderBy(issues.id)
+        .limit(input.limit + 1)
+        .offset(input.offset)
+      return pageResult(
+        rows.map(row => issueResult(context, row, project.identifier)),
+        input.limit,
+        input.offset
+      )
+    }
+  )
+
+  register(
+    server,
+    'list_issue_relations',
+    'List visible related issues grouped by relation type.',
+    mcpRelationListSchema,
+    true,
+    async input => {
+      const { issue, project } = await resolveIssue(context, input)
+      const relations = await listIssueRelations(db, actor, workspaceSlug, project.id, issue.id)
+      const projectIds = [...new Set(Object.values(relations).flatMap(rows => rows.map(row => row.project_id)))]
+      const projectRows = projectIds.length
+        ? await db
+            .select({ id: projects.id, identifier: projects.identifier })
+            .from(projects)
+            .where(
+              and(
+                eq(projects.workspaceId, workspaceId),
+                sql`${projects.id} in (select value from json_each(${JSON.stringify(projectIds)}))`
+              )
+            )
+        : []
+      const identifiers = new Map(projectRows.map(row => [row.id, row.identifier]))
+      return {
+        relations: Object.fromEntries(
+          Object.entries(relations).map(([kind, rows]) => [
+            kind,
+            rows.map(row => {
+              const identifier = identifiers.get(row.project_id)
+              const key = identifier ? issueKey(identifier, row.sequence_id) : null
+              return { ...row, key, url: key ? issueUrl(context, key) : null }
+            })
+          ])
+        )
+      }
+    }
+  )
+
+  register(
+    server,
+    'add_issue_relation',
+    'Relate two work items. relationType describes the first issue relative to the second.',
+    mcpRelationCreateSchema,
+    false,
+    async input => {
+      const source = await resolveIssue(context, { issueKey: input.issueKey })
+      const related = await resolveIssue(context, { issueKey: input.relatedIssueKey })
+      await requireProject(context, source.project.id, EUserRole.MEMBER)
+      const existing = await listIssueRelations(db, actor, workspaceSlug, source.project.id, source.issue.id)
+      const relation = Object.entries(existing).find(([, rows]) => rows.some(row => row.id === related.issue.id))
+      if (relation && relation[0] !== input.relationType)
+        throw new ServiceError(409, 'RELATION_CONFLICT', 'Issues already have a different relation')
+      if (!relation)
+        await createIssueRelations(db, actor, workspaceSlug, source.project.id, source.issue.id, {
+          relation_type: input.relationType,
+          issues: [related.issue.id]
+        })
+      const updated = await listIssueRelations(db, actor, workspaceSlug, source.project.id, source.issue.id)
+      if (!updated[input.relationType]?.some(row => row.id === related.issue.id))
+        throw new ServiceError(409, 'RELATION_CONFLICT', 'Relation or permissions changed')
+      return { issueKey: input.issueKey, relatedIssueKey: input.relatedIssueKey, relationType: input.relationType }
+    }
+  )
+
+  register(
+    server,
+    'remove_issue_relation',
+    'Remove the relationship between two work items.',
+    mcpRelationTargetSchema,
+    false,
+    async input => {
+      const source = await resolveIssue(context, { issueKey: input.issueKey })
+      const related = await resolveIssue(context, { issueKey: input.relatedIssueKey })
+      await removeIssueRelation(db, actor, workspaceSlug, source.project.id, source.issue.id, related.issue.id)
+      return { removed: true }
     }
   )
 

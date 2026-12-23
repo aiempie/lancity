@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 import { prioritySchema } from '@/types/issue/view-schema'
+import { issueRelationTypes } from '@/types/issue/collab-schema'
 
 export type LancityMcpContext = {
   db: LancityDb
@@ -87,6 +88,7 @@ export const mcpCreateIssueSchema = z.strictObject({
   projectId,
   requestId,
   ...issueFields,
+  parentIssueKey: mcpIssueKeySchema.optional().describe('Parent issue in the same project'),
   labelIds: labelIds.describe('Label IDs from list_issue_labels').optional()
 })
 export const mcpUpdateIssueSchema = z
@@ -94,6 +96,10 @@ export const mcpUpdateIssueSchema = z
     ...target,
     ...issueFields,
     name: issueFields.name.optional(),
+    parentIssueKey: mcpIssueKeySchema
+      .nullable()
+      .optional()
+      .describe('Set a parent in the same project, or null to detach'),
     addLabelIds: labelIds.min(1).optional(),
     removeLabelIds: labelIds.min(1).optional(),
     expectedUpdatedAt: timestamp
@@ -107,6 +113,7 @@ export const mcpUpdateIssueSchema = z
       input.descriptionMarkdown !== undefined ||
       input.priority !== undefined ||
       input.stateId !== undefined ||
+      input.parentIssueKey !== undefined ||
       input.addLabelIds !== undefined ||
       input.removeLabelIds !== undefined,
     'Provide at least one change'
@@ -118,5 +125,15 @@ export const mcpUpdateIssueSchema = z
 export const mcpAddIssueCommentSchema = z
   .strictObject({ ...target, requestId, bodyMarkdown: markdown.trim().min(1) })
   .refine(hasIssueTarget, targetMessage)
+
+export const mcpListChildrenSchema = z.strictObject({ ...target, ...page }).refine(hasIssueTarget, targetMessage)
+export const mcpRelationListSchema = z.strictObject(target).refine(hasIssueTarget, targetMessage)
+export const mcpRelationTargetSchema = z.strictObject({
+  issueKey: mcpIssueKeySchema,
+  relatedIssueKey: mcpIssueKeySchema
+})
+export const mcpRelationCreateSchema = mcpRelationTargetSchema.extend({
+  relationType: z.enum(issueRelationTypes).describe('Relationship from issueKey to relatedIssueKey')
+})
 
 export type McpIssueTarget = z.output<z.ZodObject<typeof target>>
