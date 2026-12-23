@@ -1,4 +1,11 @@
-import { index, integer, sqliteTable, text, uniqueIndex, type SQLiteTableExtraConfigValue } from 'drizzle-orm/sqlite-core'
+import {
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+  type SQLiteTableExtraConfigValue
+} from 'drizzle-orm/sqlite-core'
 import { now } from './columns'
 
 /**

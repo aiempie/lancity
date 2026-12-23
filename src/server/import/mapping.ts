@@ -1,4 +1,10 @@
-import { CsvFormatter, JsonFormatter, XlsxFormatter, normalizeHeader, type ExportRecord } from '@/server/export/formatters'
+import {
+  CsvFormatter,
+  JsonFormatter,
+  XlsxFormatter,
+  normalizeHeader,
+  type ExportRecord
+} from '@/server/export/formatters'
 import { MAX_IMPORT_ROWS, type ImportFormat } from '@/types/reporting/export-schema'
 import type { CreateIssueInput } from '@/types/issue/schema'
 
@@ -21,11 +27,14 @@ export async function decodeImportFile(format: ImportFormat, bytes: Uint8Array):
     else if (format === 'csv') records = await new CsvFormatter().decode(bytes)
     else records = await new XlsxFormatter().decode(bytes)
   } catch (error) {
-    throw new ImportParseError(`The file is not a valid ${format.toUpperCase()}: ${error instanceof Error ? error.message : 'unreadable'}`)
+    throw new ImportParseError(
+      `The file is not a valid ${format.toUpperCase()}: ${error instanceof Error ? error.message : 'unreadable'}`
+    )
   }
   if (records.length > MAX_IMPORT_ROWS) throw new ImportParseError(`An import holds at most ${MAX_IMPORT_ROWS} rows`)
   return records.map(record => {
-    if (record === null || typeof record !== 'object' || Array.isArray(record)) throw new ImportParseError('Every row must be an object')
+    if (record === null || typeof record !== 'object' || Array.isArray(record))
+      throw new ImportParseError('Every row must be an object')
     return Object.fromEntries(Object.entries(record).map(([key, value]) => [normalizeHeader(key), value]))
   })
 }
@@ -50,8 +59,10 @@ export type MappedRow = {
 const PRIORITIES = new Set(['urgent', 'high', 'medium', 'low', 'none'])
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch)
-const first = (record: ExportRecord, keys: string[]) => keys.map(key => record[key]).find(value => value !== undefined && value !== null && value !== '')
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch)
+const first = (record: ExportRecord, keys: string[]) =>
+  keys.map(key => record[key]).find(value => value !== undefined && value !== null && value !== '')
 const text = (value: unknown) => (value === undefined || value === null ? '' : String(value).trim())
 
 /** A list cell: a real array (JSON, JSON text in CSV) or text separated by commas, semicolons or lines. */
@@ -73,14 +84,22 @@ export function parseImportDate(value: unknown): string | null | undefined {
   const dayFirst = raw.match(/^(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})\w*\s+(\d{4})/)
   let year: number, month: number, day: number
   if (iso) [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])]
-  else if (dayFirst && MONTHS.includes(dayFirst[2].toLowerCase())) [year, month, day] = [Number(dayFirst[3]), MONTHS.indexOf(dayFirst[2].toLowerCase()) + 1, Number(dayFirst[1])]
+  else if (dayFirst && MONTHS.includes(dayFirst[2].toLowerCase()))
+    [year, month, day] = [Number(dayFirst[3]), MONTHS.indexOf(dayFirst[2].toLowerCase()) + 1, Number(dayFirst[1])]
   else return undefined
   const date = new Date(Date.UTC(year, month - 1, day))
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date.toISOString().slice(0, 10) : undefined
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? date.toISOString().slice(0, 10)
+    : undefined
 }
 
 /** Port of the field mapping an issue import needs: Upstream export columns and plain spreadsheet columns. */
-export function mapImportRow(record: ExportRecord, lookups: ImportLookups, externalSource: string, externalId: string): MappedRow {
+export function mapImportRow(
+  record: ExportRecord,
+  lookups: ImportLookups,
+  externalSource: string,
+  externalId: string
+): MappedRow {
   const warnings: string[] = []
   const name = text(first(record, ['name', 'title', 'summary']))
   if (!name) return { error: 'Name is required', warnings }
@@ -91,7 +110,8 @@ export function mapImportRow(record: ExportRecord, lookups: ImportLookups, exter
   const targetDate = parseImportDate(record.target_date)
   if (startDate === undefined) return { error: 'Start date is not a valid date', warnings }
   if (targetDate === undefined) return { error: 'Target date is not a valid date', warnings }
-  if (startDate && targetDate && startDate > targetDate) return { error: 'Start date cannot exceed target date', warnings }
+  if (startDate && targetDate && startDate > targetDate)
+    return { error: 'Start date cannot exceed target date', warnings }
   const stateName = text(first(record, ['state', 'state_name']))
   const stateId = stateName ? lookups.states.get(stateName.toLowerCase()) : undefined
   if (stateName && stateId === undefined) warnings.push(`State "${stateName}" not found, the default state is used`)
@@ -114,7 +134,8 @@ export function mapImportRow(record: ExportRecord, lookups: ImportLookups, exter
   const parent = text(record.parent)
   if (parent) {
     const match = parent.match(/^(?:(.+)-)?(\d+)$/)
-    if (match && (!match[1] || match[1].toLowerCase() === lookups.projectIdentifier.toLowerCase())) parentSequence = Number(match[2])
+    if (match && (!match[1] || match[1].toLowerCase() === lookups.projectIdentifier.toLowerCase()))
+      parentSequence = Number(match[2])
     else warnings.push(`Parent "${parent}" is not an issue of this project`)
   }
   return {
@@ -131,7 +152,13 @@ export function mapImportRow(record: ExportRecord, lookups: ImportLookups, exter
       ...(descriptionHtml
         ? { descriptionHtml }
         : description
-          ? { descriptionHtml: description.split(/\r?\n/).filter(Boolean).map(line => `<p>${escapeHtml(line)}</p>`).join('') }
+          ? {
+              descriptionHtml: description
+                .split(/\r?\n/)
+                .filter(Boolean)
+                .map(line => `<p>${escapeHtml(line)}</p>`)
+                .join('')
+            }
           : {}),
       externalSource,
       externalId

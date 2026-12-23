@@ -112,7 +112,11 @@ const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && v
  * single `insert ... where not exists` and the new user is removed when another request won the race
  * (GHSA-p548-28jp-wr4p).
  */
-export async function createInstanceAdminSignUp(db: LancityDb, raw: unknown, headers: Headers): Promise<AdminSessionResult> {
+export async function createInstanceAdminSignUp(
+  db: LancityDb,
+  raw: unknown,
+  headers: Headers
+): Promise<AdminSessionResult> {
   const instance = await currentInstance(db)
   if (!instance) adminError('INSTANCE_NOT_CONFIGURED')
   const [anyAdmin] = await db.select({ id: instanceAdmins.id }).from(instanceAdmins).limit(1)
@@ -127,14 +131,22 @@ export async function createInstanceAdminSignUp(db: LancityDb, raw: unknown, hea
     company_name: body.company_name ?? '',
     is_telemetry_enabled: body.is_telemetry_enabled ?? true
   }
-  if (!email || !body.password || !body.first_name) adminError('REQUIRED_ADMIN_EMAIL_PASSWORD_FIRST_NAME', 400, { payload })
+  if (!email || !body.password || !body.first_name)
+    adminError('REQUIRED_ADMIN_EMAIL_PASSWORD_FIRST_NAME', 400, { payload })
   if (!isEmail(email)) adminError('INVALID_ADMIN_EMAIL', 400, { payload })
   const [existing] = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1)
   if (existing) adminError('ADMIN_USER_ALREADY_EXIST', 409, { payload })
-  if (typeof body.password !== 'string' || !isPasswordStrong(body.password)) adminError('PASSWORD_TOO_WEAK', 400, { payload })
+  if (typeof body.password !== 'string' || !isPasswordStrong(body.password))
+    adminError('PASSWORD_TOO_WEAK', 400, { payload })
   const input = instanceAdminSignUpSchema.safeParse({ ...body, email })
   if (!input.success) throw new ServiceError(400, 'VALIDATION_ERROR', 'Invalid request input', input.error.issues)
-  const { password, first_name: firstName, last_name: lastName, company_name: companyName, is_telemetry_enabled: telemetry } = input.data
+  const {
+    password,
+    first_name: firstName,
+    last_name: lastName,
+    company_name: companyName,
+    is_telemetry_enabled: telemetry
+  } = input.data
 
   const signUp = await createAuth().api.signUpEmail({
     body: { name: `${firstName} ${lastName}`.trim(), email, password },
@@ -142,7 +154,8 @@ export async function createInstanceAdminSignUp(db: LancityDb, raw: unknown, hea
     returnHeaders: true
   })
   const userId = Number(signUp.response.user.id)
-  const claimed = await db.run(sql`insert into instance_admins (instance_id, user_id, role, is_verified, created_by_id, updated_by_id)
+  const claimed =
+    await db.run(sql`insert into instance_admins (instance_id, user_id, role, is_verified, created_by_id, updated_by_id)
     select ${instance.id}, ${userId}, 20, 1, ${userId}, ${userId}
     where not exists (select 1 from instance_admins)`)
   if (!claimed.meta.changes) {
@@ -153,7 +166,12 @@ export async function createInstanceAdminSignUp(db: LancityDb, raw: unknown, hea
   await db.update(profiles).set({ firstName, lastName, companyName }).where(eq(profiles.userId, userId))
   await db
     .update(instances)
-    .set({ isSetupDone: true, instanceName: companyName || instance.instanceName, isTelemetryEnabled: telemetry, updatedById: userId })
+    .set({
+      isSetupDone: true,
+      instanceName: companyName || instance.instanceName,
+      isTelemetryEnabled: telemetry,
+      updatedById: userId
+    })
     .where(eq(instances.id, instance.id))
   await recordLogin(userId, { medium: 'email', ip: clientIp(headers), userAgent: headers.get('user-agent') }, db)
   return { body: { success: true, redirect_path: '/general/' }, cookies: signUp.headers.getSetCookie() }
@@ -163,12 +181,17 @@ export async function createInstanceAdminSignUp(db: LancityDb, raw: unknown, hea
  * PD-1537 `InstanceAdminSignInEndpoint.post`. Differs from upstream in one step: instance-admin membership is checked
  * before the password, so no session is ever created for a non-admin. Both failures return `ADMIN_AUTHENTICATION_FAILED`.
  */
-export async function createInstanceAdminSignIn(db: LancityDb, raw: unknown, headers: Headers): Promise<AdminSessionResult> {
+export async function createInstanceAdminSignIn(
+  db: LancityDb,
+  raw: unknown,
+  headers: Headers
+): Promise<AdminSessionResult> {
   const instance = await currentInstance(db)
   if (!instance) adminError('INSTANCE_NOT_CONFIGURED')
   const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const email = normalizeEmail(body.email)
-  if (!email || !body.password) adminError('REQUIRED_ADMIN_EMAIL_PASSWORD', 400, { payload: { email: body.email ?? false } })
+  if (!email || !body.password)
+    adminError('REQUIRED_ADMIN_EMAIL_PASSWORD', 400, { payload: { email: body.email ?? false } })
   if (!isEmail(email)) adminError('INVALID_ADMIN_EMAIL', 400, { payload: { email } })
   const input = instanceAdminSignInSchema.safeParse({ email, password: body.password })
   if (!input.success) adminError('ADMIN_AUTHENTICATION_FAILED', 400, { payload: { email } })
@@ -185,13 +208,23 @@ export async function createInstanceAdminSignIn(db: LancityDb, raw: unknown, hea
   const [admin] = await db
     .select({ id: instanceAdmins.id })
     .from(instanceAdmins)
-    .where(and(eq(instanceAdmins.instanceId, instance.id), eq(instanceAdmins.userId, person.id), isNull(instanceAdmins.deletedAt)))
+    .where(
+      and(
+        eq(instanceAdmins.instanceId, instance.id),
+        eq(instanceAdmins.userId, person.id),
+        isNull(instanceAdmins.deletedAt)
+      )
+    )
     .limit(1)
   if (!admin) adminError('ADMIN_AUTHENTICATION_FAILED', 401, { payload: { email } })
 
   let result
   try {
-    result = await createAuth().api.signInEmail({ body: { email, password: input.data.password }, headers, returnHeaders: true })
+    result = await createAuth().api.signInEmail({
+      body: { email, password: input.data.password },
+      headers,
+      returnHeaders: true
+    })
   } catch (error) {
     if (error instanceof APIError) adminError('ADMIN_AUTHENTICATION_FAILED', 401, { payload: { email } })
     throw error

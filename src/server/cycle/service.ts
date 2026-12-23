@@ -426,12 +426,12 @@ export async function deleteCycle(db: LancityDb, actor: Actor, slug: string, pro
   const audit = { deletedAt: now, updatedById: actor.userId }
   const activityKey = crypto.randomUUID()
   const activity = {
-      type: 'cycle.activity.deleted',
-      requestedData: { cycle_id: cycleId, cycle_name: cycle.name, issues: assigned.map(row => row.issueId) },
-      currentInstance: null,
-      issueId: null,
-      actorId: actor.userId,
-      projectId
+    type: 'cycle.activity.deleted',
+    requestedData: { cycle_id: cycleId, cycle_name: cycle.name, issues: assigned.map(row => row.issueId) },
+    currentInstance: null,
+    issueId: null,
+    actorId: actor.userId,
+    projectId
   } as const
   await db.batch([
     db
@@ -776,7 +776,10 @@ export async function assignCycleIssues(
     actorId: actor.userId,
     projectId
   } as const
-  await db.batch([...statements, cycleIssueActivityStatement(db, activityKey, activity)] as unknown as [(typeof statements)[number], ...(typeof statements)[number][]])
+  await db.batch([...statements, cycleIssueActivityStatement(db, activityKey, activity)] as unknown as [
+    (typeof statements)[number],
+    ...(typeof statements)[number][]
+  ])
   await publishOutbox(db, activityKey)
 }
 
@@ -799,18 +802,21 @@ export async function removeCycleIssue(
     actorId: actor.userId,
     projectId
   } as const
-  const [removed] = await db.batch([db
-    .update(cycleIssues)
-    .set({ deletedAt: new Date(), updatedById: actor.userId })
-    .where(
-      and(
-        eq(cycleIssues.cycleId, cycleId),
-        eq(cycleIssues.projectId, projectId),
-        eq(cycleIssues.issueId, issueId),
-        isNull(cycleIssues.deletedAt)
+  const [removed] = await db.batch([
+    db
+      .update(cycleIssues)
+      .set({ deletedAt: new Date(), updatedById: actor.userId })
+      .where(
+        and(
+          eq(cycleIssues.cycleId, cycleId),
+          eq(cycleIssues.projectId, projectId),
+          eq(cycleIssues.issueId, issueId),
+          isNull(cycleIssues.deletedAt)
+        )
       )
-    )
-    .returning({ id: cycleIssues.id }), cycleIssueActivityStatement(db, activityKey, activity, sql`changes() = 1`)])
+      .returning({ id: cycleIssues.id }),
+    cycleIssueActivityStatement(db, activityKey, activity, sql`changes() = 1`)
+  ])
   if (!removed.length) throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Cycle issue not found')
   await publishOutbox(db, activityKey)
 }

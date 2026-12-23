@@ -611,4 +611,7 @@ export type ExportItem = {
 }
 export type IssueEmbedItem = Pick<IssueRow, 'id' | 'name' | 'sequenceId' | 'stateId'>
 
-export type IssueHistorySnapshotPage = { versions: IssueVersionView[]; parents: { id: number; sequenceId: number; name: string }[] }
+export type IssueHistorySnapshotPage = {
+  versions: IssueVersionView[]
+  parents: { id: number; sequenceId: number; name: string }[]
+}

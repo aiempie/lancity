@@ -43,7 +43,12 @@ export function presentIssueVotes([row]: Awaited<ReturnType<typeof queryIssueVot
 
 /** Up and down vote totals plus the acting user's own vote (upstream `issue_votes`). */
 export async function getIssueVotes(
-  db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number, readContext?: IssueReadContext
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  issueId: number,
+  readContext?: IssueReadContext
 ) {
   await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, readContext })
   return presentIssueVotes(await queryIssueVotes(db, actor, projectId, issueId))

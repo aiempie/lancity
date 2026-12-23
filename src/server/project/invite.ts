@@ -14,7 +14,8 @@ import type { LancityDb } from '@/types/database/schema'
 import { EUserRole } from '@/types/permission/schema'
 import type { CreateProjectInvitationsInput } from '@/types/project/schema'
 
-const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
+const randomToken = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
 
 /** PD-0759 `ProjectInvitationsViewset.list`. Project admins only. Tokens are never returned. */
 export async function listProjectInvitations(db: LancityDb, actor: Actor, slug: string, projectId: number) {
@@ -32,7 +33,13 @@ export async function getProjectInvitations(db: LancityDb, actor: Actor, slug: s
 }
 
 /** PD-0761 `ProjectInvitationsViewset.destroy`: soft delete. */
-export async function deleteProjectInvitations(db: LancityDb, actor: Actor, slug: string, projectId: number, id: number) {
+export async function deleteProjectInvitations(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  id: number
+) {
   const { workspace, access } = await loadProjectScope(db, actor, slug, projectId)
   forbidden(hasPermissionProjectAdminPermission(access))
   const [deleted] = await db
@@ -81,7 +88,11 @@ export async function createProjectInvitations(
   for (const [email, role] of emails) {
     const member = members.get(email)
     if (member && (member.role === EUserRole.GUEST || member.role === EUserRole.ADMIN) && member.role !== role)
-      throw new ServiceError(400, 'INVALID_MEMBER_ROLE', 'You cannot invite a user with different role than workspace role')
+      throw new ServiceError(
+        400,
+        'INVALID_MEMBER_ROLE',
+        'You cannot invite a user with different role than workspace role'
+      )
     if (member?.active) throw new ServiceError(409, 'ALREADY_MEMBER', 'User is already a project member')
   }
   const [inviter] = await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, actor.userId))
@@ -101,7 +112,8 @@ export async function createProjectInvitations(
       from json_each(${request}) e where not exists (select 1 from project_member_invites i
         where i.project_id = ${projectId} and lower(i.email) = e.value ->> 'email'
           and i.responded_at is null and i.deleted_at is null)`),
-    db.select({ id: projectMemberInvites.id, token: projectMemberInvites.token, email: projectMemberInvites.email })
+    db
+      .select({ id: projectMemberInvites.id, token: projectMemberInvites.token, email: projectMemberInvites.email })
       .from(projectMemberInvites).where(sql`${projectMemberInvites.id} in (
         select min(i.id) from project_member_invites i join json_each(${request}) e on lower(i.email) = e.value ->> 'email'
         where i.project_id = ${projectId} and i.responded_at is null and i.deleted_at is null group by lower(i.email))`)
@@ -109,10 +121,20 @@ export async function createProjectInvitations(
   const byEmail = new Map(invitations.map(invitation => [invitation.email.toLowerCase(), invitation]))
   for (const [email] of emails) {
     const invitation = byEmail.get(email)!
-    await queueProjectMail(email, projectInvitationEmail({
-      inviter: inviter?.name || inviter?.email || 'A teammate', projectName: project.name, instanceName,
-      origin, slug, projectId, invitationId: invitation.id, email, token: invitation.token
-    }))
+    await queueProjectMail(
+      email,
+      projectInvitationEmail({
+        inviter: inviter?.name || inviter?.email || 'A teammate',
+        projectName: project.name,
+        instanceName,
+        origin,
+        slug,
+        projectId,
+        invitationId: invitation.id,
+        email,
+        token: invitation.token
+      })
+    )
   }
   return { message: 'Email sent successfully' }
 }
@@ -212,7 +234,13 @@ async function publicInvitation(db: LancityDb, workspaceSlug: string, projectId:
  * PD-0767 `ProjectJoinEndpoint.get`: public view of an invitation. Ids are sequential here, so the invitation token is
  * required as well, which upstream's random ids made unnecessary.
  */
-export async function getProjectJoin(db: LancityDb, slug: string, projectId: number, id: number, token: string | undefined) {
+export async function getProjectJoin(
+  db: LancityDb,
+  slug: string,
+  projectId: number,
+  id: number,
+  token: string | undefined
+) {
   const row = await publicInvitation(db, slug, projectId, id)
   if (!token || token !== row.token) throw new ServiceError(404, 'INVITATION_NOT_FOUND', 'Invitation not found')
   return {
@@ -251,7 +279,8 @@ export async function createProjectJoin(
   if (!account.verified) throw new ServiceError(403, 'EMAIL_NOT_VERIFIED', 'Verify your email to use invitations')
   if (account.email.toLowerCase() !== invite.email.toLowerCase())
     throw new ServiceError(403, 'FORBIDDEN', 'You do not have permission to accept this invitation')
-  if (invite.respondedAt) throw new ServiceError(400, 'ALREADY_RESPONDED', 'You have already responded to the invitation request')
+  if (invite.respondedAt)
+    throw new ServiceError(400, 'ALREADY_RESPONDED', 'You have already responded to the invitation request')
   const unanswered = sql`exists (select 1 from project_member_invites i where i.id = ${id} and i.responded_at is null and i.deleted_at is null)`
   const workspaceRole = invite.role >= EUserRole.MEMBER ? EUserRole.MEMBER : invite.role
   const accept = input.accepted

@@ -172,8 +172,15 @@ async function deleteOldTemporaryChats(db: LancityDb, userId: number, workspaceI
   if (!old.length) return
   const ids = old.map(chat => chat.id)
   await deleteChatsFiles(db, getEnv().ASSET_BUCKET, userId, ids)
-  await db.delete(aiChats).where(and(eq(aiChats.userId, userId), eq(aiChats.workspaceId, workspaceId),
-    sql`${aiChats.id} in (select value from json_each(${JSON.stringify(ids)}))`))
+  await db
+    .delete(aiChats)
+    .where(
+      and(
+        eq(aiChats.userId, userId),
+        eq(aiChats.workspaceId, workspaceId),
+        sql`${aiChats.id} in (select value from json_each(${JSON.stringify(ids)}))`
+      )
+    )
 }
 
 /** Delete or archive several of the member's chats; chats that are not theirs are left alone. */
@@ -183,13 +190,19 @@ export async function bulkChats(db: LancityDb, actor: Actor, input: AiChatBulkIn
     .select({ id: aiChats.id })
     .from(aiChats)
     .where(
-      and(eq(aiChats.userId, actor.userId), eq(aiChats.workspaceId, workspace.id),
-        sql`${aiChats.id} in (select value from json_each(${JSON.stringify(input.chatIds)}))`)
+      and(
+        eq(aiChats.userId, actor.userId),
+        eq(aiChats.workspaceId, workspace.id),
+        sql`${aiChats.id} in (select value from json_each(${JSON.stringify(input.chatIds)}))`
+      )
     )
   const ids = rows.map(row => row.id)
   if (!ids.length) return 0
   if (input.action === 'archive') {
-    await db.update(aiChats).set({ archivedAt: new Date(), pinnedAt: null }).where(sql`${aiChats.id} in (select value from json_each(${JSON.stringify(ids)}))`)
+    await db
+      .update(aiChats)
+      .set({ archivedAt: new Date(), pinnedAt: null })
+      .where(sql`${aiChats.id} in (select value from json_each(${JSON.stringify(ids)}))`)
     return ids.length
   }
   await deleteChatsFiles(db, getEnv().ASSET_BUCKET, actor.userId, ids)
@@ -458,21 +471,29 @@ function declinePending(messages: AiChatMessage[]) {
 
 /** Save the branch and its chat checkpoint together. Each upsert stays below D1's parameter limit. */
 export async function saveChatCheckpoint(
-  db: LancityDb, chatId: number, branch: AiChatMessage[], from: number,
+  db: LancityDb,
+  chatId: number,
+  branch: AiChatMessage[],
+  from: number,
   update: Partial<typeof aiChats.$inferInsert>
 ) {
   const statements = branch.slice(Math.max(0, from)).map((message, offset) => {
     const index = Math.max(0, from) + offset
-    return db.insert(aiChatMessages).values({
-      chatId, messageId: message.id, parentMessageId: branch[index - 1]?.id ?? null, role: message.role, message
-    }).onConflictDoUpdate({
-      target: [aiChatMessages.chatId, aiChatMessages.messageId], set: { message, updatedAt: new Date() }
-    })
+    return db
+      .insert(aiChatMessages)
+      .values({
+        chatId,
+        messageId: message.id,
+        parentMessageId: branch[index - 1]?.id ?? null,
+        role: message.role,
+        message
+      })
+      .onConflictDoUpdate({
+        target: [aiChatMessages.chatId, aiChatMessages.messageId],
+        set: { message, updatedAt: new Date() }
+      })
   })
-  await db.batch([
-    db.update(aiChats).set(update).where(eq(aiChats.id, chatId)),
-    ...statements
-  ])
+  await db.batch([db.update(aiChats).set(update).where(eq(aiChats.id, chatId)), ...statements])
 }
 
 /** Save one stored message again, such as a message that got a summary. */

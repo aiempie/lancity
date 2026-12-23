@@ -11,7 +11,9 @@ const MAX_CELL_CHARS = 32767
 const invalidXml = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g
 
 const escapeXml = (value: string) =>
-  value.replace(invalidXml, '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch] ?? ch)
+  value
+    .replace(invalidXml, '')
+    .replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch] ?? ch)
 
 function unescapeXml(value: string): string {
   return value.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, entity: string) => {
@@ -47,7 +49,10 @@ function cellXml(value: unknown, ref: string): string {
 /** Encode rows (first row is usually the header) as an XLSX workbook with one sheet. */
 export async function encodeXlsx(rows: readonly (readonly unknown[])[], sheetName = 'Sheet'): Promise<Uint8Array> {
   const sheetRows = rows
-    .map((row, r) => `<row r="${r + 1}">${row.map((value, c) => cellXml(value, `${columnName(c)}${r + 1}`)).join('')}</row>`)
+    .map(
+      (row, r) =>
+        `<row r="${r + 1}">${row.map((value, c) => cellXml(value, `${columnName(c)}${r + 1}`)).join('')}</row>`
+    )
     .join('')
   const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
   return createZipFile([
@@ -95,7 +100,9 @@ export async function decodeXlsx(bytes: Uint8Array): Promise<unknown[][]> {
   }
   const sheet = read(sheetPath)
   if (!sheet) throw new Error('The workbook has no worksheet')
-  const shared = [...(read('xl/sharedStrings.xml') ?? '').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(match => textOf(match[1]))
+  const shared = [...(read('xl/sharedStrings.xml') ?? '').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(match =>
+    textOf(match[1])
+  )
   const rows: unknown[][] = []
   for (const rowMatch of sheet.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const row: unknown[] = []

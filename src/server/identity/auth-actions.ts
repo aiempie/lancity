@@ -26,7 +26,9 @@ import type { Actor, ChangePasswordInput } from '@/types/auth/schema'
 function rethrow(error: unknown): never {
   if (error instanceof APIError) {
     const body = (error.body ?? {}) as { code?: string; message?: string; error_code?: number }
-    const name = (body.code && body.code in AUTHENTICATION_ERROR_CODES ? body.code : 'AUTHENTICATION_FAILED') as AuthenticationErrorName
+    const name = (
+      body.code && body.code in AUTHENTICATION_ERROR_CODES ? body.code : 'AUTHENTICATION_FAILED'
+    ) as AuthenticationErrorName
     throw authenticationError(name, Number(error.statusCode) || 400, { error_message: body.message ?? name })
   }
   throw error
@@ -36,14 +38,25 @@ export { enforceAuthThrottle, enforcePasswordCheckThrottle }
 
 async function isPasswordAutoset(userId: number): Promise<boolean> {
   const db = getDb()
-  const [credential] = await db.select({ id: account.id }).from(account).where(and(eq(account.userId, userId), eq(account.providerId, 'credential'))).limit(1)
+  const [credential] = await db
+    .select({ id: account.id })
+    .from(account)
+    .where(and(eq(account.userId, userId), eq(account.providerId, 'credential')))
+    .limit(1)
   if (!credential) return true
-  const [security] = await db.select({ autoset: userSecurity.isPasswordAutoset }).from(userSecurity).where(eq(userSecurity.userId, userId)).limit(1)
+  const [security] = await db
+    .select({ autoset: userSecurity.isPasswordAutoset })
+    .from(userSecurity)
+    .where(eq(userSecurity.userId, userId))
+    .limit(1)
   return security?.autoset ?? false
 }
 
 async function clearAutoset(userId: number): Promise<void> {
-  await getDb().insert(userSecurity).values({ userId, isPasswordAutoset: false }).onConflictDoUpdate({ target: userSecurity.userId, set: { isPasswordAutoset: false } })
+  await getDb()
+    .insert(userSecurity)
+    .values({ userId, isPasswordAutoset: false })
+    .onConflictDoUpdate({ target: userSecurity.userId, set: { isPasswordAutoset: false } })
 }
 
 export { checkEmail }
@@ -63,7 +76,11 @@ export async function magicGenerate(rawEmail: unknown, headers: Headers, env: Re
  * PD-1046 / PD-1047 magic sign-in and sign-up. Better Auth verifies the code (5 attempts, 10 minutes) and sets the
  * session cookie; the Set-Cookie headers are returned so the Hono adapter can forward them.
  */
-export async function magicSignIn(input: { email: string; code: string; next_path?: string }, mode: 'sign-in' | 'sign-up', headers: Headers) {
+export async function magicSignIn(
+  input: { email: string; code: string; next_path?: string },
+  mode: 'sign-in' | 'sign-up',
+  headers: Headers
+) {
   const email = sanitizeEmail(input.email)
   const existing = await findUserByEmail(email)
   if (mode === 'sign-in' && !existing) throw authenticationError('USER_DOES_NOT_EXIST')
@@ -75,7 +92,12 @@ export async function magicSignIn(input: { email: string; code: string; next_pat
     if (error instanceof APIError) {
       const body = (error.body ?? {}) as { code?: string; message?: string }
       if (body.code && body.code in AUTHENTICATION_ERROR_CODES) rethrow(error)
-      throw new ServiceError(400, 'MAGIC_CODE_INVALID', 'Invalid magic code', await magicErrorFor(`${body.code ?? ''} ${body.message ?? ''}`, email))
+      throw new ServiceError(
+        400,
+        'MAGIC_CODE_INVALID',
+        'Invalid magic code',
+        await magicErrorFor(`${body.code ?? ''} ${body.message ?? ''}`, email)
+      )
     }
     throw error
   }
@@ -91,7 +113,12 @@ export async function magicSignIn(input: { email: string; code: string; next_pat
  * PD-1049 `ForgotPasswordEndpoint.post`. Unlike upstream the response is identical for unknown addresses, so the
  * endpoint cannot be used to enumerate accounts (USER_DOES_NOT_EXIST is intentionally not returned).
  */
-export async function forgotPassword(rawEmail: unknown, redirectTo: string, env: Record<string, unknown>, headers?: Headers) {
+export async function forgotPassword(
+  rawEmail: unknown,
+  redirectTo: string,
+  env: Record<string, unknown>,
+  headers?: Headers
+) {
   const instance = await loadAuthSettings(getDb(), env)
   if (!instance.setupDone) throw authenticationError('INSTANCE_NOT_CONFIGURED')
   if (!instance.smtpConfigured) throw authenticationError('SMTP_NOT_CONFIGURED')
@@ -119,7 +146,9 @@ export async function resetPassword(input: { token: string; password: string }) 
 /** PD-1055 `SetUserPasswordEndpoint.post`: only for password-less (auto-set) accounts. */
 export async function setUserPassword(actor: Actor, password: string, headers: Headers) {
   if (!(await isPasswordAutoset(actor.userId))) {
-    throw authenticationError('PASSWORD_ALREADY_SET', 400, { error: 'Your password is already set please change your password from profile' })
+    throw authenticationError('PASSWORD_ALREADY_SET', 400, {
+      error: 'Your password is already set please change your password from profile'
+    })
   }
   if (!password || !isPasswordStrong(password)) throw authenticationError('INVALID_PASSWORD')
   try {
@@ -134,14 +163,16 @@ export async function setUserPassword(actor: Actor, password: string, headers: H
 /** PD-1054 `ChangePasswordEndpoint.post` (+ PD-0369 validation). Old password is skipped for auto-set accounts. */
 export async function changePassword(actor: Actor, input: ChangePasswordInput, headers: Headers) {
   const autoset = await isPasswordAutoset(actor.userId)
-  if (!autoset && !input.old_password) throw authenticationError('MISSING_PASSWORD', 400, { error: 'Old password is missing' })
+  if (!autoset && !input.old_password)
+    throw authenticationError('MISSING_PASSWORD', 400, { error: 'Old password is missing' })
   // Upstream checks the old password before the strength of the new one.
   if (!autoset) {
     await enforcePasswordCheckThrottle(actor.userId, headers, getEnv() as Record<string, unknown>)
     try {
       await createAuth().api.verifyPassword({ body: { password: input.old_password! }, headers })
     } catch (error) {
-      if (error instanceof APIError) throw authenticationError('INCORRECT_OLD_PASSWORD', 400, { error: 'Old password is not correct' })
+      if (error instanceof APIError)
+        throw authenticationError('INCORRECT_OLD_PASSWORD', 400, { error: 'Old password is not correct' })
       throw error
     }
   }
@@ -159,7 +190,8 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, h
       cookies = result.headers.getSetCookie()
     }
   } catch (error) {
-    if (error instanceof APIError && !autoset) throw authenticationError('INCORRECT_OLD_PASSWORD', 400, { error: 'Old password is not correct' })
+    if (error instanceof APIError && !autoset)
+      throw authenticationError('INCORRECT_OLD_PASSWORD', 400, { error: 'Old password is not correct' })
     rethrow(error)
   }
   await clearAutoset(actor.userId)
@@ -181,4 +213,3 @@ export async function getAuthConfig(env: Record<string, unknown>) {
     is_smtp_configured: s.smtpConfigured
   }
 }
-

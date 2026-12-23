@@ -26,10 +26,55 @@ export function createRng(seed = Date.now()): Rng {
 type Ctx = { workspaceId: number; userId: number; rng: Rng; now: number }
 type Project = { id: number }
 
-const FIRST = ['Ada', 'Grace', 'Alan', 'Linus', 'Margaret', 'Dennis', 'Barbara', 'Ken', 'Radia', 'Tim', 'Hedy', 'Edsger']
-const LAST = ['Lovelace', 'Hopper', 'Turing', 'Torvalds', 'Hamilton', 'Ritchie', 'Liskov', 'Thompson', 'Perlman', 'Berners', 'Lamarr', 'Dijkstra']
-const COLORS = ['Red', 'Blue', 'Green', 'Amber', 'Teal', 'Violet', 'Indigo', 'Coral', 'Olive', 'Navy', 'Crimson', 'Cyan', 'Gold', 'Lime', 'Plum']
-const WORDS = 'work item cycle module page state label project member issue plan review release sprint backlog design build test ship track update scope risk goal team'.split(' ')
+const FIRST = [
+  'Ada',
+  'Grace',
+  'Alan',
+  'Linus',
+  'Margaret',
+  'Dennis',
+  'Barbara',
+  'Ken',
+  'Radia',
+  'Tim',
+  'Hedy',
+  'Edsger'
+]
+const LAST = [
+  'Lovelace',
+  'Hopper',
+  'Turing',
+  'Torvalds',
+  'Hamilton',
+  'Ritchie',
+  'Liskov',
+  'Thompson',
+  'Perlman',
+  'Berners',
+  'Lamarr',
+  'Dijkstra'
+]
+const COLORS = [
+  'Red',
+  'Blue',
+  'Green',
+  'Amber',
+  'Teal',
+  'Violet',
+  'Indigo',
+  'Coral',
+  'Olive',
+  'Navy',
+  'Crimson',
+  'Cyan',
+  'Gold',
+  'Lime',
+  'Plum'
+]
+const WORDS =
+  'work item cycle module page state label project member issue plan review release sprint backlog design build test ship track update scope risk goal team'.split(
+    ' '
+  )
 const DAY_MS = 86_400_000
 
 const randint = (rng: Rng, min: number, max: number) => min + Math.floor(rng() * (max - min + 1))
@@ -77,9 +122,12 @@ export async function createProject(db: LancityDb, ctx: Ctx): Promise<Project> {
   const name = fakeName(ctx.rng)
   const letters = name.replace(/[^A-Za-z]/g, '').toUpperCase()
   const used = new Set(
-    (await db.select({ name: projectIdentifiers.name }).from(projectIdentifiers).where(eq(projectIdentifiers.workspaceId, ctx.workspaceId))).map(
-      r => r.name
-    )
+    (
+      await db
+        .select({ name: projectIdentifiers.name })
+        .from(projectIdentifiers)
+        .where(eq(projectIdentifiers.workspaceId, ctx.workspaceId))
+    ).map(r => r.name)
   )
   let identifier = letters.slice(0, randint(ctx.rng, 2, Math.min(12, letters.length - 1)))
   for (let attempt = 0; used.has(identifier) && attempt < 50; attempt++)
@@ -97,7 +145,9 @@ export async function createProject(db: LancityDb, ctx: Ctx): Promise<Project> {
     })
     .returning({ id: projects.id })
   await batchAll(db, [
-    db.insert(projectIdentifiers).values({ name: identifier, projectId: project.id, workspaceId: ctx.workspaceId, createdById: ctx.userId }),
+    db
+      .insert(projectIdentifiers)
+      .values({ name: identifier, projectId: project.id, workspaceId: ctx.workspaceId, createdById: ctx.userId }),
     db.insert(projectMembers).values({
       projectId: project.id,
       workspaceId: ctx.workspaceId,
@@ -113,9 +163,22 @@ export async function createProject(db: LancityDb, ctx: Ctx): Promise<Project> {
 }
 
 /** PD-1108 `create_project_members`: every given e-mail that has an account joins as admin (conflicts ignored). */
-export async function createProjectMembers(db: LancityDb, ctx: Ctx, project: Project, emails: string[]): Promise<number> {
+export async function createProjectMembers(
+  db: LancityDb,
+  ctx: Ctx,
+  project: Project,
+  emails: string[]
+): Promise<number> {
   if (!emails.length) return 0
-  const people = await db.select({ id: user.id }).from(user).where(inArray(user.email, emails.map(e => e.trim().toLowerCase())))
+  const people = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(
+      inArray(
+        user.email,
+        emails.map(e => e.trim().toLowerCase())
+      )
+    )
   await batchAll(
     db,
     people.map(person =>
@@ -244,28 +307,56 @@ export async function createPages(db: LancityDb, ctx: Ctx, project: Project, pag
     )) as { id: number }[][]
     await batchAll(
       db,
-      created.flat().map(page => db.insert(projectPages).values({ pageId: page.id, projectId: project.id, workspaceId: ctx.workspaceId }))
+      created
+        .flat()
+        .map(page =>
+          db.insert(projectPages).values({ pageId: page.id, projectId: project.id, workspaceId: ctx.workspaceId })
+        )
     )
   }
 }
 
 /** PD-1114 `create_page_labels`: half of the project's pages get a random subset of its labels. */
 export async function createPageLabels(db: LancityDb, ctx: Ctx, project: Project, pagesCount: number): Promise<void> {
-  const labelIds = (await db.select({ id: labels.id }).from(labels).where(eq(labels.projectId, project.id))).map(r => r.id)
-  const pageIds = (await db.select({ id: projectPages.pageId }).from(projectPages).where(eq(projectPages.projectId, project.id))).map(r => r.id)
+  const labelIds = (await db.select({ id: labels.id }).from(labels).where(eq(labels.projectId, project.id))).map(
+    r => r.id
+  )
+  const pageIds = (
+    await db.select({ id: projectPages.pageId }).from(projectPages).where(eq(projectPages.projectId, project.id))
+  ).map(r => r.id)
   if (!labelIds.length) return
   const rows = sample(ctx.rng, pageIds, Math.floor(pagesCount / 2)).flatMap(pageId =>
-    sample(ctx.rng, labelIds, randint(ctx.rng, 0, labelIds.length - 1)).map(labelId => ({ pageId, labelId, workspaceId: ctx.workspaceId }))
+    sample(ctx.rng, labelIds, randint(ctx.rng, 0, labelIds.length - 1)).map(labelId => ({
+      pageId,
+      labelId,
+      workspaceId: ctx.workspaceId
+    }))
   )
-  await batchAll(db, rows.map(row => db.insert(pageLabels).values(row).onConflictDoNothing()))
+  await batchAll(
+    db,
+    rows.map(row => db.insert(pageLabels).values(row).onConflictDoNothing())
+  )
 }
 
 /** PD-1115 `create_issues`: issues with the next sequences, a "created the issue" activity each. Returns them. */
-export async function createIssues(db: LancityDb, ctx: Ctx, project: Project, issueCount: number): Promise<{ id: number; sequenceId: number }[]> {
+export async function createIssues(
+  db: LancityDb,
+  ctx: Ctx,
+  project: Project,
+  issueCount: number
+): Promise<{ id: number; sequenceId: number }[]> {
   const stateIds = (
-    await db.select({ id: states.id }).from(states).where(and(eq(states.projectId, project.id), isNull(states.deletedAt)))
+    await db
+      .select({ id: states.id })
+      .from(states)
+      .where(and(eq(states.projectId, project.id), isNull(states.deletedAt)))
   ).map(r => r.id)
-  const creators = (await db.select({ id: projectMembers.memberId }).from(projectMembers).where(eq(projectMembers.projectId, project.id)))
+  const creators = (
+    await db
+      .select({ id: projectMembers.memberId })
+      .from(projectMembers)
+      .where(eq(projectMembers.projectId, project.id))
+  )
     .map(r => r.id)
     .filter((id): id is number => id !== null)
   if (!stateIds.length || !creators.length) return []
@@ -332,13 +423,25 @@ export async function createIssues(db: LancityDb, ctx: Ctx, project: Project, is
 }
 
 /** PD-1116 `create_intake_issues`: issues attached to the default intake with a random status. */
-export async function createIntakeIssues(db: LancityDb, ctx: Ctx, project: Project, intakeIssueCount: number): Promise<void> {
+export async function createIntakeIssues(
+  db: LancityDb,
+  ctx: Ctx,
+  project: Project,
+  intakeIssueCount: number
+): Promise<void> {
   const created = await createIssues(db, ctx, project, intakeIssueCount)
   if (!created.length) return
   let [intake] = await db
     .select({ id: intakes.id })
     .from(intakes)
-    .where(and(eq(intakes.projectId, project.id), eq(intakes.name, 'Intake'), eq(intakes.isDefault, true), isNull(intakes.deletedAt)))
+    .where(
+      and(
+        eq(intakes.projectId, project.id),
+        eq(intakes.name, 'Intake'),
+        eq(intakes.isDefault, true),
+        isNull(intakes.deletedAt)
+      )
+    )
   if (!intake)
     [intake] = await db
       .insert(intakes)
@@ -362,7 +465,9 @@ export async function createIntakeIssues(db: LancityDb, ctx: Ctx, project: Proje
 }
 
 const projectIssueIds = async (db: LancityDb, project: Project) =>
-  (await db.select({ id: issues.id }).from(issues).where(eq(issues.projectId, project.id)).orderBy(issues.id)).map(r => r.id)
+  (await db.select({ id: issues.id }).from(issues).where(eq(issues.projectId, project.id)).orderBy(issues.id)).map(
+    r => r.id
+  )
 
 /**
  * PD-1117 `create_issue_parent`. Upstream builds the list of sub issues but never adds them to the one it saves, so
@@ -377,13 +482,28 @@ export async function createIssueParent(db: LancityDb, ctx: Ctx, project: Projec
   const subs = ids.slice(parentCount, parentCount + Math.floor(issueCount / 2))
   await batchAll(
     db,
-    subs.map(id => db.update(issues).set({ parentId: pick(ctx.rng, parents) }).where(eq(issues.id, id)))
+    subs.map(id =>
+      db
+        .update(issues)
+        .set({ parentId: pick(ctx.rng, parents) })
+        .where(eq(issues.id, id))
+    )
   )
 }
 
 /** PD-1118 `create_issue_assignees`. */
-export async function createIssueAssignees(db: LancityDb, ctx: Ctx, project: Project, issueCount: number): Promise<void> {
-  const members = (await db.select({ id: projectMembers.memberId }).from(projectMembers).where(eq(projectMembers.projectId, project.id)))
+export async function createIssueAssignees(
+  db: LancityDb,
+  ctx: Ctx,
+  project: Project,
+  issueCount: number
+): Promise<void> {
+  const members = (
+    await db
+      .select({ id: projectMembers.memberId })
+      .from(projectMembers)
+      .where(eq(projectMembers.projectId, project.id))
+  )
     .map(r => r.id)
     .filter((id): id is number => id !== null)
   if (!members.length) return
@@ -395,21 +515,36 @@ export async function createIssueAssignees(db: LancityDb, ctx: Ctx, project: Pro
       workspaceId: ctx.workspaceId
     }))
   )
-  await batchAll(db, rows.map(row => db.insert(issueAssignees).values(row).onConflictDoNothing()))
+  await batchAll(
+    db,
+    rows.map(row => db.insert(issueAssignees).values(row).onConflictDoNothing())
+  )
 }
 
 /** PD-1119 `create_issue_labels`: each issue gets 0 to 5 labels. */
 export async function createIssueLabels(db: LancityDb, ctx: Ctx, project: Project): Promise<void> {
-  const labelIds = (await db.select({ id: labels.id }).from(labels).where(eq(labels.projectId, project.id))).map(r => r.id)
-  const rows = (await projectIssueIds(db, project)).flatMap(issueId =>
-    sample(ctx.rng, labelIds, randint(ctx.rng, 0, 5)).map(labelId => ({ issueId, labelId, projectId: project.id, workspaceId: ctx.workspaceId }))
+  const labelIds = (await db.select({ id: labels.id }).from(labels).where(eq(labels.projectId, project.id))).map(
+    r => r.id
   )
-  await batchAll(db, rows.map(row => db.insert(issueLabels).values(row).onConflictDoNothing()))
+  const rows = (await projectIssueIds(db, project)).flatMap(issueId =>
+    sample(ctx.rng, labelIds, randint(ctx.rng, 0, 5)).map(labelId => ({
+      issueId,
+      labelId,
+      projectId: project.id,
+      workspaceId: ctx.workspaceId
+    }))
+  )
+  await batchAll(
+    db,
+    rows.map(row => db.insert(issueLabels).values(row).onConflictDoNothing())
+  )
 }
 
 /** PD-1120 `create_cycle_issues`: half of the issues are added to a random cycle. */
 export async function createCycleIssues(db: LancityDb, ctx: Ctx, project: Project, issueCount: number): Promise<void> {
-  const cycleIds = (await db.select({ id: cycles.id }).from(cycles).where(eq(cycles.projectId, project.id))).map(r => r.id)
+  const cycleIds = (await db.select({ id: cycles.id }).from(cycles).where(eq(cycles.projectId, project.id))).map(
+    r => r.id
+  )
   if (!cycleIds.length) return
   const rows = sample(ctx.rng, await projectIssueIds(db, project), Math.floor(issueCount / 2)).map(issueId => ({
     issueId,
@@ -417,16 +552,29 @@ export async function createCycleIssues(db: LancityDb, ctx: Ctx, project: Projec
     projectId: project.id,
     workspaceId: ctx.workspaceId
   }))
-  await batchAll(db, rows.map(row => db.insert(cycleIssues).values(row).onConflictDoNothing()))
+  await batchAll(
+    db,
+    rows.map(row => db.insert(cycleIssues).values(row).onConflictDoNothing())
+  )
 }
 
 /** PD-1121 `create_module_issues`: each issue is added to 0 to 5 modules. */
 export async function createModuleIssues(db: LancityDb, ctx: Ctx, project: Project): Promise<void> {
-  const moduleIds = (await db.select({ id: modules.id }).from(modules).where(eq(modules.projectId, project.id))).map(r => r.id)
-  const rows = (await projectIssueIds(db, project)).flatMap(issueId =>
-    sample(ctx.rng, moduleIds, randint(ctx.rng, 0, 5)).map(moduleId => ({ issueId, moduleId, projectId: project.id, workspaceId: ctx.workspaceId }))
+  const moduleIds = (await db.select({ id: modules.id }).from(modules).where(eq(modules.projectId, project.id))).map(
+    r => r.id
   )
-  await batchAll(db, rows.map(row => db.insert(moduleIssues).values(row).onConflictDoNothing()))
+  const rows = (await projectIssueIds(db, project)).flatMap(issueId =>
+    sample(ctx.rng, moduleIds, randint(ctx.rng, 0, 5)).map(moduleId => ({
+      issueId,
+      moduleId,
+      projectId: project.id,
+      workspaceId: ctx.workspaceId
+    }))
+  )
+  await batchAll(
+    db,
+    rows.map(row => db.insert(moduleIssues).values(row).onConflictDoNothing())
+  )
 }
 
 /**
@@ -434,11 +582,19 @@ export async function createModuleIssues(db: LancityDb, ctx: Ctx, project: Proje
  * issues and their links, owned by `email`. The workspace and the user must exist.
  */
 export async function createDummyData(db: LancityDb, input: DummyDataInput, options: { rng?: Rng; now?: number } = {}) {
-  const [workspace] = await db.select({ id: workspaces.id }).from(workspaces).where(and(eq(workspaces.slug, input.slug), isNull(workspaces.deletedAt)))
+  const [workspace] = await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(and(eq(workspaces.slug, input.slug), isNull(workspaces.deletedAt)))
   if (!workspace) throw new Error(`Workspace ${input.slug} does not exist`)
   const [owner] = await db.select({ id: user.id }).from(user).where(eq(user.email, input.email.trim().toLowerCase()))
   if (!owner) throw new Error(`User ${input.email} does not exist`)
-  const ctx: Ctx = { workspaceId: workspace.id, userId: owner.id, rng: options.rng ?? createRng(), now: options.now ?? Date.now() }
+  const ctx: Ctx = {
+    workspaceId: workspace.id,
+    userId: owner.id,
+    rng: options.rng ?? createRng(),
+    now: options.now ?? Date.now()
+  }
   const project = await createProject(db, ctx)
   await createProjectMembers(db, ctx, project, input.members)
   await createStates(db, ctx, project)

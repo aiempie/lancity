@@ -31,7 +31,8 @@ export function parseError(message: string, details?: unknown): ServiceError {
 /** True when a D1/SQLite failure is a constraint violation (Django `IntegrityError`). Walks the `cause` chain. */
 export function isIntegrityError(error: unknown): boolean {
   for (let current = error, depth = 0; current instanceof Error && depth < 5; depth++) {
-    if (/(UNIQUE|FOREIGN KEY|NOT NULL|CHECK|PRIMARY KEY) constraint failed|SQLITE_CONSTRAINT/i.test(current.message)) return true
+    if (/(UNIQUE|FOREIGN KEY|NOT NULL|CHECK|PRIMARY KEY) constraint failed|SQLITE_CONSTRAINT/i.test(current.message))
+      return true
     current = current.cause
   }
   return false

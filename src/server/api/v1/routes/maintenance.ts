@@ -100,7 +100,9 @@ maintenanceRoutes.post(paths.resetPassword, async c => {
   const { email, password } = await readJson(c, resetPasswordSchema)
   const db = getDb()
   // The password never reaches the run record: only the user id and message are stored.
-  return c.json(await recordRun(db, 'reset_password', () => resetPassword(db, email, password, hashPassword), c.get('actor').userId))
+  return c.json(
+    await recordRun(db, 'reset_password', () => resetPassword(db, email, password, hashPassword), c.get('actor').userId)
+  )
 })
 
 maintenanceRoutes.post(paths.clearCache, async c => {
@@ -112,25 +114,43 @@ maintenanceRoutes.post(paths.clearCache, async c => {
 maintenanceRoutes.post(paths.projectMembers, async c => {
   const input = await readJson(c, createProjectMemberSchema)
   const db = getDb()
-  return c.json(await recordRun(db, 'create_project_member', () => createProjectMember(db, input), c.get('actor').userId))
+  return c.json(
+    await recordRun(db, 'create_project_member', () => createProjectMember(db, input), c.get('actor').userId)
+  )
 })
 
 maintenanceRoutes.post(paths.reactivateWorkspaceMember, async c => {
   const input = await readJson(c, reactivateWorkspaceMemberSchema)
   const db = getDb()
-  return c.json(await recordRun(db, 'reactivate_workspace_member', () => reactivateWorkspaceMember(db, input), c.get('actor').userId))
+  return c.json(
+    await recordRun(
+      db,
+      'reactivate_workspace_member',
+      () => reactivateWorkspaceMember(db, input),
+      c.get('actor').userId
+    )
+  )
 })
 
 maintenanceRoutes.post(paths.updateDeletedSlug, async c => {
   const input = await readJson(c, updateDeletedWorkspaceSlugSchema)
   const db = getDb()
-  return c.json(await recordRun(db, 'update_deleted_workspace_slug', () => updateDeletedWorkspaceSlug(db, input), c.get('actor').userId))
+  return c.json(
+    await recordRun(
+      db,
+      'update_deleted_workspace_slug',
+      () => updateDeletedWorkspaceSlug(db, input),
+      c.get('actor').userId
+    )
+  )
 })
 
 maintenanceRoutes.post(paths.fixDuplicateSequences, async c => {
   const input = await readJson(c, fixDuplicateSequencesSchema)
   const db = getDb()
-  return c.json(await recordRun(db, 'fix_duplicate_sequences', () => fixDuplicateSequences(db, input), c.get('actor').userId))
+  return c.json(
+    await recordRun(db, 'fix_duplicate_sequences', () => fixDuplicateSequences(db, input), c.get('actor').userId)
+  )
 })
 
 // sync_issue_version / sync_issue_description_version: queue the backfill that the issue group implements.
@@ -152,7 +172,12 @@ maintenanceRoutes.post(paths.testEmail, async c => {
   const { to } = await readJson(c, testEmailSchema)
   const instanceName = await getInstanceDisplayName(getDb())
   const message = `This is a test email from your ${instanceName} instance. Email delivery works.`
-  const result = await sendMail({ to, subject: `Test email from ${instanceName}`, text: message, html: `<p>${escapeHtml(message)}</p>` })
+  const result = await sendMail({
+    to,
+    subject: `Test email from ${instanceName}`,
+    text: message,
+    html: `<p>${escapeHtml(message)}</p>`
+  })
   if (!result.sent)
     throw new ServiceError(400, 'EMAIL_NOT_SENT', 'Email could not be delivered. Check the instance SMTP settings.')
   return c.json({ message: 'Email successfully sent' })
@@ -160,14 +185,21 @@ maintenanceRoutes.post(paths.testEmail, async c => {
 
 maintenanceRoutes.post(paths.configureInstance, async c => {
   const db = getDb()
-  return c.json(await recordRun(db, 'configure_instance', () => configureInstance(db, env(), encryptData), c.get('actor').userId))
+  return c.json(
+    await recordRun(db, 'configure_instance', () => configureInstance(db, env(), encryptData), c.get('actor').userId)
+  )
 })
 
 maintenanceRoutes.post(paths.registerInstance, async c => {
   const db = getDb()
   // `machineSignature` is validated for parity with upstream; the instance row does not store it.
   await readJson(c, registerInstanceSchema)
-  const result = await recordRun(db, 'register_instance', () => registerInstance(db, { env: env() }), c.get('actor').userId)
+  const result = await recordRun(
+    db,
+    'register_instance',
+    () => registerInstance(db, { env: env() }),
+    c.get('actor').userId
+  )
   await queueInstanceMetricsPush()
   return c.json(result)
 })

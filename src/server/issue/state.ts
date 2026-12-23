@@ -102,12 +102,7 @@ export async function getState(db: LancityDb, actor: Actor, slug: string, projec
 /** Port of `IntakeStateEndpoint.get` (PD-0809): the project's triage state. */
 export async function getIntakeState(db: LancityDb, actor: Actor, slug: string, projectId: number) {
   await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
-  const [state] = await db
-    .select()
-    .from(states)
-    .where(liveStates(projectId, true))
-    .orderBy(states.sequence)
-    .limit(1)
+  const [state] = await db.select().from(states).where(liveStates(projectId, true)).orderBy(states.sequence).limit(1)
   if (!state) throw new ServiceError(404, 'TRIAGE_STATE_NOT_FOUND', 'Triage state not found')
   return state
 }
@@ -163,9 +158,14 @@ async function externalConflict(
     )
     .limit(1)
   if (other)
-    throw new ServiceError(409, 'EXTERNAL_ID_EXISTS', 'State with the same external id and external source already exists', {
-      id: other.id
-    })
+    throw new ServiceError(
+      409,
+      'EXTERNAL_ID_EXISTS',
+      'State with the same external id and external source already exists',
+      {
+        id: other.id
+      }
+    )
 }
 
 async function nameConflict(db: LancityDb, projectId: number, name: string, exceptId?: number) {
@@ -180,8 +180,7 @@ async function nameConflict(db: LancityDb, projectId: number, name: string, exce
         exceptId ? sql`${states.id} <> ${exceptId}` : undefined
       )
     )
-  if (existing)
-    throw new ServiceError(409, 'STATE_NAME_EXISTS', 'State name already exists', { id: existing.id })
+  if (existing) throw new ServiceError(409, 'STATE_NAME_EXISTS', 'State name already exists', { id: existing.id })
 }
 
 /** `StateSerializer.save` + `StateViewSet.create` (PD-0046, PD-0802, PD-0251): a new default clears the old one atomically. */
@@ -254,7 +253,13 @@ export async function updateState(
 }
 
 /** Port of `StateViewSet.mark_as_default` (PD-0807): one UPDATE, so a project never has zero or two defaults. */
-export async function markAsDefaultState(db: LancityDb, actor: Actor, slug: string, projectId: number, stateId: number) {
+export async function markAsDefaultState(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  stateId: number
+) {
   await requireProjectAccess(db, actor, slug, projectId, EUserRole.ADMIN)
   await getState(db, actor, slug, projectId, stateId)
   await db

@@ -49,7 +49,8 @@ async function requireOwnAsset(actor: Actor, assetId: number | null, entityType:
     .where(and(eq(fileAssets.id, assetId), eq(fileAssets.isDeleted, false), isNull(fileAssets.deletedAt)))
     .limit(1)
   // Upstream user-owned FK scope: the asset must belong to the user and carry the matching entity type.
-  if (!isOwnAsset(asset, actor.userId) || asset?.entityType !== entityType) throw new ServiceError(400, 'VALIDATION_ERROR', 'Asset does not belong to the user')
+  if (!isOwnAsset(asset, actor.userId) || asset?.entityType !== entityType)
+    throw new ServiceError(400, 'VALIDATION_ERROR', 'Asset does not belong to the user')
   return assetId
 }
 
@@ -82,7 +83,7 @@ const readCurrentUserForRender = cache(readCurrentUser)
 
 async function presentUser(actor: Actor, row: Awaited<ReturnType<typeof readCurrentUser>>) {
   if (!row) throw new ServiceError(404, 'NOT_FOUND', 'User not found')
-  const profile = row.profile ?? await createMissingProfile(actor)
+  const profile = row.profile ?? (await createMissingProfile(actor))
   return presentCurrentUser(row.person, profile, row.security ?? undefined)
 }
 
@@ -118,7 +119,7 @@ export async function retrieveUserSettings(actor: Actor) {
     .where(eq(user.id, actor.userId))
     .limit(1)
   if (!person) throw new ServiceError(404, 'NOT_FOUND', 'User not found')
-  const profile = person.profile ?? await createMissingProfile(actor)
+  const profile = person.profile ?? (await createMissingProfile(actor))
   const available = await db
     .select({ id: workspaces.id, slug: workspaces.slug, name: workspaces.name })
     .from(workspaces)
@@ -158,8 +159,10 @@ export async function updateUser(actor: Actor, input: UpdateCurrentUser) {
   if (input.last_name !== undefined) set.lastName = input.last_name
   if (input.user_timezone !== undefined) set.userTimezone = input.user_timezone
   // PD-0364 `_validate_own_asset`: a linked asset must belong to the caller.
-  if (input.avatar_asset !== undefined) set.avatarAssetId = await requireOwnAsset(actor, input.avatar_asset, 'USER_AVATAR')
-  if (input.cover_image_asset !== undefined) set.coverImageAssetId = await requireOwnAsset(actor, input.cover_image_asset, 'USER_COVER')
+  if (input.avatar_asset !== undefined)
+    set.avatarAssetId = await requireOwnAsset(actor, input.avatar_asset, 'USER_AVATAR')
+  if (input.cover_image_asset !== undefined)
+    set.coverImageAssetId = await requireOwnAsset(actor, input.cover_image_asset, 'USER_COVER')
   if (Object.keys(set).length) await getDb().update(profiles).set(set).where(eq(profiles.userId, actor.userId))
   return getCurrentUser(actor)
 }
@@ -205,7 +208,13 @@ export async function getUserSession(actor: Actor | null) {
 
 export async function getAccount(actor: Actor, accountId: number) {
   const [row] = await getDb()
-    .select({ id: account.id, provider_id: account.providerId, account_id: account.accountId, created_at: account.createdAt, updated_at: account.updatedAt })
+    .select({
+      id: account.id,
+      provider_id: account.providerId,
+      account_id: account.accountId,
+      created_at: account.createdAt,
+      updated_at: account.updatedAt
+    })
     .from(account)
     .where(and(eq(account.id, accountId), eq(account.userId, actor.userId)))
     .limit(1)

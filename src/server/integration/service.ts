@@ -67,7 +67,12 @@ async function completion(db: LancityDb, actor: Actor, slug: string, input: AiAs
 }
 
 /** Upstream `WorkspaceGPTIntegrationEndpoint.post` (workspace admins and members). */
-export async function createWorkspaceGPTIntegration(db: LancityDb, actor: Actor, slug: string, input: AiAssistantInput) {
+export async function createWorkspaceGPTIntegration(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  input: AiAssistantInput
+) {
   await requireWorkspaceRole(db, actor, slug, [EUserRole.ADMIN, EUserRole.MEMBER])
   return completion(db, actor, slug, input)
 }

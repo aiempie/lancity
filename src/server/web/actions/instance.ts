@@ -53,7 +53,8 @@ function configurationProblem(values: AdminConfigurationValues): string | null {
     if (value !== undefined && value !== '' && !isHttpUrl(value)) return 'invalidUrl'
   }
   if (values.EMAIL_HOST && !smtpHostSchema.safeParse(values.EMAIL_HOST).success) return 'invalidForm'
-  if (values.EMAIL_PORT !== undefined && !smtpPortSchema.safeParse(Number(values.EMAIL_PORT)).success) return 'invalidPort'
+  if (values.EMAIL_PORT !== undefined && !smtpPortSchema.safeParse(Number(values.EMAIL_PORT)).success)
+    return 'invalidPort'
   return null
 }
 

@@ -7,7 +7,6 @@ import type { LancityDb } from '@/types/database/schema'
 import { MODULE_ORDER_BY_ALLOWLIST } from '@/types/planning/module-schema'
 import { numericEstimateExpr, numericEstimateOrZeroSql, numericEstimateSql } from '@/server/estimate/numeric'
 
-
 /** A `modules` row with the computed columns of `moduleSelect`, snake_case as SQLite returns it. */
 export type ModuleRow = Record<string, unknown>
 export type ModuleScope = { workspaceId: number; projectId: number; userId: number }

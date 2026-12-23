@@ -171,8 +171,16 @@ export async function createPublicIntakeIssue(
   const createdIssueId = createdIssueIdSql(projectId)
   const nextSequence = nextSequenceSql(projectId)
   const eventKey = crypto.randomUUID()
-  const activity = { type: 'issue.activity.created' as const, requestedData: { issue: data }, currentInstance: null,
-    issueId: 0, actorId: actor.userId, projectId, notification: true, epoch: Math.floor(Date.now() / 1000) }
+  const activity = {
+    type: 'issue.activity.created' as const,
+    requestedData: { issue: data },
+    currentInstance: null,
+    issueId: 0,
+    actorId: actor.userId,
+    projectId,
+    notification: true,
+    epoch: Math.floor(Date.now() / 1000)
+  }
   let results: unknown[][]
   try {
     results = await db.batch([
@@ -198,7 +206,12 @@ export async function createPublicIntakeIssue(
           updatedById: actor.userId
         })
         .returning({ id: issues.id }),
-      publicActivityStatement(db, eventKey, activity, sql`json_set(${JSON.stringify(activity)}, '$.issueId', ${createdIssueId})`),
+      publicActivityStatement(
+        db,
+        eventKey,
+        activity,
+        sql`json_set(${JSON.stringify(activity)}, '$.issueId', ${createdIssueId})`
+      ),
       db
         .insert(intakeIssues)
         .values({
@@ -263,23 +276,28 @@ export async function updatePublicIntakeIssue(
     ...(data.description_json === undefined ? {} : { descriptionJson: data.description_json as JsonValue })
   }
   const eventKey = crypto.randomUUID()
-  const [updatedRows] = await db.batch([db
-    .update(issues)
-    .set(set)
-    .where(
-      and(
-        eq(issues.id, found.issue.id),
-        eq(issues.projectId, board.projectId),
-        isNull(issues.deletedAt),
-        sql`exists (select 1 from intake_issues ii where ii.id = ${pk} and ii.issue_id = issues.id and ii.status = -2
+  const [updatedRows] = await db.batch([
+    db
+      .update(issues)
+      .set(set)
+      .where(
+        and(
+          eq(issues.id, found.issue.id),
+          eq(issues.projectId, board.projectId),
+          isNull(issues.deletedAt),
+          sql`exists (select 1 from intake_issues ii where ii.id = ${pk} and ii.issue_id = issues.id and ii.status = -2
           and ii.created_by_id = ${actor.userId} and ii.deleted_at is null)`
+        )
       )
-    )
-    .returning({ id: issues.id }),
+      .returning({ id: issues.id }),
     publicActivityStatement(db, eventKey, {
-      type: 'issue.activity.updated', requestedData: { name: data.name, description_html: html },
-      currentInstance: { name: current.name, description_html: current.html }, issueId: found.issue.id,
-      actorId: actor.userId, projectId: board.projectId, notification: true
+      type: 'issue.activity.updated',
+      requestedData: { name: data.name, description_html: html },
+      currentInstance: { name: current.name, description_html: current.html },
+      issueId: found.issue.id,
+      actorId: actor.userId,
+      projectId: board.projectId,
+      notification: true
     })
   ])
   const [updated] = updatedRows

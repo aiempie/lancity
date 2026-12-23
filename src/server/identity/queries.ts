@@ -33,7 +33,14 @@ export async function findUser(actor: Actor) {
 
 export async function findUserByEmail(email: string) {
   const [row] = await getDb()
-    .select({ id: user.id, email: user.email, emailVerified: user.emailVerified, isActive: userSecurity.isActive, isBot: userSecurity.isBot, lastLogoutTime: userSecurity.lastLogoutTime })
+    .select({
+      id: user.id,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      isActive: userSecurity.isActive,
+      isBot: userSecurity.isBot,
+      lastLogoutTime: userSecurity.lastLogoutTime
+    })
     .from(user)
     .leftJoin(userSecurity, eq(userSecurity.userId, user.id))
     .where(eq(user.email, email.toLowerCase().trim()))
@@ -56,7 +63,10 @@ export async function findOwnAccount(userId: number, accountId: number) {
 }
 
 /** Activity of the user restricted to issues in projects where they are an active member (upstream `_visible_issues_q`). */
-export async function listUserActivity(userId: number, options: { limit: number; offset: number; order: 'asc' | 'desc' }) {
+export async function listUserActivity(
+  userId: number,
+  options: { limit: number; offset: number; order: 'asc' | 'desc' }
+) {
   const rows = await getDb()
     .select({
       id: issueActivities.id,

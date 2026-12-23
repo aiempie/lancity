@@ -192,7 +192,10 @@ export const resolveHostname: HostResolver = async hostname => {
     const url = new URL('https://cloudflare-dns.com/dns-query')
     url.searchParams.set('name', hostname)
     url.searchParams.set('type', type)
-    const response = await fetch(url, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(5000) })
+    const response = await fetch(url, {
+      headers: { accept: 'application/dns-json' },
+      signal: AbortSignal.timeout(5000)
+    })
     if (!response.ok) throw new Error(`DNS lookup failed with ${response.status}`)
     const body = (await response.json()) as { Answer?: DohAnswer[] }
     return (body.Answer ?? []).filter(answer => answer.type === (type === 'A' ? 1 : 28)).map(answer => answer.data)
@@ -240,7 +243,11 @@ export async function resolveAndValidate(
  */
 export async function validateUrl(
   url: string,
-  options: { allowedIps?: IpNetwork[]; allowedHosts?: Iterable<string | null | undefined>; resolver?: HostResolver } = {}
+  options: {
+    allowedIps?: IpNetwork[]
+    allowedHosts?: Iterable<string | null | undefined>
+    resolver?: HostResolver
+  } = {}
 ): Promise<void> {
   const parsed = urlparse(url)
   if (!parsed.hostname) throw new UrlSecurityError('Invalid URL: No hostname found')
@@ -248,7 +255,9 @@ export async function validateUrl(
     throw new UrlSecurityError('Invalid URL scheme. Only HTTP and HTTPS are allowed')
   }
   const normalized = parsed.hostname.replace(/\.$/, '').toLowerCase()
-  const trusted = new Set([...(options.allowedHosts ?? [])].filter(Boolean).map(host => host!.replace(/\.$/, '').toLowerCase()))
+  const trusted = new Set(
+    [...(options.allowedHosts ?? [])].filter(Boolean).map(host => host!.replace(/\.$/, '').toLowerCase())
+  )
   if (trusted.has(normalized)) return
   await resolveAndValidate(parsed.hostname, { allowedIps: options.allowedIps, resolver: options.resolver })
 }

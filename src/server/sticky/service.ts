@@ -122,7 +122,11 @@ export async function updateSticky(db: LancityDb, actor: Actor, slug: string, id
   const row = await getSticky(db, actor, slug, id)
   // Lancity: writing plain content would overwrite (and lose) the ciphertext of an encrypted sticky.
   if (row.isEncrypted && CONTENT_FIELDS.some(field => input[field] !== undefined))
-    throw new ServiceError(409, 'STICKY_ENCRYPTED', 'This sticky is encrypted; its content cannot be written in the clear')
+    throw new ServiceError(
+      409,
+      'STICKY_ENCRYPTED',
+      'This sticky is encrypted; its content cannot be written in the clear'
+    )
   const [updated] = await db
     .update(stickies)
     .set({ ...stickyValues(input), updatedById: actor.userId })
@@ -147,7 +151,12 @@ const ownLiveSticky = (id: number, workspaceId: number, actor: Actor) =>
   )
 
 /** Nothing of the content left in the clear: the HTML, its search text, the JSON and the Yjs document. */
-const NO_PLAIN_CONTENT = { descriptionHtml: '<p></p>', description: {}, descriptionStripped: null, descriptionBinary: null }
+const NO_PLAIN_CONTENT = {
+  descriptionHtml: '<p></p>',
+  description: {},
+  descriptionStripped: null,
+  descriptionBinary: null
+}
 
 /**
  * Lancity: save an encrypted version of a sticky, encrypted or not until now. The ciphertext was made in the browser

@@ -64,7 +64,11 @@ export function authenticationError(
   status = 400,
   payload: Record<string, unknown> = {}
 ): ServiceError {
-  return new ServiceError(status, name, name, { error_code: AUTHENTICATION_ERROR_CODES[name], error_message: name, ...payload })
+  return new ServiceError(status, name, name, {
+    error_code: AUTHENTICATION_ERROR_CODES[name],
+    error_message: name,
+    ...payload
+  })
 }
 
 /** Upstream `get_error_dict`. */

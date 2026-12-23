@@ -46,7 +46,13 @@ import {
   setModuleFavoriteAction,
   updateModuleAction
 } from '@/server/web/actions/module'
-import { MODULE_STATUSES, type IssueRow, type MemberOption, type ModuleStatus, type ModuleView } from '@/types/issue/view-schema'
+import {
+  MODULE_STATUSES,
+  type IssueRow,
+  type MemberOption,
+  type ModuleStatus,
+  type ModuleView
+} from '@/types/issue/view-schema'
 
 type Scope = { slug: string; projectId: number }
 
@@ -423,7 +429,10 @@ export function ModuleSummary({ module }: { module: ModuleView }) {
             onOpenChange={open => {
               if (!open) return
               setProjectIssues(null)
-              run(() => getProjectIssuesAction(scope), rows => setProjectIssues({ projectId: project.id, rows }))
+              run(
+                () => getProjectIssuesAction(scope),
+                rows => setProjectIssues({ projectId: project.id, rows })
+              )
             }}
             onChange={([id]) => run(() => addModuleIssuesAction(scope, module.id, [Number(id)]))}
             items={candidates.map(issue => ({

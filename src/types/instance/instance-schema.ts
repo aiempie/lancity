@@ -22,7 +22,11 @@ export const instanceWorkspaceSlugSchema = z
   .refine(value => !restrictedWorkspaceSlugs.has(value), 'Slug is not valid')
 
 export const createInstanceWorkspaceSchema = z
-  .object({ name: instanceWorkspaceNameSchema, slug: instanceWorkspaceSlugSchema, company_role: z.string().max(255).optional() })
+  .object({
+    name: instanceWorkspaceNameSchema,
+    slug: instanceWorkspaceSlugSchema,
+    company_role: z.string().max(255).optional()
+  })
   .strict()
 export type CreateInstanceWorkspaceInput = z.infer<typeof createInstanceWorkspaceSchema>
 

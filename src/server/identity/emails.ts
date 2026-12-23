@@ -5,7 +5,11 @@ export const magicCodeEmail = (code: string): MailContent =>
   renderEmail({
     subject: `Your unique Lancity login code is ${code}`,
     heading: 'Your login code',
-    paragraphs: ['Use this code to sign in to Lancity:', code, 'The code expires in 10 minutes. Ignore this email if you did not request it.']
+    paragraphs: [
+      'Use this code to sign in to Lancity:',
+      code,
+      'The code expires in 10 minutes. Ignore this email if you did not request it.'
+    ]
   })
 
 /** Upstream `forgot_password` task. */
@@ -13,7 +17,10 @@ export const forgotPasswordEmail = (firstName: string | null, url: string): Mail
   renderEmail({
     subject: 'A new password to your Lancity account has been requested',
     heading: `Hello${firstName ? ` ${firstName}` : ''}`,
-    paragraphs: ['We received a request to set a new password for your Lancity account.', 'If you did not make this request, you can ignore this email.'],
+    paragraphs: [
+      'We received a request to set a new password for your Lancity account.',
+      'If you did not make this request, you can ignore this email.'
+    ],
     action: { label: 'Reset password', url }
   })
 
@@ -30,7 +37,9 @@ export const emailUpdateConfirmationEmail = (): MailContent =>
   renderEmail({
     subject: 'Lancity email address successfully updated',
     heading: 'Your email address was updated',
-    paragraphs: ['The email address of your Lancity account was changed. If this was not you, contact your instance admin right away.']
+    paragraphs: [
+      'The email address of your Lancity account was changed. If this was not you, contact your instance admin right away.'
+    ]
   })
 
 /** Upstream `user_deactivation_email`. */

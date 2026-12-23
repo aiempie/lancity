@@ -9,7 +9,12 @@ import type { IssueReadContext } from '@/types/issue/schema'
 
 /** One authorized, read-only batch for the metadata used by the web issue detail. */
 export async function getIssueDetailMetadata(
-  db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number, readContext?: IssueReadContext
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  issueId: number,
+  readContext?: IssueReadContext
 ) {
   // Attachment's hideFromGuest changes the error status only for guests who cannot view this issue;
   // those guests cannot view the other metadata either, so the common authorization rejects them.

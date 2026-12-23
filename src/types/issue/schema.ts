@@ -413,6 +413,9 @@ export interface IssueReadContext {
 export type IssueLayoutFilter = { cycleId?: number; moduleId?: number }
 
 /** Input for the issue detail's bounded candidate search and comment cursor. */
-export const detailIssueSearchSchema = z.object({ kind: z.enum(['parent', 'child', 'relation']), search: z.string().max(200) })
+export const detailIssueSearchSchema = z.object({
+  kind: z.enum(['parent', 'child', 'relation']),
+  search: z.string().max(200)
+})
 export type DetailIssueSearch = z.infer<typeof detailIssueSearchSchema>
 export const detailCommentCursorSchema = z.object({ id: z.number().int().positive(), createdAt: z.string().datetime() })

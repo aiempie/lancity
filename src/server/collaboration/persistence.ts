@@ -72,7 +72,9 @@ export async function storeDocument(
     await broadcastError(
       instance,
       String(pageId),
-      tooLarge ? 'Document is too large to save. Please reduce the content size.' : 'Unable to save the page. Please try again.',
+      tooLarge
+        ? 'Document is too large to save. Please reduce the content size.'
+        : 'Unable to save the page. Please try again.',
       'store',
       writer,
       tooLarge ? 'content_too_large' : undefined,

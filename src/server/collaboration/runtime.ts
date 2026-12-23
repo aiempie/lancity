@@ -36,12 +36,19 @@ export function validateEnv(env: Partial<LiveEnv>) {
   })
   return result.success
     ? { ok: true as const, ...result.data }
-    : { ok: false as const, errors: result.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`), ...envSchema.parse({}) }
+    : {
+        ok: false as const,
+        errors: result.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`),
+        ...envSchema.parse({})
+      }
 }
 
 /** PD-2247: origins that may open a socket or call the API from a browser (the app itself plus the configured list). */
 export function allowedOrigins(env: Partial<LiveEnv>): string[] {
-  const origins = (env.LIVE_CORS_ALLOWED_ORIGINS ?? '').split(',').map(origin => origin.trim()).filter(Boolean)
+  const origins = (env.LIVE_CORS_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean)
   if (env.BETTER_AUTH_URL) {
     try {
       origins.push(new URL(env.BETTER_AUTH_URL).origin)
@@ -133,7 +140,10 @@ export async function drainCollaborationServer(target: DrainTarget, timeoutMs = 
 }
 
 /** PD-2138 to PD-2141: run an operation that must finish within the shutdown deadline. */
-export async function withinShutdownDeadline<T>(operation: (remainingMs: () => number) => Promise<T>, timeoutMs = 60_000): Promise<T> {
+export async function withinShutdownDeadline<T>(
+  operation: (remainingMs: () => number) => Promise<T>,
+  timeoutMs = 60_000
+): Promise<T> {
   const deadline = Date.now() + timeoutMs
   let timer: ReturnType<typeof setTimeout> | undefined
   try {

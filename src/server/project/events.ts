@@ -31,20 +31,34 @@ export async function queueProjectSlack(db: LancityDb, workspaceId: number, user
       await emit(job.type, job.payload)
     }
   } catch (error) {
-    console.error(JSON.stringify({ level: 'error', label: 'project.slack', message: error instanceof Error ? error.message : String(error) }))
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        label: 'project.slack',
+        message: error instanceof Error ? error.message : String(error)
+      })
+    )
   }
 }
 
 /** Queue a webhook or model-activity job. A failure to queue must never fail the request that already wrote data. */
-export async function emitProjectEvent(type: typeof WEBHOOK_ACTIVITY_JOB | typeof MODEL_ACTIVITY_JOB, payload: unknown) {
+export async function emitProjectEvent(
+  type: typeof WEBHOOK_ACTIVITY_JOB | typeof MODEL_ACTIVITY_JOB,
+  payload: unknown
+) {
   await emit(type, payload)
 }
 
 async function emit(type: string, payload: unknown) {
   try {
-    const [{ enqueueJob }, { getEnv }] = await Promise.all([import('@/server/common/jobs'), import('@/server/common/env')])
+    const [{ enqueueJob }, { getEnv }] = await Promise.all([
+      import('@/server/common/jobs'),
+      import('@/server/common/env')
+    ])
     await enqueueJob(getEnv(), { type, payload })
   } catch (error) {
-    console.error(JSON.stringify({ level: 'error', label: type, message: error instanceof Error ? error.message : String(error) }))
+    console.error(
+      JSON.stringify({ level: 'error', label: type, message: error instanceof Error ? error.message : String(error) })
+    )
   }
 }

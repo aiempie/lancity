@@ -84,9 +84,19 @@ export async function getFavoriteEntitiesBatch(
   if (!refs.length) return []
   // Each reference keeps its own project and workspace binding, including duplicate entity IDs.
   const rows = await db.all<{
-    idx: number; kind: string; id: number; name: string; logo: string | null; project_id: number | null;
-    identifier: string | null; owned_by: number | null; state: number | null; priority: string | null;
-    issue_type: number | null; sequence_id: number | null; related: string | null
+    idx: number
+    kind: string
+    id: number
+    name: string
+    logo: string | null
+    project_id: number | null
+    identifier: string | null
+    owned_by: number | null
+    state: number | null
+    priority: string | null
+    issue_type: number | null
+    sequence_id: number | null
+    related: string | null
   }>(sql`
     with refs as (
       select cast(key as integer) as idx, value ->> 'entityType' as kind,
@@ -147,24 +157,42 @@ export async function getFavoriteEntitiesBatch(
   for (const row of rows) {
     const base = { id: row.id, name: row.name }
     const logo = { ...base, logo_props: parseJson(row.logo) }
-    if (row.kind === 'project') result[row.idx] = shape === 'favorite' ? logo : {
-      ...logo, ...(!lean && { project_members: parseJson(row.related) }), identifier: row.identifier
-    }
-    else if (row.kind === 'issue') result[row.idx] = {
-      ...base, state: row.state, priority: row.priority, ...(!lean && { assignees: parseJson(row.related) }),
-      type: row.issue_type, sequence_id: row.sequence_id, project_id: row.project_id, project_identifier: row.identifier
-    }
-    else if (row.kind === 'page') result[row.idx] = {
-      ...logo, project_id: row.project_id,
-      ...(shape === 'recent' && { owned_by: row.owned_by, project_identifier: row.identifier })
-    }
+    if (row.kind === 'project')
+      result[row.idx] =
+        shape === 'favorite'
+          ? logo
+          : {
+              ...logo,
+              ...(!lean && { project_members: parseJson(row.related) }),
+              identifier: row.identifier
+            }
+    else if (row.kind === 'issue')
+      result[row.idx] = {
+        ...base,
+        state: row.state,
+        priority: row.priority,
+        ...(!lean && { assignees: parseJson(row.related) }),
+        type: row.issue_type,
+        sequence_id: row.sequence_id,
+        project_id: row.project_id,
+        project_identifier: row.identifier
+      }
+    else if (row.kind === 'page')
+      result[row.idx] = {
+        ...logo,
+        project_id: row.project_id,
+        ...(shape === 'recent' && { owned_by: row.owned_by, project_identifier: row.identifier })
+      }
     else result[row.idx] = { ...logo, project_id: row.project_id }
   }
   return result
 }
 
 export async function getFavoriteEntities(
-  db: LancityDb, userId: number, ref: EntityRef, shape: 'favorite' | 'recent' = 'favorite'
+  db: LancityDb,
+  userId: number,
+  ref: EntityRef,
+  shape: 'favorite' | 'recent' = 'favorite'
 ): Promise<Record<string, unknown> | null> {
   return (await getFavoriteEntitiesBatch(db, userId, [ref], shape))[0]
 }

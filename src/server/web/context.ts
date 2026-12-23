@@ -510,11 +510,23 @@ export async function loadProjectCards(slug: string, archived = false): Promise<
   const rows = archived
     ? (await listProjectsForMember(getDb(), actor, context, { includeArchived: true })).filter(row => row.archivedAt)
     : await loadProjects(slug)
-  const counts = rows.length ? await getDb().select({ projectId: projectMembers.projectId, total: count(projectMembers.memberId) })
-    .from(projectMembers)
-    .where(and(eq(projectMembers.workspaceId, workspace.id), inArray(projectMembers.projectId, rows.map(row => row.id)),
-      eq(projectMembers.isActive, true), isNull(projectMembers.deletedAt)))
-    .groupBy(projectMembers.projectId) : []
+  const counts = rows.length
+    ? await getDb()
+        .select({ projectId: projectMembers.projectId, total: count(projectMembers.memberId) })
+        .from(projectMembers)
+        .where(
+          and(
+            eq(projectMembers.workspaceId, workspace.id),
+            inArray(
+              projectMembers.projectId,
+              rows.map(row => row.id)
+            ),
+            eq(projectMembers.isActive, true),
+            isNull(projectMembers.deletedAt)
+          )
+        )
+        .groupBy(projectMembers.projectId)
+    : []
   const members = new Map(counts.map(row => [row.projectId, row.total]))
   const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString())
   return rows.map(row => ({
@@ -535,29 +547,57 @@ export async function loadProjectCards(slug: string, archived = false): Promise<
 
 /** Map service rows to the shared issue-picker and settings shapes. */
 function stateOptions(states: Awaited<ReturnType<typeof loadProjectStates>>): StateOption[] {
-  return states.map(state => ({
-    id: state.id, name: state.name, color: state.color, group: state.group as StateOption['group'],
-    default: Boolean(state.default), description: state.description, sequence: state.sequence
-  })).sort((a, b) => a.sequence - b.sequence)
+  return states
+    .map(state => ({
+      id: state.id,
+      name: state.name,
+      color: state.color,
+      group: state.group as StateOption['group'],
+      default: Boolean(state.default),
+      description: state.description,
+      sequence: state.sequence
+    }))
+    .sort((a, b) => a.sequence - b.sequence)
 }
 function labelOptions(labels: Awaited<ReturnType<typeof loadProjectLabels>>): LabelOption[] {
-  return labels.map(label => ({
-    id: label.id, name: label.name, color: label.color || '#5C5C5C', parentId: label.parentId, sortOrder: label.sortOrder
-  })).sort((a, b) => a.sortOrder - b.sortOrder)
+  return labels
+    .map(label => ({
+      id: label.id,
+      name: label.name,
+      color: label.color || '#5C5C5C',
+      parentId: label.parentId,
+      sortOrder: label.sortOrder
+    }))
+    .sort((a, b) => a.sortOrder - b.sortOrder)
 }
-function memberOptions(members: Awaited<ReturnType<typeof loadProjectMembers>>): (MemberOption & { role: number; rowId: number })[] {
-  return members.flatMap(member => member.memberId === null ? [] : [{
-    id: member.memberId, rowId: member.id, role: member.role, name: member.name,
-    email: member.email ?? '', image: member.image
-  }])
+function memberOptions(
+  members: Awaited<ReturnType<typeof loadProjectMembers>>
+): (MemberOption & { role: number; rowId: number })[] {
+  return members.flatMap(member =>
+    member.memberId === null
+      ? []
+      : [
+          {
+            id: member.memberId,
+            rowId: member.id,
+            role: member.role,
+            name: member.name,
+            email: member.email ?? '',
+            image: member.image
+          }
+        ]
+  )
 }
 
 export const loadProjectStateOptions = cache(async (slug: string, projectId: number) =>
-  stateOptions(await loadProjectStates(slug, projectId)))
+  stateOptions(await loadProjectStates(slug, projectId))
+)
 export const loadProjectLabelOptions = cache(async (slug: string, projectId: number) =>
-  labelOptions(await loadProjectLabels(slug, projectId)))
+  labelOptions(await loadProjectLabels(slug, projectId))
+)
 export const loadProjectMemberOptions = cache(async (slug: string, projectId: number) =>
-  memberOptions(await loadProjectMembers(slug, projectId)))
+  memberOptions(await loadProjectMembers(slug, projectId))
+)
 
 /** States, labels and members of a project in the shape of the issue pickers. */
 export const loadProjectOptions = cache(async (slug: string, projectId: number) => {
@@ -613,13 +653,13 @@ export const loadProjectIssues = cache(async (slug: string, projectId: number): 
 })
 
 /** Issues in one planning container. Full project candidates are loaded separately when a peek is open. */
-export const loadPlanningIssues = cache(async (
-  slug: string, projectId: number, kind: 'cycle' | 'module', id: number
-): Promise<IssueRow[]> => {
-  const actor = await requireWebActor()
-  const filter = kind === 'cycle' ? { cycleId: id } : { moduleId: id }
-  return (await listProjectLayoutIssues(getDb(), actor, slug, projectId, filter)).map(toIssueRow)
-})
+export const loadPlanningIssues = cache(
+  async (slug: string, projectId: number, kind: 'cycle' | 'module', id: number): Promise<IssueRow[]> => {
+    const actor = await requireWebActor()
+    const filter = kind === 'cycle' ? { cycleId: id } : { moduleId: id }
+    return (await listProjectLayoutIssues(getDb(), actor, slug, projectId, filter)).map(toIssueRow)
+  }
+)
 
 /** The user's layout, grouping, ordering, filters and visible properties for the project, with upstream's defaults. */
 export const loadIssueView = cache(async (slug: string, projectId: number) => {
@@ -645,16 +685,15 @@ export const loadIssueDetail = cache(
     const row = await retrieveIssueDetail(db, actor, slug, projectId, sql`issues.id = ${issueId}`, scope).catch(
       notFoundOnServiceError
     )
-    const [sub, comments, relations, links, metadata, projects, parent] =
-      await Promise.all([
-        getSubIssues(db, actor, slug, projectId, issueId, {}, scope),
-        listIssueCommentsPage(db, actor, slug, projectId, issueId, undefined, scope),
-        listIssueRelations(db, actor, slug, projectId, issueId, scope),
-        listIssueLinks(db, actor, slug, projectId, issueId, scope),
-        getIssueDetailMetadata(db, actor, slug, projectId, issueId, scope),
-        loadSidebarProjects(slug),
-        row.parentId ? getIssueById(db, actor, slug, projectId, Number(row.parentId)).catch(() => null) : null
-      ])
+    const [sub, comments, relations, links, metadata, projects, parent] = await Promise.all([
+      getSubIssues(db, actor, slug, projectId, issueId, {}, scope),
+      listIssueCommentsPage(db, actor, slug, projectId, issueId, undefined, scope),
+      listIssueRelations(db, actor, slug, projectId, issueId, scope),
+      listIssueLinks(db, actor, slug, projectId, issueId, scope),
+      getIssueDetailMetadata(db, actor, slug, projectId, issueId, scope),
+      loadSidebarProjects(slug),
+      row.parentId ? getIssueById(db, actor, slug, projectId, Number(row.parentId)).catch(() => null) : null
+    ])
     const identifierOf = new Map(projects.map(project => [project.id, project.identifier]))
     return {
       issue: {
@@ -805,9 +844,7 @@ export const loadPageMetadata = cache(async (slug: string, rawProjectId: string,
   const context = await loadJoinedProject(slug, rawProjectId)
   const pageId = idParamSchema.safeParse(rawPageId)
   if (!pageId.success) notFound()
-  const row = await getPage(getDb(), context.actor, slug, context.project.id, pageId.data).catch(
-    notFoundOnServiceError
-  )
+  const row = await getPage(getDb(), context.actor, slug, context.project.id, pageId.data).catch(notFoundOnServiceError)
   return {
     projectName: context.project.name,
     pageName: toPageItem(row as unknown as Record<string, unknown>).name
@@ -944,7 +981,9 @@ export const loadCycleAnalytics = cache(
  * (`priority=urgent,high` on the cycle issues, default order `-created_at`).
  */
 export async function loadCyclePriorityIssues(slug: string, projectId: number, cycleId: number) {
-  const issues = (await listProjectLayoutIssues(getDb(), await requireWebActor(), slug, projectId, { cycleId })).map(toIssueRow)
+  const issues = (await listProjectLayoutIssues(getDb(), await requireWebActor(), slug, projectId, { cycleId })).map(
+    toIssueRow
+  )
   return issues
     .filter(issue => issue.cycleId === cycleId && (issue.priority === 'urgent' || issue.priority === 'high'))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -1408,12 +1447,23 @@ export async function loadStickies(slug: string): Promise<StickyItem[]> {
 }
 
 /** Record a visit for the home "Recents" list, as upstream's background task does; failures are ignored. */
-export async function recordVisit(context: Awaited<ReturnType<typeof loadJoinedProject>>, kind: 'issue' | 'project', id: number) {
+export async function recordVisit(
+  context: Awaited<ReturnType<typeof loadJoinedProject>>,
+  kind: 'issue' | 'project',
+  id: number
+) {
   // The recents presenter applies the project guest restriction even to workspace admins.
   // In that uncommon case, keep the existing entity check before recording an issue visit.
-  if (kind === 'issue' && context.workspaceRole === EUserRole.ADMIN && context.project.memberRole === EUserRole.GUEST && !context.project.guestViewAllFeatures) {
+  if (
+    kind === 'issue' &&
+    context.workspaceRole === EUserRole.ADMIN &&
+    context.project.memberRole === EUserRole.GUEST &&
+    !context.project.guestViewAllFeatures
+  ) {
     await createRecentVisit(getDb(), context.actor, context.workspace.slug, {
-      entity_name: kind, entity_identifier: id, project_id: context.project.id
+      entity_name: kind,
+      entity_identifier: id,
+      project_id: context.project.id
     }).catch(() => undefined)
     return
   }
@@ -1466,18 +1516,31 @@ export async function loadWorkspaceAnalytics(slug: string, tab: 'overview' | 'wo
   const db = getDb()
   const actor = await requireWebActor()
   const run = <T>(work: Promise<T>) => work.catch(notFoundOnServiceError)
-  const result = await run(workspaceAnalyticsPage(db, actor, slug, tab, analyticsQuery(filters, {
-    x_axis: filters.xAxis,
-    ...(filters.groupBy && { group_by: filters.groupBy })
-  })))
+  const result = await run(
+    workspaceAnalyticsPage(
+      db,
+      actor,
+      slug,
+      tab,
+      analyticsQuery(filters, {
+        x_axis: filters.xAxis,
+        ...(filters.groupBy && { group_by: filters.groupBy })
+      })
+    )
+  )
   if (result.tab === 'overview') {
     const body = result.overview as Record<string, unknown>
     return {
       tab: 'overview',
       overview: {
-        users: countOf(body.total_users), admins: countOf(body.total_admins), members: countOf(body.total_members),
-        guests: countOf(body.total_guests), projects: countOf(body.total_projects), workItems: countOf(body.total_work_items),
-        cycles: countOf(body.total_cycles), intake: countOf(body.total_intake)
+        users: countOf(body.total_users),
+        admins: countOf(body.total_admins),
+        members: countOf(body.total_members),
+        guests: countOf(body.total_guests),
+        projects: countOf(body.total_projects),
+        workItems: countOf(body.total_work_items),
+        cycles: countOf(body.total_cycles),
+        intake: countOf(body.total_intake)
       },
       entities: toChartPoints(result.projects as never).points
     } as const
@@ -1496,10 +1559,21 @@ export async function loadProjectAnalytics(slug: string, projectId: number, filt
   const db = getDb()
   const actor = await requireWebActor()
   const run = <T>(work: Promise<T>) => work.catch(notFoundOnServiceError)
-  const result = await run(projectAnalyticsPage(db, actor, slug, projectId, analyticsQuery({ ...filters, projectIds: [] }, {
-    x_axis: filters.xAxis,
-    ...(filters.groupBy && { group_by: filters.groupBy })
-  })))
+  const result = await run(
+    projectAnalyticsPage(
+      db,
+      actor,
+      slug,
+      projectId,
+      analyticsQuery(
+        { ...filters, projectIds: [] },
+        {
+          x_axis: filters.xAxis,
+          ...(filters.groupBy && { group_by: filters.groupBy })
+        }
+      )
+    )
+  )
   return {
     counts: toWorkItemCounts(result.counts as Record<string, unknown>),
     stats: result.stats.map(row => toStatsRow(row, 'assignee')),

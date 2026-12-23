@@ -91,7 +91,11 @@ const configurationText = (raw: string | number | boolean | null | undefined) =>
  * encrypted with `INSTANCE_ENCRYPTION_KEY`. Keys that are neither seeded by upstream nor already stored are ignored.
  * Omit a key to keep its value; sending "" clears it. Returns the updated rows (secrets masked).
  */
-export async function updateInstanceConfiguration(db: LancityDb, actor: Actor, values: UpdateInstanceConfigurationValues) {
+export async function updateInstanceConfiguration(
+  db: LancityDb,
+  actor: Actor,
+  values: UpdateInstanceConfigurationValues
+) {
   await requireInstanceAdmin(db, actor)
   const changesHost = Object.hasOwn(values, 'EMAIL_HOST')
   const changesUser = Object.hasOwn(values, 'EMAIL_HOST_USER')
@@ -106,19 +110,26 @@ export async function updateInstanceConfiguration(db: LancityDb, actor: Actor, v
       values = { ...values, EMAIL_HOST_PASSWORD: '' }
     } else if (!Object.hasOwn(values, 'EMAIL_HOST_PASSWORD')) {
       // Compare with the values in the database in the same batch as the write.
-      const storedValue = (key: string) => db.select({ value: instanceConfigurations.value })
-        .from(instanceConfigurations)
-        .where(and(eq(instanceConfigurations.key, key), isNull(instanceConfigurations.deletedAt)))
+      const storedValue = (key: string) =>
+        db
+          .select({ value: instanceConfigurations.value })
+          .from(instanceConfigurations)
+          .where(and(eq(instanceConfigurations.key, key), isNull(instanceConfigurations.deletedAt)))
       if (changesHost) {
-        passwordResetConditions.push(sql`lower(coalesce(nullif((${storedValue('EMAIL_HOST')}), ''), ${current.host})) <> ${host.toLowerCase()}`)
+        passwordResetConditions.push(
+          sql`lower(coalesce(nullif((${storedValue('EMAIL_HOST')}), ''), ${current.host})) <> ${host.toLowerCase()}`
+        )
       }
       if (changesUser) {
         passwordResetConditions.push(sql`coalesce((${storedValue('EMAIL_HOST_USER')}), ${current.user}) <> ${user}`)
       }
     }
   }
-  if (Object.hasOwn(values, 'EMAIL_PORT') && configurationText(values.EMAIL_PORT) &&
-    !smtpPortSchema.safeParse(Number(configurationText(values.EMAIL_PORT))).success)
+  if (
+    Object.hasOwn(values, 'EMAIL_PORT') &&
+    configurationText(values.EMAIL_PORT) &&
+    !smtpPortSchema.safeParse(Number(configurationText(values.EMAIL_PORT))).success
+  )
     throw new ServiceError(400, 'INVALID_INPUT', 'Invalid SMTP port')
   const keys = Object.keys(values)
   const existing = await db
@@ -151,7 +162,8 @@ export async function updateInstanceConfiguration(db: LancityDb, actor: Actor, v
       })
   )
   if (passwordResetConditions.length) {
-    const reset = db.update(instanceConfigurations)
+    const reset = db
+      .update(instanceConfigurations)
       .set({ value: '', updatedById: actor.userId })
       .where(and(eq(instanceConfigurations.key, 'EMAIL_HOST_PASSWORD'), or(...passwordResetConditions)))
     await db.batch([reset, first, ...rest])
@@ -165,11 +177,19 @@ export async function updateInstanceConfiguration(db: LancityDb, actor: Actor, v
 export async function deleteDisableEmailFeature(db: LancityDb, actor: Actor) {
   await requireInstanceAdmin(db, actor)
   await db.batch([
-    db.update(instanceConfigurations)
+    db
+      .update(instanceConfigurations)
       .set({ value: '', updatedById: actor.userId })
       .where(inArray(instanceConfigurations.key, SMTP_SETTING_KEYS)),
-    db.insert(instanceConfigurations)
-      .values({ key: 'ENABLE_SMTP', category: 'SMTP', value: '0', createdById: actor.userId, updatedById: actor.userId })
+    db
+      .insert(instanceConfigurations)
+      .values({
+        key: 'ENABLE_SMTP',
+        category: 'SMTP',
+        value: '0',
+        createdById: actor.userId,
+        updatedById: actor.userId
+      })
       .onConflictDoUpdate({
         target: instanceConfigurations.key,
         set: { value: '0', isEncrypted: false, deletedAt: null, updatedById: actor.userId }
@@ -193,7 +213,8 @@ export async function createEmailCredentialCheck(db: LancityDb, actor: Actor, re
   await requireInstanceAdmin(db, actor)
   const config = await getEmailConfiguration(db)
   const instanceName = await getInstanceDisplayName(db)
-  if (!isMailConfigured(config)) throw new ServiceError(400, 'SMTP_NOT_CONFIGURED', 'Could not send email. Please check your configuration')
+  if (!isMailConfigured(config))
+    throw new ServiceError(400, 'SMTP_NOT_CONFIGURED', 'Could not send email. Please check your configuration')
   try {
     const result = await sendConfiguredMail(
       {
@@ -211,7 +232,11 @@ export async function createEmailCredentialCheck(db: LancityDb, actor: Actor, re
       responseCode?: number
     }
     logException(error, { warning: true, context: { label: 'smtp.test', code, command, responseCode } })
-    throw new ServiceError(400, 'EMAIL_CHECK_FAILED', (code && SMTP_ERRORS[code]) || 'Could not send email. Please check your configuration')
+    throw new ServiceError(
+      400,
+      'EMAIL_CHECK_FAILED',
+      (code && SMTP_ERRORS[code]) || 'Could not send email. Please check your configuration'
+    )
   }
   return { message: 'Email successfully sent.' }
 }

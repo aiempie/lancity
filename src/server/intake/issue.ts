@@ -221,10 +221,29 @@ async function insertIntakeIssue(
         createdById: actor.userId,
         updatedById: actor.userId
       }),
-      activityStatement(db, createdIssueId, projectId, actor.userId, 'created', null, null, null, 'created the issue', null, null, false, mutationId),
+      activityStatement(
+        db,
+        createdIssueId,
+        projectId,
+        actor.userId,
+        'created',
+        null,
+        null,
+        null,
+        'created the issue',
+        null,
+        null,
+        false,
+        mutationId
+      ),
       versionStatement(db, createdIssueId, projectId, actor.userId),
-      issueEventStatement(db, mutationId, event, sql`json_set(${JSON.stringify(issueEventBody(event, mutationId))},
-        '$.issueId', ${createdIssueId}, '$.intake', (select id from intake_issues where issue_id = ${createdIssueId} and intake_id = ${intakeId}))`)
+      issueEventStatement(
+        db,
+        mutationId,
+        event,
+        sql`json_set(${JSON.stringify(issueEventBody(event, mutationId))},
+        '$.issueId', ${createdIssueId}, '$.intake', (select id from intake_issues where issue_id = ${createdIssueId} and intake_id = ${intakeId}))`
+      )
     ])
   } catch (error) {
     await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)

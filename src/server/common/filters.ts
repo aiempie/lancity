@@ -142,9 +142,15 @@ export class LegacyToRichFiltersConverter {
     if (strict) errors.push(message)
   }
 
-  private addRichFilter(richFilters: Record<string, unknown>, fieldName: string, operator: string, value: unknown): void {
+  private addRichFilter(
+    richFilters: Record<string, unknown>,
+    fieldName: string,
+    operator: string,
+    value: unknown
+  ): void {
     // Lists become comma separated strings for `in` and `range`.
-    const flat = (operator === 'in' || operator === 'range') && Array.isArray(value) ? value.map(String).join(',') : value
+    const flat =
+      (operator === 'in' || operator === 'range') && Array.isArray(value) ? value.map(String).join(',') : value
     richFilters[`${fieldName}__${operator}`] = flat
   }
 
@@ -204,7 +210,10 @@ export class LegacyToRichFiltersConverter {
     }
     const result: Record<string, unknown> = {}
     if (after.length === 1 && before.length === 1 && exact.length === 0) {
-      this.addRichFilter(result, fieldName, 'range', [after[0] < before[0] ? after[0] : before[0], after[0] < before[0] ? before[0] : after[0]])
+      this.addRichFilter(result, fieldName, 'range', [
+        after[0] < before[0] ? after[0] : before[0],
+        after[0] < before[0] ? before[0] : after[0]
+      ])
     } else if (exact.length === 1 && after.length === 0 && before.length === 0) {
       this.addRichFilter(result, fieldName, 'exact', exact[0])
     }
@@ -293,8 +302,12 @@ export const MAX_FILTER_LIST_ITEMS = 80
 const lastValue = (values: string[]): string => (values.length ? values[values.length - 1].trim() : '')
 
 function listValues(values: string[]): string[] {
-  const items = values.flatMap(value => value.split(',')).map(item => item.trim()).filter(Boolean)
-  if (items.length > MAX_FILTER_LIST_ITEMS) throw new FilterValueError(`Too many values (max ${MAX_FILTER_LIST_ITEMS}).`)
+  const items = values
+    .flatMap(value => value.split(','))
+    .map(item => item.trim())
+    .filter(Boolean)
+  if (items.length > MAX_FILTER_LIST_ITEMS)
+    throw new FilterValueError(`Too many values (max ${MAX_FILTER_LIST_ITEMS}).`)
   return items
 }
 
@@ -372,11 +385,20 @@ function addDays(day: string, days: number): string {
 type RelationTable = SQLiteTable & { deletedAt: AnySQLiteColumn }
 
 /** `issues.id in (select issue_id from <relation> where <value> ... and deleted_at is null)`: ignores removed relations. */
-function relationCondition(table: RelationTable, issueId: AnySQLiteColumn, condition: SQL | undefined): SQL | undefined {
+function relationCondition(
+  table: RelationTable,
+  issueId: AnySQLiteColumn,
+  condition: SQL | undefined
+): SQL | undefined {
   return sql`${issues.id} in (select ${issueId} from ${table} where ${and(condition, isNull(table.deletedAt))})`
 }
 
-function relationFilters(name: string, table: RelationTable, issueId: AnySQLiteColumn, value: AnySQLiteColumn): FilterDefinition[] {
+function relationFilters(
+  name: string,
+  table: RelationTable,
+  issueId: AnySQLiteColumn,
+  value: AnySQLiteColumn
+): FilterDefinition[] {
   return [
     {
       name,
@@ -390,12 +412,20 @@ function relationFilters(name: string, table: RelationTable, issueId: AnySQLiteC
       lookup: 'in',
       method: true,
       parse: parseIdList,
-      build: ids => ((ids as number[]).length ? relationCondition(table, issueId, sql`${value} in (select value from json_each(${JSON.stringify(ids)}))`) : undefined)
+      build: ids =>
+        (ids as number[]).length
+          ? relationCondition(table, issueId, sql`${value} in (select value from json_each(${JSON.stringify(ids)}))`)
+          : undefined
     }
   ]
 }
 
-function columnFilters(name: string, column: AnySQLiteColumn, kind: 'id' | 'choice', choices: readonly string[] = []): FilterDefinition[] {
+function columnFilters(
+  name: string,
+  column: AnySQLiteColumn,
+  kind: 'id' | 'choice',
+  choices: readonly string[] = []
+): FilterDefinition[] {
   return [
     {
       name,
@@ -407,7 +437,10 @@ function columnFilters(name: string, column: AnySQLiteColumn, kind: 'id' | 'choi
       name: `${name}__in`,
       lookup: 'in',
       parse: kind === 'id' ? parseIdList : parseChoiceList(choices),
-      build: values => ((values as unknown[]).length ? sql`${column} in (select value from json_each(${JSON.stringify(values)}))` : NEVER)
+      build: values =>
+        (values as unknown[]).length
+          ? sql`${column} in (select value from json_each(${JSON.stringify(values)}))`
+          : NEVER
     }
   ]
 }
@@ -437,8 +470,18 @@ function timestampDateFilters(name: string, column: AnySQLiteColumn): FilterDefi
       lt(column, projectDayStart(addDays(value as string, 1), context.timezone ?? 'UTC'))
     )
   return [
-    { name, lookup: 'date', parse: parseDate, build: (value, context) => (value === null ? undefined : day(value, context)) },
-    { name: `${name}__exact`, lookup: 'date', parse: parseDate, build: (value, context) => (value === null ? undefined : day(value, context)) },
+    {
+      name,
+      lookup: 'date',
+      parse: parseDate,
+      build: (value, context) => (value === null ? undefined : day(value, context))
+    },
+    {
+      name: `${name}__exact`,
+      lookup: 'date',
+      parse: parseDate,
+      build: (value, context) => (value === null ? undefined : day(value, context))
+    },
     {
       name: `${name}__range`,
       lookup: 'date__range',
@@ -465,7 +508,8 @@ export class BaseFilterSet {
     // Upstream `get_filters`: add `<name>__exact` for every filter with an exact lookup.
     for (const definition of definitions) {
       const alias = `${definition.name}__exact`
-      if (definition.lookup === 'exact' && !this.filters.has(alias)) this.filters.set(alias, { ...definition, name: alias })
+      if (definition.lookup === 'exact' && !this.filters.has(alias))
+        this.filters.set(alias, { ...definition, name: alias })
     }
   }
 
@@ -611,9 +655,14 @@ export class ComplexFilterBackend {
    * Upstream `filter_queryset`: read filters from `filterData` (object or JSON text) or from the `filters`
    * query parameter and return the SQL condition, or undefined when there is no filter.
    */
-  filterQueryset(query: URLSearchParams | null | undefined, context: FilterContext = {}, filterData?: unknown): SQL | undefined {
+  filterQueryset(
+    query: URLSearchParams | null | undefined,
+    context: FilterContext = {},
+    filterData?: unknown
+  ): SQL | undefined {
     try {
-      if (filterData !== undefined) return this.applyJsonFilter(this.normalizeFilterData(filterData, 'filter_data'), context)
+      if (filterData !== undefined)
+        return this.applyJsonFilter(this.normalizeFilterData(filterData, 'filter_data'), context)
       const text = query?.get(this.filterParam)
       if (!text) return undefined
       return this.applyJsonFilter(this.normalizeFilterData(text, 'filter'), context)
@@ -685,7 +734,9 @@ export class ComplexFilterBackend {
       return child ? not(child) : undefined
     }
     if (!Array.isArray(value) || !value.length) return undefined
-    const children = value.map(child => this.evaluateNode(child, context)).filter((child): child is SQL => child !== undefined)
+    const children = value
+      .map(child => this.evaluateNode(child, context))
+      .filter((child): child is SQL => child !== undefined)
     return operator === 'or' ? or(...children) : and(...children)
   }
 
@@ -698,7 +749,9 @@ export class ComplexFilterBackend {
     if (!Object.keys(leafConditions).length) return undefined
     const data: FilterData = {}
     for (const [key, value] of Object.entries(this.preprocessLeafConditions(leafConditions))) {
-      data[key] = Array.isArray(value) ? value.map(String) : [value === null || value === undefined ? '' : String(value)]
+      data[key] = Array.isArray(value)
+        ? value.map(String)
+        : [value === null || value === undefined ? '' : String(value)]
     }
     return this.filterSet.buildCombinedQ(data, context)
   }
@@ -711,18 +764,27 @@ export class ComplexFilterBackend {
   /** Validate operator usage, node shapes and nesting depth. */
   validateStructure(node: unknown, maxDepth: number, currentDepth: number): void {
     if (currentDepth > maxDepth) {
-      throw filterError('max_depth_exceeded', `Filter nesting is too deep (max ${maxDepth}); found depth ${currentDepth}`)
+      throw filterError(
+        'max_depth_exceeded',
+        `Filter nesting is too deep (max ${maxDepth}); found depth ${currentDepth}`
+      )
     }
     if (!isPlainObject(node)) throw filterError('invalid_filter_node', 'Each filter node must be a JSON object')
     if (!Object.keys(node).length) throw filterError('empty_filter_object', 'Filter objects must not be empty')
     const logicalKeys = Object.keys(node).filter(isLogicalKey)
     if (logicalKeys.length > 1) {
-      throw filterError('multiple_logical_operators', 'A filter object cannot contain multiple logical operators at the same level')
+      throw filterError(
+        'multiple_logical_operators',
+        'A filter object cannot contain multiple logical operators at the same level'
+      )
     }
     if (logicalKeys.length === 1) {
       const opKey = logicalKeys[0]
       if (Object.keys(node).length !== 1) {
-        throw filterError('mixed_operator_and_fields', `Cannot mix logical operator '${opKey}' with field keys at the same level`)
+        throw filterError(
+          'mixed_operator_and_fields',
+          `Cannot mix logical operator '${opKey}' with field keys at the same level`
+        )
       }
       const op = opKey.toLowerCase()
       const value = node[opKey]
@@ -735,7 +797,8 @@ export class ComplexFilterBackend {
         throw filterError('invalid_operator_children', `'${op}' must be a non-empty list of filter objects`)
       }
       for (const child of value) {
-        if (!isPlainObject(child)) throw filterError('invalid_operator_child_type', `All children of '${op}' must be JSON objects`)
+        if (!isPlainObject(child))
+          throw filterError('invalid_operator_child_type', `All children of '${op}' must be JSON objects`)
         this.validateStructure(child, maxDepth, currentDepth + 1)
       }
       return
@@ -744,9 +807,11 @@ export class ComplexFilterBackend {
   }
 
   validateLeaf(leaf: unknown): void {
-    if (!isPlainObject(leaf) || !Object.keys(leaf).length) throw filterError('invalid_leaf', 'Leaf filter must be a non-empty JSON object')
+    if (!isPlainObject(leaf) || !Object.keys(leaf).length)
+      throw filterError('invalid_leaf', 'Leaf filter must be a non-empty JSON object')
     for (const [key, value] of Object.entries(leaf)) {
-      if (isLogicalKey(key)) throw filterError('operator_in_leaf', 'Logical operators cannot appear in a leaf filter object')
+      if (isLogicalKey(key))
+        throw filterError('operator_in_leaf', 'Logical operators cannot appear in a leaf filter object')
       if (Array.isArray(value)) {
         if (!value.length) throw filterError('empty_list_value', `List value for '${key}' must not be empty`)
         if (!value.every(item => this.isScalar(item))) {
@@ -768,7 +833,11 @@ export class ComplexFilterBackend {
 // =====================================================================================
 
 /** A table with legacy `filters` and `rich_filters` JSON columns (issue views, cycle/module user properties, exporters). */
-export type FilterMigratableTable = SQLiteTable & { id: AnySQLiteColumn; filters: AnySQLiteColumn; richFilters: AnySQLiteColumn }
+export type FilterMigratableTable = SQLiteTable & {
+  id: AnySQLiteColumn
+  filters: AnySQLiteColumn
+  richFilters: AnySQLiteColumn
+}
 
 /** Statements per `db.batch` call; each statement binds two values and D1 caps bindings per query. */
 const MIGRATION_BATCH_SIZE = 40
@@ -795,9 +864,19 @@ export async function migrateSingleModelFilters(
     try {
       if (!record.filters || typeof record.filters !== 'object' || !Object.keys(record.filters).length) continue
       const rich = converter.convert(record.filters as Record<string, unknown>, false)
-      updates.push(sql`update ${table} set ${richColumn} = ${JSON.stringify(rich)} where ${sql.identifier(table.id.name)} = ${record.id}`)
+      updates.push(
+        sql`update ${table} set ${richColumn} = ${JSON.stringify(rich)} where ${sql.identifier(table.id.name)} = ${record.id}`
+      )
     } catch (error) {
-      console.warn(JSON.stringify({ level: 'warn', label: 'filter-migration', model: modelName, id: record.id, message: String(error) }))
+      console.warn(
+        JSON.stringify({
+          level: 'warn',
+          label: 'filter-migration',
+          model: modelName,
+          id: record.id,
+          message: String(error)
+        })
+      )
       errors++
     }
   }
@@ -827,7 +906,10 @@ export async function migrateModelsFiltersToRichFilters(
 }
 
 /** Upstream `clear_models_rich_filters`: reset `rich_filters` to `{}`. Returns the cleared row count per table. */
-export async function clearModelsRichFilters(db: LancityDb, models: Record<string, FilterMigratableTable>): Promise<Record<string, number>> {
+export async function clearModelsRichFilters(
+  db: LancityDb,
+  models: Record<string, FilterMigratableTable>
+): Promise<Record<string, number>> {
   const results: Record<string, number> = {}
   for (const [name, table] of Object.entries(models)) {
     try {
@@ -856,7 +938,11 @@ export function escapeLike(term: string): string {
  * DRF `SearchFilter`: terms are split on whitespace and commas; every term must match at least one column
  * (Unicode case-insensitive substring). Returns undefined when there is no term or column.
  */
-export function buildSearchCondition(columns: SQLWrapper[], search: string | null | undefined, normalizedColumns?: SQL[]): SQL | undefined {
+export function buildSearchCondition(
+  columns: SQLWrapper[],
+  search: string | null | undefined,
+  normalizedColumns?: SQL[]
+): SQL | undefined {
   const terms = (search ?? '').replaceAll('\0', '').replaceAll(',', ' ').split(/\s+/).filter(Boolean)
   if (!terms.length || !columns.length) return undefined
   return and(

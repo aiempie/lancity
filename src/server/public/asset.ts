@@ -9,11 +9,7 @@ import { ServiceError } from '@/server/common/errors'
 import { isOwnBoardComment, requireBoard, requireBoardFeature, type PublicBoard } from '@/server/public/board'
 import { visibleIssues } from '@/server/public/service'
 import type { Actor } from '@/types/auth/schema'
-import {
-  publicAssetBulkSchema,
-  publicAssetCreateSchema,
-  publicAssetPatchSchema
-} from '@/types/content/public-schema'
+import { publicAssetBulkSchema, publicAssetCreateSchema, publicAssetPatchSchema } from '@/types/content/public-schema'
 import type { LancityDb } from '@/types/database/schema'
 
 const notFound = () => new ServiceError(404, 'ASSET_NOT_FOUND', 'The requested asset could not be found.')

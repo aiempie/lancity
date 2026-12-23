@@ -22,7 +22,11 @@ function foreignKeysOf(table: SQLiteTable): Set<string> {
 }
 
 /** Upstream `fields = "__all__"` (minus `exclude`) of one row, keyed by upstream model field names. */
-export function serializeModelRow(table: SQLiteTable, row: Record<string, unknown>, exclude: readonly string[] = []): Record<string, unknown> {
+export function serializeModelRow(
+  table: SQLiteTable,
+  row: Record<string, unknown>,
+  exclude: readonly string[] = []
+): Record<string, unknown> {
   const foreignKeys = foreignKeysOf(table)
   const result: Record<string, unknown> = {}
   for (const [key, column] of Object.entries(getTableColumns(table))) {
@@ -35,7 +39,14 @@ export function serializeModelRow(table: SQLiteTable, row: Record<string, unknow
 }
 
 /** Upstream `UserLiteSerializer`. */
-export function serializeUserLite(row: { id: number; name: string; email?: string | null; username: string | null; displayUsername: string | null; image: string | null }) {
+export function serializeUserLite(row: {
+  id: number
+  name: string
+  email?: string | null
+  username: string | null
+  displayUsername: string | null
+  image: string | null
+}) {
   return {
     id: row.id,
     first_name: row.name,
@@ -48,8 +59,9 @@ export function serializeUserLite(row: { id: number; name: string; email?: strin
 }
 
 /** Upstream `StateLiteSerializer`. */
-export const serializeStateLite = (row: { id: number; name: string; color: string; group: string } | null | undefined) =>
-  row ? { id: row.id, name: row.name, color: row.color, group: row.group } : null
+export const serializeStateLite = (
+  row: { id: number; name: string; color: string; group: string } | null | undefined
+) => (row ? { id: row.id, name: row.name, color: row.color, group: row.group } : null)
 
 /** Upstream `IssueComment` serializer: `comment_stripped` and `comment_json` are excluded. */
 export const ISSUE_COMMENT_EXCLUDE = ['comment_stripped', 'comment_json'] as const

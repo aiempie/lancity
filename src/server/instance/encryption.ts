@@ -6,7 +6,10 @@ const VERSION = 'v1'
 const keyCache = new Map<string, Promise<CryptoKey>>()
 
 const toBase64Url = (bytes: Uint8Array) =>
-  btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+  btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '')
 const fromBase64Url = (text: string) =>
   Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0))
 
@@ -20,7 +23,9 @@ export function deriveKey(secret: string): Promise<CryptoKey> {
   let key = keyCache.get(secret)
   if (!key) {
     key = (async () => {
-      const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveKey'])
+      const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, [
+        'deriveKey'
+      ])
       return crypto.subtle.deriveKey(
         { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('salt'), iterations: 100_000 },
         material,
@@ -43,7 +48,11 @@ export async function encryptData(data: string | null | undefined, secret = secr
   if (!data) return ''
   if (!secret) throw new ServiceError(500, 'ENCRYPTION_KEY_MISSING', 'INSTANCE_ENCRYPTION_KEY is not configured')
   const iv = crypto.getRandomValues(new Uint8Array(12))
-  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveKey(secret), new TextEncoder().encode(data))
+  const cipher = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    await deriveKey(secret),
+    new TextEncoder().encode(data)
+  )
   return `${VERSION}:${toBase64Url(iv)}.${toBase64Url(new Uint8Array(cipher))}`
 }
 
@@ -54,7 +63,9 @@ function deriveFernetKeys(secret: string) {
   let keys = fernetKeyCache.get(secret)
   if (!keys) {
     keys = (async () => {
-      const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveBits'])
+      const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, [
+        'deriveBits'
+      ])
       const bits = new Uint8Array(
         await crypto.subtle.deriveBits(
           { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('salt'), iterations: 100_000 },
@@ -63,8 +74,14 @@ function deriveFernetKeys(secret: string) {
         )
       )
       return {
-        signing: await crypto.subtle.importKey('raw', bits.slice(0, 16), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify', 'sign']),
-        encryption: await crypto.subtle.importKey('raw', bits.slice(16), { name: 'AES-CBC' }, false, ['encrypt', 'decrypt'])
+        signing: await crypto.subtle.importKey('raw', bits.slice(0, 16), { name: 'HMAC', hash: 'SHA-256' }, false, [
+          'verify',
+          'sign'
+        ]),
+        encryption: await crypto.subtle.importKey('raw', bits.slice(16), { name: 'AES-CBC' }, false, [
+          'encrypt',
+          'decrypt'
+        ])
       }
     })()
     fernetKeyCache.set(secret, keys)
@@ -81,15 +98,27 @@ export async function decryptFernet(token: string, secret: string): Promise<stri
   if (raw.length < 1 + 8 + 16 + 16 + 32 || raw[0] !== 0x80) throw new Error('Invalid Fernet token')
   const { signing, encryption } = await deriveFernetKeys(secret)
   const body = raw.slice(0, raw.length - 32)
-  if (!(await crypto.subtle.verify('HMAC', signing, raw.slice(raw.length - 32), body))) throw new Error('Invalid Fernet signature')
-  const plain = await crypto.subtle.decrypt({ name: 'AES-CBC', iv: raw.slice(9, 25) }, encryption, raw.slice(25, raw.length - 32))
+  if (!(await crypto.subtle.verify('HMAC', signing, raw.slice(raw.length - 32), body)))
+    throw new Error('Invalid Fernet signature')
+  const plain = await crypto.subtle.decrypt(
+    { name: 'AES-CBC', iv: raw.slice(9, 25) },
+    encryption,
+    raw.slice(25, raw.length - 32)
+  )
   return new TextDecoder('utf-8', { fatal: true }).decode(plain)
 }
 
 /** Build a Fernet token (used by tests and migration tooling; new data is written as `v1`). */
-export async function encryptFernet(data: string, secret: string, iv = crypto.getRandomValues(new Uint8Array(16)), timestamp = Math.floor(Date.now() / 1000)) {
+export async function encryptFernet(
+  data: string,
+  secret: string,
+  iv = crypto.getRandomValues(new Uint8Array(16)),
+  timestamp = Math.floor(Date.now() / 1000)
+) {
   const { signing, encryption } = await deriveFernetKeys(secret)
-  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, encryption, new TextEncoder().encode(data)))
+  const cipher = new Uint8Array(
+    await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, encryption, new TextEncoder().encode(data))
+  )
   const body = new Uint8Array(25 + cipher.length)
   body[0] = 0x80
   new DataView(body.buffer).setBigUint64(1, BigInt(timestamp))
@@ -99,7 +128,9 @@ export async function encryptFernet(data: string, secret: string, iv = crypto.ge
   const out = new Uint8Array(body.length + 32)
   out.set(body)
   out.set(mac, body.length)
-  return btoa(String.fromCharCode(...out)).replaceAll('+', '-').replaceAll('/', '_')
+  return btoa(String.fromCharCode(...out))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
 }
 
 /**
@@ -112,7 +143,11 @@ export async function decryptValue(encrypted: string | null | undefined, secret 
     if (!secret) throw new Error('INSTANCE_ENCRYPTION_KEY is not configured')
     const match = /^v1:([\w-]+)\.([\w-]+)$/.exec(encrypted)
     if (match) {
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64Url(match[1]) }, await deriveKey(secret), fromBase64Url(match[2]))
+      const plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: fromBase64Url(match[1]) },
+        await deriveKey(secret),
+        fromBase64Url(match[2])
+      )
       return new TextDecoder().decode(plain)
     }
     if (isFernetToken(encrypted)) return await decryptFernet(encrypted, secret)
@@ -124,7 +159,10 @@ export async function decryptValue(encrypted: string | null | undefined, secret 
 }
 
 /** Like `decryptValue` but returns null instead of throwing (the failure is still logged). */
-export async function decryptData(encrypted: string | null | undefined, secret = secretFromEnv()): Promise<string | null> {
+export async function decryptData(
+  encrypted: string | null | undefined,
+  secret = secretFromEnv()
+): Promise<string | null> {
   try {
     return await decryptValue(encrypted, secret)
   } catch {

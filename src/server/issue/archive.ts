@@ -7,7 +7,13 @@ import type { InfraEnv } from '@/server/common/env'
 import { issueEventStatement, publishIssueEvent } from '@/server/issue/events'
 import { outboxStatement, publishOutbox } from '@/server/common/outbox'
 import { activityStatement, archiveActivityValues, versionStatement } from '@/server/issue/jobs/history'
-import { LIVE_ISSUES, issueListContext, paginateIssues, parsePagination, retrieveIssueDetail } from '@/server/issue/list'
+import {
+  LIVE_ISSUES,
+  issueListContext,
+  paginateIssues,
+  parsePagination,
+  retrieveIssueDetail
+} from '@/server/issue/list'
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
@@ -90,14 +96,39 @@ async function archiveRows(
       const mutationId = crypto.randomUUID()
       publications.push(mutationId)
       statements.push(
-        db.update(issues)
+        db
+          .update(issues)
           .set({ archivedAt, updatedById: actor.userId, updatedAt: sql`max(${issues.updatedAt} + 1, ${nowMs})` })
-          .where(and(eq(issues.id, row.id), eq(issues.projectId, projectId), isNull(issues.deletedAt), canWrite(actor, slug, projectId))),
-        activityStatement(db, row.id, projectId, actor.userId, 'updated', 'archived_at', activity.oldValue,
-          activity.newValue, activity.comment, null, null, false, mutationId),
+          .where(
+            and(
+              eq(issues.id, row.id),
+              eq(issues.projectId, projectId),
+              isNull(issues.deletedAt),
+              canWrite(actor, slug, projectId)
+            )
+          ),
+        activityStatement(
+          db,
+          row.id,
+          projectId,
+          actor.userId,
+          'updated',
+          'archived_at',
+          activity.oldValue,
+          activity.newValue,
+          activity.comment,
+          null,
+          null,
+          false,
+          mutationId
+        ),
         issueEventStatement(db, mutationId, {
-          event: archivedAt ? 'archived' : 'unarchived', issueId: row.id, projectId, actorId: actor.userId,
-          requestedData: { archived_at: archivedAt, automation: false }, currentInstance: { archived_at: row.archived_at }
+          event: archivedAt ? 'archived' : 'unarchived',
+          issueId: row.id,
+          projectId,
+          actorId: actor.userId,
+          requestedData: { archived_at: archivedAt, automation: false },
+          currentInstance: { archived_at: row.archived_at }
         }),
         versionStatement(db, row.id, projectId, actor.userId)
       )
@@ -113,7 +144,11 @@ export async function archiveIssue(db: LancityDb, actor: Actor, slug: string, pr
   const [row] = await loadIssues(db, projectId, workspace.id, [issueId], true)
   if (!row) throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
   if (!row.state_group || !ARCHIVABLE_GROUPS.includes(row.state_group))
-    throw new ServiceError(400, 'INVALID_ARCHIVE_STATE_GROUP', 'Can only archive completed or cancelled state group issue')
+    throw new ServiceError(
+      400,
+      'INVALID_ARCHIVE_STATE_GROUP',
+      'Can only archive completed or cancelled state group issue'
+    )
   const archivedAt = today()
   await archiveRows(db, actor, slug, projectId, [row], archivedAt)
   return { archivedAt }
@@ -168,16 +203,50 @@ export async function bulkDeleteIssues(
   for (const id of ids) {
     const mutationId = crypto.randomUUID()
     const cascadeKey = `${mutationId}:cascade`
-    const event = { event: 'deleted' as const, issueId: id, projectId, actorId: actor.userId,
-      requestedData: { issueId: id }, currentInstance: null }
+    const event = {
+      event: 'deleted' as const,
+      issueId: id,
+      projectId,
+      actorId: actor.userId,
+      requestedData: { issueId: id },
+      currentInstance: null
+    }
     await run(db, [
-      db.update(issues)
-        .set({ deletedAt: new Date(), updatedById: actor.userId, updatedAt: sql`max(${issues.updatedAt} + 1, ${nowMs})` })
-        .where(and(eq(issues.id, id), eq(issues.projectId, projectId), isNull(issues.deletedAt), canWrite(actor, slug, projectId))),
-      activityStatement(db, id, projectId, actor.userId, 'deleted', 'issue', null, null, 'deleted the issue', null, null, true, mutationId),
+      db
+        .update(issues)
+        .set({
+          deletedAt: new Date(),
+          updatedById: actor.userId,
+          updatedAt: sql`max(${issues.updatedAt} + 1, ${nowMs})`
+        })
+        .where(
+          and(
+            eq(issues.id, id),
+            eq(issues.projectId, projectId),
+            isNull(issues.deletedAt),
+            canWrite(actor, slug, projectId)
+          )
+        ),
+      activityStatement(
+        db,
+        id,
+        projectId,
+        actor.userId,
+        'deleted',
+        'issue',
+        null,
+        null,
+        'deleted the issue',
+        null,
+        null,
+        true,
+        mutationId
+      ),
       issueEventStatement(db, mutationId, event),
       outboxStatement(db, cascadeKey, 'maintenance.soft_delete_related', { model: 'issues', id }, sql`changes() = 1`),
-      db.update(issueSequences).set({ deleted: true, updatedById: actor.userId })
+      db
+        .update(issueSequences)
+        .set({ deleted: true, updatedById: actor.userId })
         .where(and(eq(issueSequences.issueId, id), sql`changes() = 1`))
     ])
     await publishOutbox(db, mutationId, env)
@@ -214,7 +283,12 @@ export async function bulkUpdateIssueDates(
       and workspace_id = ${workspace.id} and deleted_at is null`
   )
   const byId = new Map(found.map(row => [row.id, row]))
-  const work: Array<{ id: number; start?: string; target?: string; before: { start: string | null; target: string | null } }> = []
+  const work: Array<{
+    id: number
+    start?: string
+    target?: string
+    before: { start: string | null; target: string | null }
+  }> = []
   for (const update of input.updates) {
     const issue = byId.get(update.id)
     if (!issue) continue
@@ -258,9 +332,29 @@ export async function bulkUpdateIssueDates(
         const mutationId = crypto.randomUUID()
         publications.push(mutationId)
         statements.push(
-          activityStatement(db, item.id, projectId, actor.userId, 'updated', field, before ?? '', value, comment, null, null, false, mutationId),
-          issueEventStatement(db, mutationId, { event: 'updated', issueId: item.id, projectId, actorId: actor.userId,
-            requestedData: { [field]: value }, currentInstance: { [field]: before } })
+          activityStatement(
+            db,
+            item.id,
+            projectId,
+            actor.userId,
+            'updated',
+            field,
+            before ?? '',
+            value,
+            comment,
+            null,
+            null,
+            false,
+            mutationId
+          ),
+          issueEventStatement(db, mutationId, {
+            event: 'updated',
+            issueId: item.id,
+            projectId,
+            actorId: actor.userId,
+            requestedData: { [field]: value },
+            currentInstance: { [field]: before }
+          })
         )
       }
       statements.push(versionStatement(db, item.id, projectId, actor.userId))

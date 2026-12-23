@@ -31,10 +31,7 @@ export async function getWorkspaceHomePreference(db: LancityDb, actor: Actor, sl
 
 /** The caller must have already checked active workspace membership for this actor. */
 export async function getWorkspaceHomePreferenceForMember(db: LancityDb, actor: Actor, workspaceId: number) {
-  const existing = await db
-    .select(publicFields)
-    .from(workspaceHomePreferences)
-    .where(owned(workspaceId, actor.userId))
+  const existing = await db.select(publicFields).from(workspaceHomePreferences).where(owned(workspaceId, actor.userId))
   const have = new Set(existing.map(row => row.key))
   const missing = DEFAULT_KEYS.filter(key => !have.has(key))
   if (!missing.length) return existing

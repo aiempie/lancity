@@ -26,11 +26,14 @@ const sameRevision = (server: Pick<ServerRow, 'id' | 'connectionRevision'>) =>
   sql`exists (select 1 from ai_mcp_servers where id = ${server.id} and connection_revision = ${server.connectionRevision})`
 
 function protectAuthenticationFields(fields: AiMcpField[], headers: AiMcpHeader[]): AiMcpField[] {
-  const keys = new Set(headers.flatMap(({ name, value }) => {
-    const auth = /(?:^|-)(?:authorization|auth|cookie|api-key|token)$/i.test(name) || /^(?:Bearer|Basic)\s/i.test(value)
-    return auth ? [...value.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g)].map(match => match[1]) : []
-  }))
-  return fields.map(field => keys.has(field.key) ? { ...field, type: 'secret' } : field)
+  const keys = new Set(
+    headers.flatMap(({ name, value }) => {
+      const auth =
+        /(?:^|-)(?:authorization|auth|cookie|api-key|token)$/i.test(name) || /^(?:Bearer|Basic)\s/i.test(value)
+      return auth ? [...value.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g)].map(match => match[1]) : []
+    })
+  )
+  return fields.map(field => (keys.has(field.key) ? { ...field, type: 'secret' } : field))
 }
 
 /** Where a call happens; each level's values override the ones before it. */
@@ -75,7 +78,11 @@ async function valueRows(db: LancityDb, server: Pick<ServerRow, 'id' | 'connecti
  * The value of every field for a call: user, then project, then workspace, then agent, then default. Secrets are
  * decrypted.
  */
-export async function resolveMcpValues(db: LancityDb, server: Pick<ServerRow, 'id' | 'connectionRevision'>, target: McpTarget) {
+export async function resolveMcpValues(
+  db: LancityDb,
+  server: Pick<ServerRow, 'id' | 'connectionRevision'>,
+  target: McpTarget
+) {
   const rows = await valueRows(db, server, target)
   const values: Record<string, string> = {}
   for (const scope of SCOPE_ORDER)
@@ -86,7 +93,9 @@ export async function resolveMcpValues(db: LancityDb, server: Pick<ServerRow, 'i
 
 /** Required fields without a value at any level of `target`. */
 export const missingFields = (fields: AiMcpField[], values: Record<string, string>) =>
-  fields.filter(field => field.required && (!Object.hasOwn(values, field.key) || !values[field.key])).map(field => field.key)
+  fields
+    .filter(field => field.required && (!Object.hasOwn(values, field.key) || !values[field.key]))
+    .map(field => field.key)
 
 /** What one level stores for a server, with secrets hidden, and which fields a less specific level already sets. */
 async function valueEditor(
@@ -100,7 +109,10 @@ async function valueEditor(
 }
 
 function editorFromRows(
-  server: ServerRow, scope: AiMcpScope, target: McpTarget, rows: (typeof aiMcpValues.$inferSelect)[]
+  server: ServerRow,
+  scope: AiMcpScope,
+  target: McpTarget,
+  rows: (typeof aiMcpValues.$inferSelect)[]
 ): AiMcpValueEditor {
   const own = scopeId(scope, target)
   const values: Record<string, AiMcpFieldValue> = {}
@@ -116,7 +128,14 @@ function editorFromRows(
       item => item.key === field.key && item.value && SCOPE_ORDER.indexOf(item.scope) < SCOPE_ORDER.indexOf(scope)
     )
   }
-  return { serverId: server.id, serverName: server.name, connectionRevision: server.connectionRevision, fields, values, inherited }
+  return {
+    serverId: server.id,
+    serverName: server.name,
+    connectionRevision: server.connectionRevision,
+    fields,
+    values,
+    inherited
+  }
 }
 
 /** Read all editor values together while rejecting rows for a changed connection. */
@@ -127,13 +146,20 @@ async function valueEditors(db: LancityDb, servers: ServerRow[], scope: AiMcpSco
     return id === undefined ? [] : [and(eq(aiMcpValues.scope, level), eq(aiMcpValues.scopeId, id))]
   })
   const revisions = JSON.stringify(servers.map(server => ({ id: server.id, revision: server.connectionRevision })))
-  const rows = await db.select({ value: aiMcpValues }).from(aiMcpValues)
+  const rows = await db
+    .select({ value: aiMcpValues })
+    .from(aiMcpValues)
     .innerJoin(aiMcpServers, eq(aiMcpValues.serverId, aiMcpServers.id))
-    .where(and(or(...levels), sql`exists (
+    .where(
+      and(
+        or(...levels),
+        sql`exists (
       select 1 from json_each(${revisions}) r
       where r.value ->> 'id' = ${aiMcpServers.id}
         and r.value ->> 'revision' = ${aiMcpServers.connectionRevision}
-    )`))
+    )`
+      )
+    )
   const byServer = new Map<number, (typeof aiMcpValues.$inferSelect)[]>()
   for (const { value } of rows) {
     const list = byServer.get(value.serverId) ?? []
@@ -161,32 +187,40 @@ export async function saveMcpValues(
   if (connectionRevision !== undefined && server.connectionRevision !== connectionRevision) throw connectionChanged()
   const id = scopeId(scope, target)
   if (id === undefined) throw new ServiceError(400, 'VALIDATION_ERROR', 'Missing scope')
-  const submitted = protectAuthenticationFields(server.fields, server.headers).filter(field => Object.hasOwn(values, field.key))
+  const submitted = protectAuthenticationFields(server.fields, server.headers).filter(field =>
+    Object.hasOwn(values, field.key)
+  )
   if (!submitted.length) return
-  const rows = await Promise.all(submitted.map(async field => {
-    const value = values[field.key].trim()
-    const secret = field.type === 'secret'
-    return { key: field.key, value: value && secret ? await encryptData(value) : value, secret }
-  }))
+  const rows = await Promise.all(
+    submitted.map(async field => {
+      const value = values[field.key].trim()
+      const secret = field.type === 'secret'
+      return { key: field.key, value: value && secret ? await encryptData(value) : value, secret }
+    })
+  )
   const empty = rows.filter(row => !row.value).map(row => row.key)
   const [, , current] = await db.batch([
-    db.delete(aiMcpValues).where(and(
-      eq(aiMcpValues.serverId, serverId),
-      eq(aiMcpValues.scope, scope),
-      eq(aiMcpValues.scopeId, id),
-      inArray(aiMcpValues.key, empty),
-      sameRevision(server)
-    )),
+    db
+      .delete(aiMcpValues)
+      .where(
+        and(
+          eq(aiMcpValues.serverId, serverId),
+          eq(aiMcpValues.scope, scope),
+          eq(aiMcpValues.scopeId, id),
+          inArray(aiMcpValues.key, empty),
+          sameRevision(server)
+        )
+      ),
     db.run(sql`insert into ai_mcp_values (server_id, scope, scope_id, key, value, is_encrypted, created_by_id, updated_by_id)
       select ${serverId}, ${scope}, ${id}, value ->> 'key', value ->> 'value', value ->> 'secret', ${actor.userId}, ${actor.userId}
       from json_each(${JSON.stringify(rows.filter(row => row.value))})
       where ${sameRevision(server)}
       on conflict (server_id, scope, scope_id, key) do update set value = excluded.value,
         is_encrypted = excluded.is_encrypted, updated_by_id = excluded.updated_by_id, updated_at = ${Date.now()}`),
-    db.select({ id: aiMcpServers.id }).from(aiMcpServers).where(and(
-      eq(aiMcpServers.id, serverId),
-      eq(aiMcpServers.connectionRevision, server.connectionRevision)
-    ))
+    db
+      .select({ id: aiMcpServers.id })
+      .from(aiMcpServers)
+      .where(and(eq(aiMcpServers.id, serverId), eq(aiMcpServers.connectionRevision, server.connectionRevision)))
   ])
   if (!current.length) throw connectionChanged()
 }
@@ -201,10 +235,12 @@ const serverView = (row: ServerRow, agentCount: number, canEdit = true): AiMcpSe
   description: row.description,
   transport: row.transport,
   url: canEdit ? row.url : (URL.parse(row.url)?.origin ?? ''),
-  headers: canEdit ? row.headers.map(({ name, value, encrypted }) => {
-    const masked = Boolean(value) && (encrypted || !isHeaderTemplate(value))
-    return { name, value: masked ? '' : value, isSet: Boolean(masked) }
-  }) : [],
+  headers: canEdit
+    ? row.headers.map(({ name, value, encrypted }) => {
+        const masked = Boolean(value) && (encrypted || !isHeaderTemplate(value))
+        return { name, value: masked ? '' : value, isSet: Boolean(masked) }
+      })
+    : [],
   connectionRevision: row.connectionRevision,
   fields: canEdit ? protectAuthenticationFields(row.fields, row.headers) : [],
   tools: row.tools,
@@ -237,12 +273,18 @@ export function listMcpServerOptions(db: LancityDb) {
 
 /** One server with its default values, for its admin page. */
 export async function getMcpServer(db: LancityDb, serverId: number) {
-  const [row] = await db.select({
-    server: aiMcpServers,
-    agentCount: sql<number>`(select count(*) from ai_agent_mcp_servers a where a.server_id = ai_mcp_servers.id)`
-  }).from(aiMcpServers).where(instanceServer(serverId))
+  const [row] = await db
+    .select({
+      server: aiMcpServers,
+      agentCount: sql<number>`(select count(*) from ai_agent_mcp_servers a where a.server_id = ai_mcp_servers.id)`
+    })
+    .from(aiMcpServers)
+    .where(instanceServer(serverId))
   if (!row) throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
-  return { server: serverView(row.server, Number(row.agentCount)), defaults: await valueEditor(db, row.server, 'default', {}) }
+  return {
+    server: serverView(row.server, Number(row.agentCount)),
+    defaults: await valueEditor(db, row.server, 'default', {})
+  }
 }
 
 export async function saveMcpServer(
@@ -254,7 +296,8 @@ export async function saveMcpServer(
   return saveMcpConnection(db, actor, serverId, input)
 }
 
-const isLiteralHeader = ({ value, encrypted }: AiMcpStoredHeader) => Boolean(value) && !encrypted && !isHeaderTemplate(value)
+const isLiteralHeader = ({ value, encrypted }: AiMcpStoredHeader) =>
+  Boolean(value) && !encrypted && !isHeaderTemplate(value)
 
 async function encryptLiteralHeader(header: AiMcpStoredHeader): Promise<AiMcpStoredHeader> {
   if (!isLiteralHeader(header)) return header
@@ -262,14 +305,16 @@ async function encryptLiteralHeader(header: AiMcpStoredHeader): Promise<AiMcpSto
 }
 
 async function storeHeaders(headers: AiMcpHeader[], previous: AiMcpStoredHeader[]): Promise<AiMcpStoredHeader[]> {
-  return Promise.all(headers.map(async ({ name, value }) => {
-    const stored = previous.find(item => item.name.toLowerCase() === name.toLowerCase())
-    if (!value && stored) {
-      if (stored.encrypted) return stored
-      if (!isHeaderTemplate(stored.value)) value = stored.value
-    }
-    return encryptLiteralHeader({ name, value })
-  }))
+  return Promise.all(
+    headers.map(async ({ name, value }) => {
+      const stored = previous.find(item => item.name.toLowerCase() === name.toLowerCase())
+      if (!value && stored) {
+        if (stored.encrypted) return stored
+        if (!isHeaderTemplate(stored.value)) value = stored.value
+      }
+      return encryptLiteralHeader({ name, value })
+    })
+  )
 }
 
 async function saveMcpConnection(
@@ -284,9 +329,17 @@ async function saveMcpConnection(
   const connectionRevision = crypto.randomUUID()
   if (serverId === null) {
     const headers = await storeHeaders(input.headers, [])
-    const [created] = await db.insert(aiMcpServers).values({
-      ...settings, ...(owner && ownerColumns(owner)), headers, connectionRevision, createdById: actor.userId, updatedById: actor.userId
-    }).returning({ id: aiMcpServers.id })
+    const [created] = await db
+      .insert(aiMcpServers)
+      .values({
+        ...settings,
+        ...(owner && ownerColumns(owner)),
+        headers,
+        connectionRevision,
+        createdById: actor.userId,
+        updatedById: actor.userId
+      })
+      .returning({ id: aiMcpServers.id })
     return created.id
   }
   const scope = owner ? and(eq(aiMcpServers.id, serverId), ownerCondition(owner)) : instanceServer(serverId)
@@ -296,21 +349,28 @@ async function saveMcpConnection(
 
   const changedDestination = server.url !== input.url || server.transport !== input.transport
   const headers = await storeHeaders(input.headers, changedDestination ? [] : server.headers)
-  const keep = changedDestination ? [] : server.fields
-    .filter(field => settings.fields.some(next => next.key === field.key && next.type === field.type))
-    .map(field => field.key)
+  const keep = changedDestination
+    ? []
+    : server.fields
+        .filter(field => settings.fields.some(next => next.key === field.key && next.type === field.type))
+        .map(field => field.key)
 
   // Commit the new destination and invalidate its old field values together.
   const [updated] = await db.batch([
-    db.update(aiMcpServers)
+    db
+      .update(aiMcpServers)
       .set({ ...settings, headers, connectionRevision, tools: [], toolsFetchedAt: null, updatedById: actor.userId })
       .where(and(scope, eq(aiMcpServers.connectionRevision, server.connectionRevision)))
       .returning({ id: aiMcpServers.id }),
-    db.delete(aiMcpValues).where(and(
-      eq(aiMcpValues.serverId, serverId),
-      sameRevision({ id: serverId, connectionRevision }),
-      sql`${aiMcpValues.key} not in (select value from json_each(${JSON.stringify(keep)}))`
-    ))
+    db
+      .delete(aiMcpValues)
+      .where(
+        and(
+          eq(aiMcpValues.serverId, serverId),
+          sameRevision({ id: serverId, connectionRevision }),
+          sql`${aiMcpValues.key} not in (select value from json_each(${JSON.stringify(keep)}))`
+        )
+      )
   ])
   if (!updated.length) throw connectionChanged()
   return serverId
@@ -325,7 +385,9 @@ const instanceServer = (serverId: number) => and(eq(aiMcpServers.id, serverId), 
 // ---------------------------------------------------------------- connecting
 
 async function requireCurrentConnection(db: LancityDb, server: Pick<ServerRow, 'id' | 'connectionRevision'>) {
-  const [current] = await db.select({ id: aiMcpServers.id }).from(aiMcpServers)
+  const [current] = await db
+    .select({ id: aiMcpServers.id })
+    .from(aiMcpServers)
     .where(and(eq(aiMcpServers.id, server.id), eq(aiMcpServers.connectionRevision, server.connectionRevision)))
   if (!current) throw connectionChanged()
 }
@@ -354,13 +416,17 @@ export async function connectMcp(
     ? await Promise.all(server.headers.map(encryptLiteralHeader))
     : server.headers
   if (headersToSend !== server.headers) {
-    await db.update(aiMcpServers).set({ headers: headersToSend })
+    await db
+      .update(aiMcpServers)
+      .set({ headers: headersToSend })
       .where(and(eq(aiMcpServers.id, server.id), eq(aiMcpServers.connectionRevision, server.connectionRevision)))
   }
-  const entries = await Promise.all(headersToSend.map(async header => {
-    const value = header.encrypted ? await decryptValue(header.value) : header.value
-    return [header.name, fillTemplate(value, values)] as const
-  }))
+  const entries = await Promise.all(
+    headersToSend.map(async header => {
+      const value = header.encrypted ? await decryptValue(header.value) : header.value
+      return [header.name, fillTemplate(value, values)] as const
+    })
+  )
   const headers = Object.fromEntries(entries.filter(([name, value]) => value && name.toLowerCase() !== 'host'))
   try {
     return await createMCPClient({
@@ -377,11 +443,7 @@ export async function connectMcp(
     })
   } catch (error) {
     if (error instanceof ServiceError) throw error
-    throw new ServiceError(
-      502,
-      'AI_MCP_CONNECT_FAILED',
-      'Could not connect to the MCP server'
-    )
+    throw new ServiceError(502, 'AI_MCP_CONNECT_FAILED', 'Could not connect to the MCP server')
   }
 }
 
@@ -421,16 +483,14 @@ async function listAndCacheTools(
       description: (tool.description ?? '').slice(0, 1000),
       readOnly: (tool as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint === true
     }))
-    await db.update(aiMcpServers).set({ tools, toolsFetchedAt: new Date() })
+    await db
+      .update(aiMcpServers)
+      .set({ tools, toolsFetchedAt: new Date() })
       .where(and(eq(aiMcpServers.id, serverId), eq(aiMcpServers.connectionRevision, server.connectionRevision)))
     return tools
   } catch (error) {
     if (error instanceof ServiceError) throw error
-    throw new ServiceError(
-      502,
-      'AI_MCP_CONNECT_FAILED',
-      'Could not list MCP tools'
-    )
+    throw new ServiceError(502, 'AI_MCP_CONNECT_FAILED', 'Could not list MCP tools')
   } finally {
     await client.close().catch(() => undefined)
   }
@@ -446,7 +506,12 @@ export async function agentMcpEditors(db: LancityDb, agentId: number) {
     .innerJoin(aiMcpServers, eq(aiMcpServers.id, aiAgentMcpServers.serverId))
     .where(eq(aiAgentMcpServers.agentId, agentId))
     .orderBy(asc(aiMcpServers.name))
-  return valueEditors(db, servers.map(({ server }) => server), 'agent', { agentId })
+  return valueEditors(
+    db,
+    servers.map(({ server }) => server),
+    'agent',
+    { agentId }
+  )
 }
 
 /** Active instance servers of the agents assigned to a workspace, once each. */

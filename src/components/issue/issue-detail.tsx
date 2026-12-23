@@ -174,7 +174,9 @@ export function IssueDetail(props: IssueDetailProps) {
     })
   }
 
-  const parent = props.projectIssues.find(item => item.id === issue.parentId) ?? (data.parentIssue?.id === issue.parentId ? data.parentIssue : null)
+  const parent =
+    props.projectIssues.find(item => item.id === issue.parentId) ??
+    (data.parentIssue?.id === issue.parentId ? data.parentIssue : null)
   // The widget toolbar asks a section to open its "add" form or search.
   const [request, setRequest] = useState<WidgetRequest | null>(null)
   const ask = (target: WidgetTarget, kind?: string) =>
@@ -597,8 +599,15 @@ function DescriptionField({
       aria-label={t('detail.description')}
       className='rounded-lg border bg-card py-2 pr-3 pl-1 shadow-xs transition-colors focus-within:border-ring/60'
       onKeyDownCapture={event => {
-        if (!canEdit || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey ||
-            event.nativeEvent.isComposing || event.key.toLowerCase() !== 's') return
+        if (
+          !canEdit ||
+          !(event.ctrlKey || event.metaKey) ||
+          event.shiftKey ||
+          event.altKey ||
+          event.nativeEvent.isComposing ||
+          event.key.toLowerCase() !== 's'
+        )
+          return
         event.preventDefault()
         void flushRef.current()
       }}
@@ -670,7 +679,9 @@ function Properties({
   const { run } = useRunAction()
   const scope = { slug, projectId: project.id }
   const creator = options.members.find(member => member.id === issue.createdBy)
-  const parent = projectIssues.find(item => item.id === issue.parentId) ?? (data.parentIssue?.id === issue.parentId ? data.parentIssue : null)
+  const parent =
+    projectIssues.find(item => item.id === issue.parentId) ??
+    (data.parentIssue?.id === issue.parentId ? data.parentIssue : null)
   const [parentOpen, setParentOpen] = useState(false)
   const parentSearch = useDetailIssueSearch(slug, project.id, issue.id, 'parent', parentOpen)
   const stamp = (at: string) => format.dateTime(new Date(at), { dateStyle: 'medium', timeStyle: 'short' })
@@ -721,7 +732,10 @@ function Properties({
             label={t('properties.parent')}
             searchPlaceholder={t('detail.searchWorkItems')}
             selected={issue.parentId ? [String(issue.parentId)] : []}
-            onOpenChange={open => { setParentOpen(open); if (!open) parentSearch.setSearch('') }}
+            onOpenChange={open => {
+              setParentOpen(open)
+              if (!open) parentSearch.setSearch('')
+            }}
             onSearchChange={parentSearch.setSearch}
             onChange={([next]) => onChange({ parentId: next === 'none' ? null : Number(next) })}
             items={[
@@ -874,7 +888,10 @@ function SubIssues({
   const dialog = (
     <WorkItemSearchDialog
       open={searching}
-      onOpenChange={open => { setSearching(open); if (!open) childSearch.setSearch('') }}
+      onOpenChange={open => {
+        setSearching(open)
+        if (!open) childSearch.setSearch('')
+      }}
       title={t('detail.addExisting')}
       items={childSearch.items.map(item => ({ value: String(item.id), label: item.label }))}
       onSearchChange={childSearch.setSearch}
@@ -1024,9 +1041,13 @@ function Activity(props: IssueDetailProps) {
     if (!data.comments.some(comment => !previous.some(item => item.id === comment.id))) return
     const cutoff = data.comments.at(-1)
     if (!cutoff || !data.commentsHaveMore) return
-    const displaced = previous.filter(item => !data.comments.some(current => current.id === item.id) &&
-      (item.createdAt < cutoff.createdAt || (item.createdAt === cutoff.createdAt && item.id < cutoff.id)))
-    if (displaced.length) setOlder(items => [...items, ...displaced.filter(item => !items.some(current => current.id === item.id))])
+    const displaced = previous.filter(
+      item =>
+        !data.comments.some(current => current.id === item.id) &&
+        (item.createdAt < cutoff.createdAt || (item.createdAt === cutoff.createdAt && item.id < cutoff.id))
+    )
+    if (displaced.length)
+      setOlder(items => [...items, ...displaced.filter(item => !items.some(current => current.id === item.id))])
   }, [data.comments, data.commentsHaveMore])
   const [loadedHasMore, setLoadedHasMore] = useState<boolean | null>(null)
   const hasMore = loadedHasMore ?? data.commentsHaveMore
@@ -1036,26 +1057,47 @@ function Activity(props: IssueDetailProps) {
   useEffect(() => {
     if (tab !== 'all' && tab !== 'activity' && tab !== 'transition') return
     let active = true
-    void getIssuePropertyActivityAction({ slug, projectId: project.id }, data.issue.id).then(result => {
-      if (!active) return
-      if (result.ok) setActivity(result.data)
-      else toast.error(getErrorMessage(te, result.error))
-    }).catch(() => { if (active) setActivity(null) })
-    return () => { active = false }
+    void getIssuePropertyActivityAction({ slug, projectId: project.id }, data.issue.id)
+      .then(result => {
+        if (!active) return
+        if (result.ok) setActivity(result.data)
+        else toast.error(getErrorMessage(te, result.error))
+      })
+      .catch(() => {
+        if (active) setActivity(null)
+      })
+    return () => {
+      active = false
+    }
   }, [tab, slug, project.id, data.issue.id, data.issue.updatedAt, te])
   const comments = [...data.comments, ...older.filter(item => !data.comments.some(current => current.id === item.id))]
   async function loadMore() {
-    const last = comments.reduce<IssueCommentView | undefined>((oldest, item) =>
-      !oldest || item.createdAt < oldest.createdAt || (item.createdAt === oldest.createdAt && item.id < oldest.id) ? item : oldest, undefined)
+    const last = comments.reduce<IssueCommentView | undefined>(
+      (oldest, item) =>
+        !oldest || item.createdAt < oldest.createdAt || (item.createdAt === oldest.createdAt && item.id < oldest.id)
+          ? item
+          : oldest,
+      undefined
+    )
     if (!last || loadingMore) return
     setLoadingMore(true)
     try {
-    const result = await getIssueCommentsPageAction({ slug, projectId: project.id }, data.issue.id, { id: last.id, createdAt: last.createdAt })
-    if (result.ok) {
-      setOlder(previous => [...previous, ...result.data.comments.filter(item => !previous.some(existing => existing.id === item.id))])
-      setLoadedHasMore(result.data.hasMore)
-    } else toast.error(getErrorMessage(te, result.error))
-    } catch { toast.error(getErrorMessage(te, 'unknown')) } finally { setLoadingMore(false) }
+      const result = await getIssueCommentsPageAction({ slug, projectId: project.id }, data.issue.id, {
+        id: last.id,
+        createdAt: last.createdAt
+      })
+      if (result.ok) {
+        setOlder(previous => [
+          ...previous,
+          ...result.data.comments.filter(item => !previous.some(existing => existing.id === item.id))
+        ])
+        setLoadedHasMore(result.data.hasMore)
+      } else toast.error(getErrorMessage(te, result.error))
+    } catch {
+      toast.error(getErrorMessage(te, 'unknown'))
+    } finally {
+      setLoadingMore(false)
+    }
   }
   const hidden = new Set(hiddenTypes)
   const newestFirst = sort === 'desc'
@@ -1145,9 +1187,17 @@ function Activity(props: IssueDetailProps) {
               {timeline.map(item =>
                 item.kind === 'comment' ? (
                   <li key={`c-${item.comment.id}`}>
-                    <CommentItem {...props} comment={item.comment} onOlderChange={change => {
-                      setOlder(previous => previous.flatMap(comment => comment.id === item.comment.id ? (change ? [{ ...comment, ...change }] : []) : [comment]))
-                    }} />
+                    <CommentItem
+                      {...props}
+                      comment={item.comment}
+                      onOlderChange={change => {
+                        setOlder(previous =>
+                          previous.flatMap(comment =>
+                            comment.id === item.comment.id ? (change ? [{ ...comment, ...change }] : []) : [comment]
+                          )
+                        )
+                      }}
+                    />
                   </li>
                 ) : (
                   <li key={`a-${item.entry.id}`}>
@@ -1158,7 +1208,9 @@ function Activity(props: IssueDetailProps) {
             </ol>
           )}
           {feed && shown.has('comments') && hasMore && (
-            <Button variant='secondary' disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? t('detail.loadingComments') : t('detail.loadOlderComments')}</Button>
+            <Button variant='secondary' disabled={loadingMore} onClick={() => void loadMore()}>
+              {loadingMore ? t('detail.loadingComments') : t('detail.loadOlderComments')}
+            </Button>
           )}
           {feed && !newestFirst && composer}
           {tab === 'transition' && (
@@ -1269,7 +1321,10 @@ function CommentItem({
   canEdit,
   comment,
   onOlderChange
-}: IssueDetailProps & { comment: IssueCommentView; onOlderChange: (change: Partial<IssueCommentView> | null) => void }) {
+}: IssueDetailProps & {
+  comment: IssueCommentView
+  onOlderChange: (change: Partial<IssueCommentView> | null) => void
+}) {
   const t = useTranslations('issue')
   const tc = useTranslations('common')
   const te = useTranslations('errors')
@@ -1327,7 +1382,14 @@ function CommentItem({
               onToggle={async (code, on) => {
                 const result = await setCommentReactionAction(scope, comment.id, code, on)
                 if (!result.ok) toast.error(getErrorMessage(te, result.error))
-                else onOlderChange({ reactions: on ? [...comment.reactions, { code, actorId: currentUserId }] : comment.reactions.filter(reaction => reaction.code !== code || reaction.actorId !== currentUserId) })
+                else
+                  onOlderChange({
+                    reactions: on
+                      ? [...comment.reactions, { code, actorId: currentUserId }]
+                      : comment.reactions.filter(
+                          reaction => reaction.code !== code || reaction.actorId !== currentUserId
+                        )
+                  })
                 return result.ok
               }}
             />
@@ -1344,7 +1406,10 @@ function CommentItem({
               onClick={() =>
                 run(
                   () => updateCommentAction(scope, data.issue.id, comment.id, html),
-                  () => { onOlderChange({ html, editedAt: new Date().toISOString() }); setEditing(false) }
+                  () => {
+                    onOlderChange({ html, editedAt: new Date().toISOString() })
+                    setEditing(false)
+                  }
                 )
               }
             >
@@ -1362,7 +1427,10 @@ function CommentItem({
         onConfirm={() =>
           run(
             () => deleteCommentAction(scope, data.issue.id, comment.id),
-            () => { onOlderChange(null); setDeleting(false) }
+            () => {
+              onOlderChange(null)
+              setDeleting(false)
+            }
           )
         }
       />

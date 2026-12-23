@@ -103,7 +103,15 @@ const flag = (value: string | undefined) => value === 'true' || value === '1'
 /** PD-0766 `ProjectJoinEndpoint.get` is public. Mount it before `projectsRoutes`, which authenticates every route. */
 export const projectJoinPublicRoutes = new Hono<ApiEnv>({ strict: false })
 projectJoinPublicRoutes.get(projectApiRoutes.projectInvitationJoin, async c =>
-  c.json(await getProjectJoin(getDb(), c.req.param('slug'), id(c.req, 'projectId'), id(c.req, 'invitationId'), c.req.query('token')))
+  c.json(
+    await getProjectJoin(
+      getDb(),
+      c.req.param('slug'),
+      id(c.req, 'projectId'),
+      id(c.req, 'invitationId'),
+      c.req.query('token')
+    )
+  )
 )
 
 export const projectsRoutes = new Hono<ApiEnv>({ strict: false })
@@ -265,13 +273,7 @@ projectsRoutes.post(projectApiRoutes.projectDeployBoards, async c =>
 )
 projectsRoutes.get(projectApiRoutes.projectDeployBoard, async c =>
   c.json(
-    await getDeployBoard(
-      getDb(),
-      c.get('actor'),
-      c.req.param('slug'),
-      id(c.req, 'projectId'),
-      id(c.req, 'boardId')
-    )
+    await getDeployBoard(getDb(), c.get('actor'), c.req.param('slug'), id(c.req, 'projectId'), id(c.req, 'boardId'))
   )
 )
 projectsRoutes.patch(projectApiRoutes.projectDeployBoard, async c =>
@@ -287,13 +289,7 @@ projectsRoutes.patch(projectApiRoutes.projectDeployBoard, async c =>
   )
 )
 projectsRoutes.delete(projectApiRoutes.projectDeployBoard, async c => {
-  await deleteDeployBoard(
-    getDb(),
-    c.get('actor'),
-    c.req.param('slug'),
-    id(c.req, 'projectId'),
-    id(c.req, 'boardId')
-  )
+  await deleteDeployBoard(getDb(), c.get('actor'), c.req.param('slug'), id(c.req, 'projectId'), id(c.req, 'boardId'))
   return c.body(null, 204)
 })
 
@@ -369,7 +365,9 @@ projectsRoutes.post(apiV1Routes.projectMembers, async c => {
   const projectId = id(c.req, 'projectId')
   if ('members' in input) return c.json(await createProjectMember(db, actor, slug, projectId, input.members), 201)
   if ('member' in input) {
-    const [created] = await createProjectMember(db, actor, slug, projectId, [{ memberId: input.member, role: input.role }])
+    const [created] = await createProjectMember(db, actor, slug, projectId, [
+      { memberId: input.member, role: input.role }
+    ])
     return c.json({ id: created.id, member: created.memberId, role: created.role }, 201)
   }
   return c.json(await addProjectMember(db, actor, slug, projectId, input.memberId, input.role), 201)
@@ -411,13 +409,7 @@ projectsRoutes.patch(projectApiRoutes.projectMemberPreference, async c =>
 )
 projectsRoutes.get(apiV1Routes.projectMember, async c =>
   c.json(
-    await getProjectMember(
-      getDb(),
-      c.get('actor'),
-      c.req.param('slug'),
-      id(c.req, 'projectId'),
-      id(c.req, 'memberId')
-    )
+    await getProjectMember(getDb(), c.get('actor'), c.req.param('slug'), id(c.req, 'projectId'), id(c.req, 'memberId'))
   )
 )
 projectsRoutes.patch(apiV1Routes.projectMember, async c =>
@@ -433,13 +425,7 @@ projectsRoutes.patch(apiV1Routes.projectMember, async c =>
   )
 )
 projectsRoutes.delete(apiV1Routes.projectMember, async c => {
-  await deleteProjectMember(
-    getDb(),
-    c.get('actor'),
-    c.req.param('slug'),
-    id(c.req, 'projectId'),
-    id(c.req, 'memberId')
-  )
+  await deleteProjectMember(getDb(), c.get('actor'), c.req.param('slug'), id(c.req, 'projectId'), id(c.req, 'memberId'))
   return c.body(null, 204)
 })
 

@@ -35,7 +35,10 @@ export type IssueExportScope = {
 }
 
 /** Projects of the member in the workspace: active membership, project not archived or deleted. */
-export async function visibleExportProjects(db: LancityDb, scope: Pick<IssueExportScope, 'workspaceId' | 'userId' | 'projectIds'>) {
+export async function visibleExportProjects(
+  db: LancityDb,
+  scope: Pick<IssueExportScope, 'workspaceId' | 'userId' | 'projectIds'>
+) {
   const found: { id: number; name: string; identifier: string; guestViewAllFeatures: boolean; role: number }[] = []
   for (let i = 0; i < scope.projectIds.length; i += ID_CHUNK) {
     found.push(
@@ -48,7 +51,10 @@ export async function visibleExportProjects(db: LancityDb, scope: Pick<IssueExpo
           role: projectMembers.role
         })
         .from(projects)
-        .innerJoin(projectMembers, and(eq(projectMembers.projectId, projects.id), eq(projectMembers.workspaceId, projects.workspaceId)))
+        .innerJoin(
+          projectMembers,
+          and(eq(projectMembers.projectId, projects.id), eq(projectMembers.workspaceId, projects.workspaceId))
+        )
         .where(
           and(
             eq(projects.workspaceId, scope.workspaceId),
@@ -77,14 +83,20 @@ function groupByIssue<T extends { issueId: number }>(rows: T[]): Map<number, T[]
  * links, relations, comments and attachments. Issues are read by id pages and relations by the page's id range,
  * so no statement binds more than a handful of parameters.
  */
-export async function loadIssueExportRecords(db: LancityDb, scope: IssueExportScope, onlyProjectId?: number): Promise<IssueExportRecord[]> {
+export async function loadIssueExportRecords(
+  db: LancityDb,
+  scope: IssueExportScope,
+  onlyProjectId?: number
+): Promise<IssueExportRecord[]> {
   const parent = alias(issues, 'parent_issue')
   const relIssue = alias(issues, 'rel_issue')
   const relProject = alias(projects, 'rel_project')
   const curIssue = alias(issues, 'cur_issue')
   const actor = alias(user, 'comment_actor')
   const records: IssueExportRecord[] = []
-  const visible = (await visibleExportProjects(db, scope)).filter(project => onlyProjectId === undefined || project.id === onlyProjectId)
+  const visible = (await visibleExportProjects(db, scope)).filter(
+    project => onlyProjectId === undefined || project.id === onlyProjectId
+  )
   for (const project of visible) {
     const ownOnly = project.role <= EUserRole.GUEST && !project.guestViewAllFeatures
     let after = 0
@@ -118,102 +130,174 @@ export async function loadIssueExportRecords(db: LancityDb, scope: IssueExportSc
       if (!page.length) break
       after = page[page.length - 1].issue.id
       if (records.length + page.length > MAX_EXPORT_ISSUES) {
-        throw new ServiceError(413, 'EXPORT_TOO_LARGE', `An export holds at most ${MAX_EXPORT_ISSUES} issues. Pick fewer projects.`)
+        throw new ServiceError(
+          413,
+          'EXPORT_TOO_LARGE',
+          `An export holds at most ${MAX_EXPORT_ISSUES} issues. Pick fewer projects.`
+        )
       }
       const [min, max] = [page[0].issue.id, after]
-      const [labelRows, assigneeRows, subscriberRows, cycleRows, moduleRows, linkRows, relationRows, relatedRows, commentRows, assetRows] =
-        await db.batch([
-          db
-            .select({ issueId: issueLabels.issueId, name: labels.name })
-            .from(issueLabels)
-            .innerJoin(labels, eq(labels.id, issueLabels.labelId))
-            .where(and(eq(issueLabels.projectId, project.id), between(issueLabels.issueId, min, max), isNull(issueLabels.deletedAt), isNull(labels.deletedAt)))
-            .orderBy(asc(issueLabels.id)),
-          db
-            .select({ issueId: issueAssignees.issueId, name: user.name })
-            .from(issueAssignees)
-            .innerJoin(user, eq(user.id, issueAssignees.assigneeId))
-            .where(and(eq(issueAssignees.projectId, project.id), between(issueAssignees.issueId, min, max), isNull(issueAssignees.deletedAt)))
-            .orderBy(asc(issueAssignees.id)),
-          db
-            .select({ issueId: issueSubscribers.issueId, name: user.name })
-            .from(issueSubscribers)
-            .innerJoin(user, eq(user.id, issueSubscribers.subscriberId))
-            .where(and(eq(issueSubscribers.projectId, project.id), between(issueSubscribers.issueId, min, max), isNull(issueSubscribers.deletedAt)))
-            .orderBy(asc(issueSubscribers.id)),
-          db
-            .select({
-              issueId: cycleIssues.issueId,
-              createdAt: cycleIssues.createdAt,
-              name: cycles.name,
-              startDate: cycles.startDate,
-              endDate: cycles.endDate
-            })
-            .from(cycleIssues)
-            .innerJoin(cycles, eq(cycles.id, cycleIssues.cycleId))
-            .where(and(eq(cycleIssues.projectId, project.id), between(cycleIssues.issueId, min, max), isNull(cycleIssues.deletedAt), isNull(cycles.deletedAt)))
-            .orderBy(asc(cycleIssues.id)),
-          db
-            .select({ issueId: moduleIssues.issueId, name: modules.name })
-            .from(moduleIssues)
-            .innerJoin(modules, eq(modules.id, moduleIssues.moduleId))
-            .where(and(eq(moduleIssues.projectId, project.id), between(moduleIssues.issueId, min, max), isNull(moduleIssues.deletedAt), isNull(modules.deletedAt)))
-            .orderBy(asc(moduleIssues.id)),
-          db
-            .select({ issueId: issueLinks.issueId, url: issueLinks.url, title: issueLinks.title })
-            .from(issueLinks)
-            .where(and(eq(issueLinks.projectId, project.id), between(issueLinks.issueId, min, max), isNull(issueLinks.deletedAt)))
-            .orderBy(asc(issueLinks.id)),
-          db
-            .select({
-              issueId: issueRelations.issueId,
-              relationType: issueRelations.relationType,
-              sequenceId: relIssue.sequenceId,
-              identifier: relProject.identifier
-            })
-            .from(issueRelations)
-            .innerJoin(relIssue, eq(relIssue.id, issueRelations.relatedIssueId))
-            .innerJoin(relProject, eq(relProject.id, relIssue.projectId))
-            .where(and(eq(issueRelations.projectId, project.id), between(issueRelations.issueId, min, max), isNull(issueRelations.deletedAt), isNull(relIssue.deletedAt)))
-            .orderBy(asc(issueRelations.id)),
-          db
-            .select({
-              issueId: issueRelations.relatedIssueId,
-              relationType: issueRelations.relationType,
-              sequenceId: relIssue.sequenceId,
-              identifier: relProject.identifier
-            })
-            .from(issueRelations)
-            .innerJoin(curIssue, and(eq(curIssue.id, issueRelations.relatedIssueId), eq(curIssue.projectId, project.id)))
-            .innerJoin(relIssue, eq(relIssue.id, issueRelations.issueId))
-            .innerJoin(relProject, eq(relProject.id, relIssue.projectId))
-            .where(and(between(issueRelations.relatedIssueId, min, max), isNull(issueRelations.deletedAt), isNull(relIssue.deletedAt)))
-            .orderBy(asc(issueRelations.id)),
-          db
-            .select({
-              issueId: issueComments.issueId,
-              commentStripped: issueComments.commentStripped,
-              createdAt: issueComments.createdAt,
-              actorName: actor.name
-            })
-            .from(issueComments)
-            .leftJoin(actor, eq(actor.id, issueComments.actorId))
-            .where(and(eq(issueComments.projectId, project.id), between(issueComments.issueId, min, max), isNull(issueComments.deletedAt)))
-            .orderBy(asc(issueComments.createdAt), asc(issueComments.id)),
-          db
-            .select({ issueId: fileAssets.issueId, id: fileAssets.id })
-            .from(fileAssets)
-            .where(
-              and(
-                eq(fileAssets.entityType, 'ISSUE_ATTACHMENT'),
-                eq(fileAssets.projectId, project.id),
-                between(fileAssets.issueId, min, max),
-                eq(fileAssets.isDeleted, false),
-                isNull(fileAssets.deletedAt)
-              )
+      const [
+        labelRows,
+        assigneeRows,
+        subscriberRows,
+        cycleRows,
+        moduleRows,
+        linkRows,
+        relationRows,
+        relatedRows,
+        commentRows,
+        assetRows
+      ] = await db.batch([
+        db
+          .select({ issueId: issueLabels.issueId, name: labels.name })
+          .from(issueLabels)
+          .innerJoin(labels, eq(labels.id, issueLabels.labelId))
+          .where(
+            and(
+              eq(issueLabels.projectId, project.id),
+              between(issueLabels.issueId, min, max),
+              isNull(issueLabels.deletedAt),
+              isNull(labels.deletedAt)
             )
-            .orderBy(asc(fileAssets.id))
-        ])
+          )
+          .orderBy(asc(issueLabels.id)),
+        db
+          .select({ issueId: issueAssignees.issueId, name: user.name })
+          .from(issueAssignees)
+          .innerJoin(user, eq(user.id, issueAssignees.assigneeId))
+          .where(
+            and(
+              eq(issueAssignees.projectId, project.id),
+              between(issueAssignees.issueId, min, max),
+              isNull(issueAssignees.deletedAt)
+            )
+          )
+          .orderBy(asc(issueAssignees.id)),
+        db
+          .select({ issueId: issueSubscribers.issueId, name: user.name })
+          .from(issueSubscribers)
+          .innerJoin(user, eq(user.id, issueSubscribers.subscriberId))
+          .where(
+            and(
+              eq(issueSubscribers.projectId, project.id),
+              between(issueSubscribers.issueId, min, max),
+              isNull(issueSubscribers.deletedAt)
+            )
+          )
+          .orderBy(asc(issueSubscribers.id)),
+        db
+          .select({
+            issueId: cycleIssues.issueId,
+            createdAt: cycleIssues.createdAt,
+            name: cycles.name,
+            startDate: cycles.startDate,
+            endDate: cycles.endDate
+          })
+          .from(cycleIssues)
+          .innerJoin(cycles, eq(cycles.id, cycleIssues.cycleId))
+          .where(
+            and(
+              eq(cycleIssues.projectId, project.id),
+              between(cycleIssues.issueId, min, max),
+              isNull(cycleIssues.deletedAt),
+              isNull(cycles.deletedAt)
+            )
+          )
+          .orderBy(asc(cycleIssues.id)),
+        db
+          .select({ issueId: moduleIssues.issueId, name: modules.name })
+          .from(moduleIssues)
+          .innerJoin(modules, eq(modules.id, moduleIssues.moduleId))
+          .where(
+            and(
+              eq(moduleIssues.projectId, project.id),
+              between(moduleIssues.issueId, min, max),
+              isNull(moduleIssues.deletedAt),
+              isNull(modules.deletedAt)
+            )
+          )
+          .orderBy(asc(moduleIssues.id)),
+        db
+          .select({ issueId: issueLinks.issueId, url: issueLinks.url, title: issueLinks.title })
+          .from(issueLinks)
+          .where(
+            and(
+              eq(issueLinks.projectId, project.id),
+              between(issueLinks.issueId, min, max),
+              isNull(issueLinks.deletedAt)
+            )
+          )
+          .orderBy(asc(issueLinks.id)),
+        db
+          .select({
+            issueId: issueRelations.issueId,
+            relationType: issueRelations.relationType,
+            sequenceId: relIssue.sequenceId,
+            identifier: relProject.identifier
+          })
+          .from(issueRelations)
+          .innerJoin(relIssue, eq(relIssue.id, issueRelations.relatedIssueId))
+          .innerJoin(relProject, eq(relProject.id, relIssue.projectId))
+          .where(
+            and(
+              eq(issueRelations.projectId, project.id),
+              between(issueRelations.issueId, min, max),
+              isNull(issueRelations.deletedAt),
+              isNull(relIssue.deletedAt)
+            )
+          )
+          .orderBy(asc(issueRelations.id)),
+        db
+          .select({
+            issueId: issueRelations.relatedIssueId,
+            relationType: issueRelations.relationType,
+            sequenceId: relIssue.sequenceId,
+            identifier: relProject.identifier
+          })
+          .from(issueRelations)
+          .innerJoin(curIssue, and(eq(curIssue.id, issueRelations.relatedIssueId), eq(curIssue.projectId, project.id)))
+          .innerJoin(relIssue, eq(relIssue.id, issueRelations.issueId))
+          .innerJoin(relProject, eq(relProject.id, relIssue.projectId))
+          .where(
+            and(
+              between(issueRelations.relatedIssueId, min, max),
+              isNull(issueRelations.deletedAt),
+              isNull(relIssue.deletedAt)
+            )
+          )
+          .orderBy(asc(issueRelations.id)),
+        db
+          .select({
+            issueId: issueComments.issueId,
+            commentStripped: issueComments.commentStripped,
+            createdAt: issueComments.createdAt,
+            actorName: actor.name
+          })
+          .from(issueComments)
+          .leftJoin(actor, eq(actor.id, issueComments.actorId))
+          .where(
+            and(
+              eq(issueComments.projectId, project.id),
+              between(issueComments.issueId, min, max),
+              isNull(issueComments.deletedAt)
+            )
+          )
+          .orderBy(asc(issueComments.createdAt), asc(issueComments.id)),
+        db
+          .select({ issueId: fileAssets.issueId, id: fileAssets.id })
+          .from(fileAssets)
+          .where(
+            and(
+              eq(fileAssets.entityType, 'ISSUE_ATTACHMENT'),
+              eq(fileAssets.projectId, project.id),
+              between(fileAssets.issueId, min, max),
+              eq(fileAssets.isDeleted, false),
+              isNull(fileAssets.deletedAt)
+            )
+          )
+          .orderBy(asc(fileAssets.id))
+      ])
       const byLabel = groupByIssue(labelRows)
       const byAssignee = groupByIssue(assigneeRows)
       const bySubscriber = groupByIssue(subscriberRows)
@@ -223,7 +307,9 @@ export async function loadIssueExportRecords(db: LancityDb, scope: IssueExportSc
       const byRelation = groupByIssue(relationRows)
       const byRelated = groupByIssue(relatedRows)
       const byComment = groupByIssue(commentRows)
-      const byAsset = groupByIssue(assetRows.filter((row): row is { issueId: number; id: number } => row.issueId !== null))
+      const byAsset = groupByIssue(
+        assetRows.filter((row): row is { issueId: number; id: number } => row.issueId !== null)
+      )
       const ref = (sequenceId: number, identifier: string) => ({ sequenceId, project: { identifier } })
       for (const row of page) {
         const { issue } = row
@@ -258,8 +344,14 @@ export async function loadIssueExportRecords(db: LancityDb, scope: IssueExportSc
           })),
           modules: (byModule.get(issue.id) ?? []).map(({ name }) => ({ name })),
           links: (byLink.get(issue.id) ?? []).map(({ url, title }) => ({ url, title })),
-          relations: (byRelation.get(issue.id) ?? []).map(r => ({ relationType: r.relationType, relatedIssue: ref(r.sequenceId, r.identifier) })),
-          related: (byRelated.get(issue.id) ?? []).map(r => ({ relationType: r.relationType, issue: ref(r.sequenceId, r.identifier) })),
+          relations: (byRelation.get(issue.id) ?? []).map(r => ({
+            relationType: r.relationType,
+            relatedIssue: ref(r.sequenceId, r.identifier)
+          })),
+          related: (byRelated.get(issue.id) ?? []).map(r => ({
+            relationType: r.relationType,
+            issue: ref(r.sequenceId, r.identifier)
+          })),
           comments: (byComment.get(issue.id) ?? []).map(c => ({
             commentStripped: c.commentStripped,
             createdAt: c.createdAt,

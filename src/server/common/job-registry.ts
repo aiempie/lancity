@@ -17,6 +17,9 @@ export function registerAllJobs(): void {
   registered = true
   for (const [path, mod] of Object.entries(modules)) {
     if (typeof mod.register === 'function') mod.register()
-    else console.warn(JSON.stringify({ level: 'warn', label: 'job-registry', message: `${path} has no register() export` }))
+    else
+      console.warn(
+        JSON.stringify({ level: 'warn', label: 'job-registry', message: `${path} has no register() export` })
+      )
   }
 }

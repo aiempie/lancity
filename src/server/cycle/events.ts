@@ -36,10 +36,23 @@ export type CycleIssueActivity = {
 }
 
 /** Persist an activity event in the same batch as the cycle mutation. */
-export function cycleIssueActivityStatement(db: LancityDb, eventKey: string, input: CycleIssueActivity, condition: SQL = sql`1`) {
-  return outboxStatement(db, eventKey, 'issue.activity', {
-    ...input, epoch: Math.floor(Date.now() / 1000), notification: true
-  }, condition)
+export function cycleIssueActivityStatement(
+  db: LancityDb,
+  eventKey: string,
+  input: CycleIssueActivity,
+  condition: SQL = sql`1`
+) {
+  return outboxStatement(
+    db,
+    eventKey,
+    'issue.activity',
+    {
+      ...input,
+      epoch: Math.floor(Date.now() / 1000),
+      notification: true
+    },
+    condition
+  )
 }
 
 /** Upstream `model_activity.delay(model_name="cycle", ...)`: the webhook domain turns it into a delivery. */

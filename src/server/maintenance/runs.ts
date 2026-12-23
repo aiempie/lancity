@@ -15,7 +15,10 @@ export async function recordRun<T extends Record<string, unknown>>(
 ): Promise<T> {
   let runId: number | undefined
   try {
-    const [row] = await db.insert(maintenanceRuns).values({ task: name, actorId: actorId ?? null }).returning({ id: maintenanceRuns.id })
+    const [row] = await db
+      .insert(maintenanceRuns)
+      .values({ task: name, actorId: actorId ?? null })
+      .returning({ id: maintenanceRuns.id })
     runId = row?.id
   } catch (error) {
     logException(error, { warning: true, context: { label: 'maintenance_runs' } })
@@ -23,7 +26,10 @@ export async function recordRun<T extends Record<string, unknown>>(
   const finish = async (values: Partial<typeof maintenanceRuns.$inferInsert>) => {
     if (runId === undefined) return
     try {
-      await db.update(maintenanceRuns).set({ ...values, finishedAt: new Date() }).where(eq(maintenanceRuns.id, runId))
+      await db
+        .update(maintenanceRuns)
+        .set({ ...values, finishedAt: new Date() })
+        .where(eq(maintenanceRuns.id, runId))
     } catch (error) {
       logException(error, { warning: true, context: { label: 'maintenance_runs' } })
     }

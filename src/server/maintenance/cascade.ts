@@ -83,7 +83,9 @@ export async function softDeleteRelatedObjects(
   const initial = await db.batch(init as unknown as Parameters<typeof db.batch>[0])
   let rows = changes(initial[1])
   let levels = 0
-  const [job] = await db.all<{ id: number; deletion_stamp: number }>(sql`select id, deletion_stamp from cascade_jobs where job_key = ${jobKey}`)
+  const [job] = await db.all<{ id: number; deletion_stamp: number }>(
+    sql`select id, deletion_stamp from cascade_jobs where job_key = ${jobKey}`
+  )
   if (!job) return { levels, rows }
   // Two D1 queries per group, plus initialization and continuation publishing, stay below the free-plan
   // request limit for a single job. One group can cover many rows without consuming bound parameters per row.
@@ -104,31 +106,40 @@ export async function softDeleteRelatedObjects(
     const statements: ReturnType<LancityDb['run']>[] = []
     for (const edge of relevant) {
       if (edge.onDelete !== 'cascade' || !tables.get(edge.child)?.softDelete) continue
-      statements.push(db.run(sql`insert into cascade_nodes (job_id, table_name, row_id)
+      statements.push(
+        db.run(sql`insert into cascade_nodes (job_id, table_name, row_id)
         select ${job.id}, ${edge.child}, id from ${sql.raw(q(edge.child))}
         where ${sql.raw(q(edge.column))} in (${parents}) and deleted_at is null
-        on conflict(job_id, table_name, row_id) do nothing`))
+        on conflict(job_id, table_name, row_id) do nothing`)
+      )
     }
     const updateOffset = statements.length
-    for (const edge of [...relevant].sort((a, b) => Number(a.onDelete === 'set null') - Number(b.onDelete === 'set null'))) {
+    for (const edge of [...relevant].sort(
+      (a, b) => Number(a.onDelete === 'set null') - Number(b.onDelete === 'set null')
+    )) {
       if (edge.onDelete === 'set null' && edge.nullable) {
-        statements.push(db.run(sql`update ${sql.raw(q(edge.child))} set ${sql.raw(q(edge.column))} = null
-          where ${sql.raw(q(edge.column))} in (${parents})`))
+        statements.push(
+          db.run(sql`update ${sql.raw(q(edge.child))} set ${sql.raw(q(edge.column))} = null
+          where ${sql.raw(q(edge.column))} in (${parents})`)
+        )
       } else if (edge.onDelete === 'cascade' && tables.get(edge.child)?.softDelete) {
-        statements.push(db.run(sql`update ${sql.raw(q(edge.child))} set deleted_at = ${job.deletion_stamp}
+        statements.push(
+          db.run(sql`update ${sql.raw(q(edge.child))} set deleted_at = ${job.deletion_stamp}
           where ${sql.raw(q(edge.column))} in (${parents}) and deleted_at is null
-            and id in (select row_id from cascade_nodes where job_id = ${job.id} and table_name = ${edge.child})`))
+            and id in (select row_id from cascade_nodes where job_id = ${job.id} and table_name = ${edge.child})`)
+        )
       }
     }
-    statements.push(db.run(sql`update cascade_nodes set processed = 1 where job_id = ${job.id} and processed = 0
-      and id in (select value from json_each(${selected}))`))
+    statements.push(
+      db.run(sql`update cascade_nodes set processed = 1 where job_id = ${job.id} and processed = 0
+      and id in (select value from json_each(${selected}))`)
+    )
     const result = await db.batch(statements as unknown as Parameters<typeof db.batch>[0])
     for (const item of result.slice(updateOffset, -1)) rows += changes(item)
     continuation = nodes[0].id
     levels++
   }
   return { levels, rows, continuation }
-
 }
 
 /** Upstream `restore_related_objects` is an empty function (its task decorator is commented out); kept as a no-op. */

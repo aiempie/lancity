@@ -2,12 +2,7 @@ import { and, asc, desc, eq, getTableColumns, inArray, isNull, sql, type SQL, ty
 import { user } from '@/db/schema/auth'
 import { deployBoards } from '@/db/schema/content'
 import { userFavorites } from '@/db/schema/notification'
-import {
-  projectMemberInvites,
-  projectMembers,
-  projects,
-  workspaces
-} from '@/db/schema/workspace'
+import { projectMemberInvites, projectMembers, projects, workspaces } from '@/db/schema/workspace'
 import type { LancityDb } from '@/types/database/schema'
 import { EUserRole } from '@/types/permission/schema'
 
@@ -49,7 +44,9 @@ const memberSortOrder = (userId: number) => sql<number | null>`(select pm.sort_o
 const userSortOrder = (userId: number) => sql<number | null>`(select up.sort_order from project_user_properties up
   where up.project_id = ${projects.id} and up.user_id = ${userId} and up.deleted_at is null)`
 
-const activeMember = (userId: number) => sql`exists (select 1 from project_members pm where pm.project_id = ${projects.id}
+const activeMember = (
+  userId: number
+) => sql`exists (select 1 from project_members pm where pm.project_id = ${projects.id}
   and pm.member_id = ${userId} and pm.is_active = 1 and pm.deleted_at is null)`
 
 /** App visibility by workspace role: admins see every project, members public ones plus their own, guests only their own. */
@@ -159,7 +156,8 @@ export async function projectMemberIds(db: LancityDb, workspaceId: number, proje
         isNull(projectMembers.deletedAt)
       )
     )
-  for (const row of rows) if (row.memberId !== null) map.set(row.projectId, [...(map.get(row.projectId) ?? []), row.memberId])
+  for (const row of rows)
+    if (row.memberId !== null) map.set(row.projectId, [...(map.get(row.projectId) ?? []), row.memberId])
   return map
 }
 
@@ -253,7 +251,12 @@ export const notBot = (memberId: SQLWrapper) =>
   sql`not exists (select 1 from user_security s where s.user_id = ${memberId} and s.is_bot = 1)`
 
 /** PD-0769 `ProjectMemberViewSet.get_queryset`: members of one project with their user data. */
-export function queryProjectMember(db: LancityDb, workspaceId: number, projectId: number, ...filters: (SQL | undefined)[]) {
+export function queryProjectMember(
+  db: LancityDb,
+  workspaceId: number,
+  projectId: number,
+  ...filters: (SQL | undefined)[]
+) {
   return db
     .select({
       id: projectMembers.id,
@@ -289,7 +292,13 @@ export function queryProjectMember(db: LancityDb, workspaceId: number, projectId
 /** PD-0778 `ProjectMemberPreferenceEndpoint.get_queryset`. */
 export function queryProjectMemberPreference(db: LancityDb, workspaceId: number, projectId: number, memberId: number) {
   return db
-    .select({ id: projectMembers.id, preferences: projectMembers.preferences, projectId: projectMembers.projectId, memberId: projectMembers.memberId, workspaceId: projectMembers.workspaceId })
+    .select({
+      id: projectMembers.id,
+      preferences: projectMembers.preferences,
+      projectId: projectMembers.projectId,
+      memberId: projectMembers.memberId,
+      workspaceId: projectMembers.workspaceId
+    })
     .from(projectMembers)
     .where(
       and(

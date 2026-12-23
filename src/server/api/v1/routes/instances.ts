@@ -24,7 +24,11 @@ import {
   updateInstanceConfiguration
 } from '@/server/instance/configuration'
 import { getInstance, getInstanceInfo, markSignUpScreenVisited, updateInstanceDetails } from '@/server/instance/service'
-import { createInstanceWorkspace, getInstanceWorkspace, getInstanceWorkspaceAvailabilityCheck } from '@/server/instance/workspace'
+import {
+  createInstanceWorkspace,
+  getInstanceWorkspace,
+  getInstanceWorkspaceAvailabilityCheck
+} from '@/server/instance/workspace'
 import type { ApiEnv } from '@/types/api/schema'
 import {
   createInstanceWorkspaceSchema,
@@ -70,16 +74,24 @@ instancesRoutes.get(p3Paths.info, async c => {
 // Admin console session. Registered before `/admins/:adminId`.
 instancesRoutes.post(p3Paths.adminSignUp, async c => {
   await enforceAuthThrottle(c.req.raw.headers, env())
-  return withCookies(c, await createInstanceAdminSignUp(getDb(), await c.req.json().catch(() => ({})), c.req.raw.headers))
+  return withCookies(
+    c,
+    await createInstanceAdminSignUp(getDb(), await c.req.json().catch(() => ({})), c.req.raw.headers)
+  )
 })
 instancesRoutes.post(p3Paths.adminSignIn, async c => {
   await enforceAuthThrottle(c.req.raw.headers, env())
-  return withCookies(c, await createInstanceAdminSignIn(getDb(), await c.req.json().catch(() => ({})), c.req.raw.headers))
+  return withCookies(
+    c,
+    await createInstanceAdminSignIn(getDb(), await c.req.json().catch(() => ({})), c.req.raw.headers)
+  )
 })
 instancesRoutes.post(p3Paths.adminSignOut, async c =>
   withCookies(c, await createInstanceAdminSignOut(await getActor(c.req.raw.headers), c.req.raw.headers))
 )
-instancesRoutes.get(p3Paths.adminMe, authenticate, async c => c.json(await getInstanceAdminUserMe(getDb(), c.get('actor'))))
+instancesRoutes.get(p3Paths.adminMe, authenticate, async c =>
+  c.json(await getInstanceAdminUserMe(getDb(), c.get('actor')))
+)
 instancesRoutes.get(p3Paths.adminSession, async c =>
   c.json(await getInstanceAdminUserSession(getDb(), await getActor(c.req.raw.headers)))
 )
@@ -119,14 +131,26 @@ instancesRoutes.get(apiV1Routes.instanceConfigurations, authenticate, async c =>
   c.json(await listInstanceConfigurations(getDb(), c.get('actor')))
 )
 instancesRoutes.patch(apiV1Routes.instanceConfigurations, authenticate, async c =>
-  c.json(await updateInstanceConfiguration(getDb(), c.get('actor'), await readJson(c, updateInstanceConfigurationValuesSchema)))
+  c.json(
+    await updateInstanceConfiguration(
+      getDb(),
+      c.get('actor'),
+      await readJson(c, updateInstanceConfigurationValuesSchema)
+    )
+  )
 )
 instancesRoutes.delete(p3Paths.disableEmailFeature, authenticate, async c => {
   await deleteDisableEmailFeature(getDb(), c.get('actor'))
   return c.body(null, 200)
 })
 instancesRoutes.post(p3Paths.emailCredentialsCheck, authenticate, async c =>
-  c.json(await createEmailCredentialCheck(getDb(), c.get('actor'), (await readJson(c, emailCredentialCheckSchema)).receiver_email))
+  c.json(
+    await createEmailCredentialCheck(
+      getDb(),
+      c.get('actor'),
+      (await readJson(c, emailCredentialCheckSchema)).receiver_email
+    )
+  )
 )
 
 export default instancesRoutes

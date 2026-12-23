@@ -149,7 +149,11 @@ async function assertEstimateAndType(
       sql`select id from estimate_points where id = ${estimatePointId} and project_id = ${projectId} and deleted_at is null`
     )
     if (!point)
-      throw new ServiceError(400, 'INVALID_ESTIMATE_POINT', 'Estimate point is not valid please pass a valid estimate_point_id')
+      throw new ServiceError(
+        400,
+        'INVALID_ESTIMATE_POINT',
+        'Estimate point is not valid please pass a valid estimate_point_id'
+      )
   }
   if (typeId) {
     const [type] = await db.all<{ id: number }>(
@@ -181,9 +185,14 @@ async function assertExternalId(
     )
     .limit(1)
   if (other)
-    throw new ServiceError(409, 'EXTERNAL_ID_EXISTS', 'Issue with the same external id and external source already exists', {
-      id: other.id
-    })
+    throw new ServiceError(
+      409,
+      'EXTERNAL_ID_EXISTS',
+      'Issue with the same external id and external source already exists',
+      {
+        id: other.id
+      }
+    )
 }
 
 /** Upstream silently drops assignees that are not active project members above guest. */
@@ -198,7 +207,10 @@ async function eligibleAssignees(db: LancityDb, projectId: number, ids: number[]
 /** Existing issue APIs silently drop labels that do not belong to the project. */
 async function projectLabels(db: LancityDb, projectId: number, ids: number[]) {
   if (!ids.length) return []
-  return db.all<{ id: number; name: string }>(sql`select id, name from labels where project_id = ${projectId} and deleted_at is null
+  return db.all<{
+    id: number
+    name: string
+  }>(sql`select id, name from labels where project_id = ${projectId} and deleted_at is null
     and id in (select value from json_each(${JSON.stringify(ids)}))`)
 }
 
@@ -220,10 +232,35 @@ export async function runBatch(db: LancityDb, statements: Statement[]): Promise<
 }
 
 /** Persist the full mutation snapshot in D1; the queue carries only its outbox id. */
-function issueEventPayload(event: 'created' | 'updated' | 'deleted', issueId: number, projectId: number, actorId: number, mutationId: string, requestedData: unknown, currentInstance: unknown) {
-  return { event, issueId, projectId, actorId, mutationId, requestedData: toSnakeData(requestedData), currentInstance: toSnakeData(currentInstance), epoch: Math.floor(Date.now() / 1000), notification: true, activityRecorded: true, webhook: true }
+function issueEventPayload(
+  event: 'created' | 'updated' | 'deleted',
+  issueId: number,
+  projectId: number,
+  actorId: number,
+  mutationId: string,
+  requestedData: unknown,
+  currentInstance: unknown
+) {
+  return {
+    event,
+    issueId,
+    projectId,
+    actorId,
+    mutationId,
+    requestedData: toSnakeData(requestedData),
+    currentInstance: toSnakeData(currentInstance),
+    epoch: Math.floor(Date.now() / 1000),
+    notification: true,
+    activityRecorded: true,
+    webhook: true
+  }
 }
-function descriptionPayload(issueId: number | SQL<number>, userId: number, oldHtml: string | null, isCreating: boolean) {
+function descriptionPayload(
+  issueId: number | SQL<number>,
+  userId: number,
+  oldHtml: string | null,
+  isCreating: boolean
+) {
   const base = JSON.stringify({ updatedIssue: { description_html: oldHtml }, userId, isCreating })
   return sql`(select json_set(${base}, '$.issueId', i.id, '$.snapshot', json_object('descriptionHtml', i.description_html, 'descriptionStripped', i.description_stripped, 'descriptionJson', json(i.description_json), 'descriptionBinaryHex', hex(i.description_binary))) from issues i where i.id = ${issueId})`
 }
@@ -232,21 +269,23 @@ function descriptionPayload(issueId: number | SQL<number>, userId: number, oldHt
 const userDisplayName = sql<string>`coalesce(${user.username}, ${user.name})`
 const nowMs = sql`cast(unixepoch('subsec') * 1000 as integer)`
 /** INSERT ... SELECT rows linking the issue created in this batch to every id of a JSON array. */
-function linkInsert(db: LancityDb, kind: 'labels' | 'assignees', actor: Actor, ids: number[], issueId: SQL<number> | number) {
+function linkInsert(
+  db: LancityDb,
+  kind: 'labels' | 'assignees',
+  actor: Actor,
+  ids: number[],
+  issueId: SQL<number> | number
+) {
   const json = JSON.stringify(ids)
   return kind === 'labels'
-    ? db
-        .insert(issueLabels)
-        .select(
-          sql`select null, ${nowMs}, ${nowMs}, ${actor.userId}, ${actor.userId}, i.id, je.value, i.project_id, i.workspace_id, null
+    ? db.insert(issueLabels).select(
+        sql`select null, ${nowMs}, ${nowMs}, ${actor.userId}, ${actor.userId}, i.id, je.value, i.project_id, i.workspace_id, null
             from issues i, json_each(${json}) je where i.id = ${issueId}`
-        )
-    : db
-        .insert(issueAssignees)
-        .select(
-          sql`select null, ${nowMs}, ${nowMs}, ${actor.userId}, ${actor.userId}, je.value, i.id, i.project_id, i.workspace_id, null
+      )
+    : db.insert(issueAssignees).select(
+        sql`select null, ${nowMs}, ${nowMs}, ${actor.userId}, ${actor.userId}, je.value, i.id, i.project_id, i.workspace_id, null
             from issues i, json_each(${json}) je where i.id = ${issueId}`
-        )
+      )
 }
 
 /**
@@ -277,9 +316,7 @@ export async function createIssue(
   await assertEstimateAndType(db, projectId, workspace.id, input.estimatePointId, input.typeId)
   await assertExternalId(db, projectId, input.externalId, input.externalSource)
   const stateId = await resolveInitialIssueState(db, projectId, input.stateId)
-  const [stateRow] = stateId
-    ? await db.select({ group: states.group }).from(states).where(eq(states.id, stateId))
-    : []
+  const [stateRow] = stateId ? await db.select({ group: states.group }).from(states).where(eq(states.id, stateId)) : []
   let assigneeIds = await eligibleAssignees(db, projectId, [...new Set(input.assigneeIds ?? [])])
   if (!assigneeIds.length && project.defaultAssigneeId)
     assigneeIds = await eligibleAssignees(db, projectId, [project.defaultAssigneeId])
@@ -340,7 +377,21 @@ export async function createIssue(
         createdById: actor.userId,
         updatedById: actor.userId
       }),
-      activityStatement(db, createdIssueId, projectId, actor.userId, 'created', null, null, null, 'created the issue', null, null, false, mutationId),
+      activityStatement(
+        db,
+        createdIssueId,
+        projectId,
+        actor.userId,
+        'created',
+        null,
+        null,
+        null,
+        'created the issue',
+        null,
+        null,
+        false,
+        mutationId
+      ),
       versionStatement(db, createdIssueId, projectId, actor.userId),
       // Multi-row statements go last: the ones above depend on `changes() = 1`.
       ...(assigneeIds.length
@@ -349,8 +400,18 @@ export async function createIssue(
             assigneeSubscribersStatement(db, createdIssueId, assigneeIds)
           ]
         : []),
-      outboxStatement(db, mutationId, 'issue.activity', sql`json_set(${JSON.stringify(issueEventPayload('created', 1, projectId, actor.userId, mutationId, input, null))}, '$.issueId', ${createdIssueId})`),
-      outboxStatement(db, versionKey, 'issue.description_version.update', descriptionPayload(createdIssueId, actor.userId, descriptionHtml, true)),
+      outboxStatement(
+        db,
+        mutationId,
+        'issue.activity',
+        sql`json_set(${JSON.stringify(issueEventPayload('created', 1, projectId, actor.userId, mutationId, input, null))}, '$.issueId', ${createdIssueId})`
+      ),
+      outboxStatement(
+        db,
+        versionKey,
+        'issue.description_version.update',
+        descriptionPayload(createdIssueId, actor.userId, descriptionHtml, true)
+      ),
       ...(mutation ? [mutation.record(createdIssueId)] : [])
     ])) as [unknown[], (typeof issues.$inferSelect)[]]
   } catch (error) {
@@ -373,8 +434,15 @@ export async function createIssue(
 
 /** Legacy flat list kept for the web page. Filtered and paginated lists live in `list.ts`. */
 export async function listIssues(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
-  const ownOnly = membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
+  const { project, membership, workspaceMembership } = await requireProjectAccess(
+    db,
+    actor,
+    slug,
+    projectId,
+    EUserRole.GUEST
+  )
+  const ownOnly =
+    membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
   return db
     .select()
     .from(issues)
@@ -505,7 +573,13 @@ export async function updateIssue(
   const requestedLabelIds = [...new Set([...addLabelIds, ...removeLabelIds])]
   const hasLabelDelta = requestedLabelIds.length > 0
   const parsed = hasLabelDelta && !Object.keys(raw).length ? {} : parseInput(updateIssueInputSchema, raw)
-  const { workspace, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
+  const { workspace, membership, workspaceMembership } = await requireProjectAccess(
+    db,
+    actor,
+    slug,
+    projectId,
+    EUserRole.GUEST
+  )
   const current = await getIssue(db, actor, slug, projectId, issueId)
   const role = workspaceMembership.role === EUserRole.ADMIN ? EUserRole.ADMIN : membership.role
   if (role < EUserRole.MEMBER && current.createdById !== actor.userId)
@@ -631,13 +705,15 @@ export async function updateIssue(
       .innerJoin(user, eq(user.id, issueAssignees.assigneeId))
       .where(and(eq(issueAssignees.issueId, issueId), isNull(issueAssignees.deletedAt)))
     const have = new Map(rows.map(row => [row.id, row.name]))
-    for (const [id, name] of have) if (!wanted.has(id)) relationChanges.push({ kind: 'assignees', id, name, add: false })
+    for (const [id, name] of have)
+      if (!wanted.has(id)) relationChanges.push({ kind: 'assignees', id, name, add: false })
     const names = wanted.size
       ? await db.all<{ id: number; name: string }>(
           sql`select id, coalesce(username, name) as name from "user" where id in (select value from json_each(${JSON.stringify([...wanted])}))`
         )
       : []
-    for (const { id, name } of names) if (!have.has(id)) relationChanges.push({ kind: 'assignees', id, name, add: true })
+    for (const { id, name } of names)
+      if (!have.has(id)) relationChanges.push({ kind: 'assignees', id, name, add: true })
   }
   let labelSnapshotGuard: SQL | undefined
   if (labelIds !== undefined || hasLabelDelta) {
@@ -704,8 +780,24 @@ export async function updateIssue(
   const versionKey = `${mutationId}:description`
   const statements: Statement[] = [
     update,
-    outboxStatement(db, mutationId, 'issue.activity', issueEventPayload('updated', issueId, projectId, actor.userId, mutationId, input, current), sql`changes() = 1`),
-    ...(input.descriptionHtml !== undefined ? [outboxStatement(db, versionKey, 'issue.description_version.update', descriptionPayload(issueId, actor.userId, current.descriptionHtml, false), sql`changes() = 1`)] : [])
+    outboxStatement(
+      db,
+      mutationId,
+      'issue.activity',
+      issueEventPayload('updated', issueId, projectId, actor.userId, mutationId, input, current),
+      sql`changes() = 1`
+    ),
+    ...(input.descriptionHtml !== undefined
+      ? [
+          outboxStatement(
+            db,
+            versionKey,
+            'issue.description_version.update',
+            descriptionPayload(issueId, actor.userId, current.descriptionHtml, false),
+            sql`changes() = 1`
+          )
+        ]
+      : [])
   ]
   for (const change of changes)
     statements.push(
@@ -838,13 +930,22 @@ export async function deleteIssue(
   issueId: number,
   env?: InfraEnv
 ) {
-  const { membership, workspaceMembership, project } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
+  const { membership, workspaceMembership, project } = await requireProjectAccess(
+    db,
+    actor,
+    slug,
+    projectId,
+    EUserRole.GUEST
+  )
   // `Issue.objects` includes archived issues, so an archived issue can be deleted (upstream `IssueViewSet.destroy`).
   const [current] = await db
     .select()
     .from(issues)
-    .where(and(eq(issues.id, issueId), eq(issues.projectId, projectId), isNull(issues.deletedAt), eq(issues.isDraft, false)))
-  const ownOnly = membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
+    .where(
+      and(eq(issues.id, issueId), eq(issues.projectId, projectId), isNull(issues.deletedAt), eq(issues.isDraft, false))
+    )
+  const ownOnly =
+    membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
   if (!current || (ownOnly && current.createdById !== actor.userId))
     throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
   const removed = db
@@ -896,9 +997,31 @@ export async function deleteIssue(
         issueId
       }
     })
-  const [rows] = await runBatch(db, [removed, outboxStatement(db, mutationId, 'issue.activity', issueEventPayload('deleted', issueId, projectId, actor.userId, mutationId, { issueId }, current), sql`changes() = 1`), outboxStatement(db, cascadeKey, 'maintenance.soft_delete_related', { model: 'issues', id: issueId }, sql`changes() = 1`), activity, sequence])
+  const [rows] = await runBatch(db, [
+    removed,
+    outboxStatement(
+      db,
+      mutationId,
+      'issue.activity',
+      issueEventPayload('deleted', issueId, projectId, actor.userId, mutationId, { issueId }, current),
+      sql`changes() = 1`
+    ),
+    outboxStatement(
+      db,
+      cascadeKey,
+      'maintenance.soft_delete_related',
+      { model: 'issues', id: issueId },
+      sql`changes() = 1`
+    ),
+    activity,
+    sequence
+  ])
   if (!rows.length) {
-    if (current.createdById !== actor.userId && membership.role !== EUserRole.ADMIN && workspaceMembership.role !== EUserRole.ADMIN)
+    if (
+      current.createdById !== actor.userId &&
+      membership.role !== EUserRole.ADMIN &&
+      workspaceMembership.role !== EUserRole.ADMIN
+    )
       throw new ServiceError(403, 'FORBIDDEN', 'Only admin or creator can delete the work item')
     throw new ServiceError(409, 'ISSUE_CONFLICT', 'Issue changed; reload and try again')
   }
@@ -941,7 +1064,11 @@ async function editableComment(
       )
     )
   if (!comment) throw new ServiceError(404, 'COMMENT_NOT_FOUND', 'Comment not found')
-  if (comment.createdById !== actor.userId && membership.role !== EUserRole.ADMIN && workspaceMembership.role !== EUserRole.ADMIN)
+  if (
+    comment.createdById !== actor.userId &&
+    membership.role !== EUserRole.ADMIN &&
+    workspaceMembership.role !== EUserRole.ADMIN
+  )
     throw new ServiceError(403, 'FORBIDDEN', 'Only the author or a project admin may change this comment')
   return comment
 }

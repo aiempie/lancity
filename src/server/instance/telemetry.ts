@@ -26,7 +26,9 @@ export const isTelemetryRuntimeEnabled = (env: Record<string, unknown>) => env.T
  * to `OTLP_ENDPOINT/v1/metrics` (the `OTLP_METRICS_PROTOCOL=http` branch of upstream).
  */
 export function createOtlpMetricExporter(env: Record<string, unknown>) {
-  const url = getOtlpHttpMetricsUrl({ OTLP_ENDPOINT: typeof env.OTLP_ENDPOINT === 'string' ? env.OTLP_ENDPOINT : undefined })
+  const url = getOtlpHttpMetricsUrl({
+    OTLP_ENDPOINT: typeof env.OTLP_ENDPOINT === 'string' ? env.OTLP_ENDPOINT : undefined
+  })
   return {
     url,
     async export(body: unknown): Promise<boolean> {
@@ -41,7 +43,8 @@ export function createOtlpMetricExporter(env: Record<string, unknown>) {
   }
 }
 
-const attributeList = (attributes: Attributes) => Object.entries(attributes).map(([key, value]) => ({ key, value: { stringValue: value } }))
+const attributeList = (attributes: Attributes) =>
+  Object.entries(attributes).map(([key, value]) => ({ key, value: { stringValue: value } }))
 
 /** One observable gauge as OTLP JSON (upstream `meter.create_observable_gauge` + callbacks). */
 function otlpGauge(gauge: Gauge, timeUnixNano: string) {
@@ -49,7 +52,11 @@ function otlpGauge(gauge: Gauge, timeUnixNano: string) {
     name: gauge.name,
     description: gauge.description,
     gauge: {
-      dataPoints: gauge.points.map(point => ({ asInt: String(point.value), timeUnixNano, attributes: attributeList(point.attributes) }))
+      dataPoints: gauge.points.map(point => ({
+        asInt: String(point.value),
+        timeUnixNano,
+        attributes: attributeList(point.attributes)
+      }))
     }
   }
 }
@@ -67,30 +74,39 @@ export async function collectAndPushMetrics(db: LancityDb, env: InfraEnv, now = 
   if (!instance || !instance.isTelemetryEnabled) return false
   try {
     const pageVisible = sql`not (coalesce(${userSecurity.isBot}, 0) = 1 and ${pages.access} = 1)`
-    const [userCount, workspaceCount, projectCount, issueCount, moduleCount, cycleCount, cycleIssueCount, moduleIssueCount, pageCount] =
-      await Promise.all([
-        total(
-          db
-            .select({ n })
-            .from(user)
-            .leftJoin(userSecurity, eq(userSecurity.userId, user.id))
-            .where(sql`coalesce(${userSecurity.isBot}, 0) = 0`)
-        ),
-        total(db.select({ n }).from(workspaces).where(isNull(workspaces.deletedAt))),
-        total(db.select({ n }).from(projects).where(isNull(projects.deletedAt))),
-        total(db.select({ n }).from(issues).where(isNull(issues.deletedAt))),
-        total(db.select({ n }).from(modules).where(isNull(modules.deletedAt))),
-        total(db.select({ n }).from(cycles).where(isNull(cycles.deletedAt))),
-        total(db.select({ n }).from(cycleIssues).where(isNull(cycleIssues.deletedAt))),
-        total(db.select({ n }).from(moduleIssues).where(isNull(moduleIssues.deletedAt))),
-        total(
-          db
-            .select({ n })
-            .from(pages)
-            .leftJoin(userSecurity, eq(userSecurity.userId, pages.ownedById))
-            .where(and(isNull(pages.deletedAt), pageVisible))
-        )
-      ])
+    const [
+      userCount,
+      workspaceCount,
+      projectCount,
+      issueCount,
+      moduleCount,
+      cycleCount,
+      cycleIssueCount,
+      moduleIssueCount,
+      pageCount
+    ] = await Promise.all([
+      total(
+        db
+          .select({ n })
+          .from(user)
+          .leftJoin(userSecurity, eq(userSecurity.userId, user.id))
+          .where(sql`coalesce(${userSecurity.isBot}, 0) = 0`)
+      ),
+      total(db.select({ n }).from(workspaces).where(isNull(workspaces.deletedAt))),
+      total(db.select({ n }).from(projects).where(isNull(projects.deletedAt))),
+      total(db.select({ n }).from(issues).where(isNull(issues.deletedAt))),
+      total(db.select({ n }).from(modules).where(isNull(modules.deletedAt))),
+      total(db.select({ n }).from(cycles).where(isNull(cycles.deletedAt))),
+      total(db.select({ n }).from(cycleIssues).where(isNull(cycleIssues.deletedAt))),
+      total(db.select({ n }).from(moduleIssues).where(isNull(moduleIssues.deletedAt))),
+      total(
+        db
+          .select({ n })
+          .from(pages)
+          .leftJoin(userSecurity, eq(userSecurity.userId, pages.ownedById))
+          .where(and(isNull(pages.deletedAt), pageVisible))
+      )
+    ])
 
     // Upstream derives the domain from WEB_URL; Lancity uses BETTER_AUTH_URL.
     let domain = ''
@@ -135,14 +151,45 @@ export async function collectAndPushMetrics(db: LancityDb, env: InfraEnv, now = 
       .orderBy(asc(workspaces.createdAt), asc(workspaces.id))
       .limit(WORKSPACE_METRICS_LIMIT)
     const ids = slice.map(workspace => workspace.id)
-    const grouped = async (rows: Promise<{ id: number; n: number }[]>) => new Map((await rows).map(row => [row.id, row.n]))
+    const grouped = async (rows: Promise<{ id: number; n: number }[]>) =>
+      new Map((await rows).map(row => [row.id, row.n]))
     const [projectCounts, issueCounts, moduleCounts, cycleCounts, memberCounts, pageCounts] = ids.length
       ? await Promise.all([
-          grouped(db.select({ id: projects.workspaceId, n }).from(projects).where(and(inArray(projects.workspaceId, ids), isNull(projects.deletedAt))).groupBy(projects.workspaceId)),
-          grouped(db.select({ id: issues.workspaceId, n }).from(issues).where(and(inArray(issues.workspaceId, ids), isNull(issues.deletedAt))).groupBy(issues.workspaceId)),
-          grouped(db.select({ id: modules.workspaceId, n }).from(modules).where(and(inArray(modules.workspaceId, ids), isNull(modules.deletedAt))).groupBy(modules.workspaceId)),
-          grouped(db.select({ id: cycles.workspaceId, n }).from(cycles).where(and(inArray(cycles.workspaceId, ids), isNull(cycles.deletedAt))).groupBy(cycles.workspaceId)),
-          grouped(db.select({ id: workspaceMembers.workspaceId, n }).from(workspaceMembers).where(and(inArray(workspaceMembers.workspaceId, ids), isNull(workspaceMembers.deletedAt))).groupBy(workspaceMembers.workspaceId)),
+          grouped(
+            db
+              .select({ id: projects.workspaceId, n })
+              .from(projects)
+              .where(and(inArray(projects.workspaceId, ids), isNull(projects.deletedAt)))
+              .groupBy(projects.workspaceId)
+          ),
+          grouped(
+            db
+              .select({ id: issues.workspaceId, n })
+              .from(issues)
+              .where(and(inArray(issues.workspaceId, ids), isNull(issues.deletedAt)))
+              .groupBy(issues.workspaceId)
+          ),
+          grouped(
+            db
+              .select({ id: modules.workspaceId, n })
+              .from(modules)
+              .where(and(inArray(modules.workspaceId, ids), isNull(modules.deletedAt)))
+              .groupBy(modules.workspaceId)
+          ),
+          grouped(
+            db
+              .select({ id: cycles.workspaceId, n })
+              .from(cycles)
+              .where(and(inArray(cycles.workspaceId, ids), isNull(cycles.deletedAt)))
+              .groupBy(cycles.workspaceId)
+          ),
+          grouped(
+            db
+              .select({ id: workspaceMembers.workspaceId, n })
+              .from(workspaceMembers)
+              .where(and(inArray(workspaceMembers.workspaceId, ids), isNull(workspaceMembers.deletedAt)))
+              .groupBy(workspaceMembers.workspaceId)
+          ),
           grouped(
             db
               .select({ id: pages.workspaceId, n })
@@ -185,11 +232,20 @@ export async function collectAndPushMetrics(db: LancityDb, env: InfraEnv, now = 
               'lancity.instance.type': 'self-hosted'
             })
           },
-          scopeMetrics: [{ scope: { name: 'lancity.instance.telemetry' }, metrics: gauges.map(gauge => otlpGauge(gauge, timeUnixNano)) }]
+          scopeMetrics: [
+            {
+              scope: { name: 'lancity.instance.telemetry' },
+              metrics: gauges.map(gauge => otlpGauge(gauge, timeUnixNano))
+            }
+          ]
         }
       ]
     })
-    logJson(ok ? 'info' : 'warn', 'instance.telemetry', { endpoint: exporter.url, instance_id: instanceId, exported: ok })
+    logJson(ok ? 'info' : 'warn', 'instance.telemetry', {
+      endpoint: exporter.url,
+      instance_id: instanceId,
+      exported: ok
+    })
     return ok
   } catch (error) {
     logJson('error', 'instance.telemetry', { message: error instanceof Error ? error.message : String(error) })
@@ -204,7 +260,11 @@ export async function collectAndPushMetrics(db: LancityDb, env: InfraEnv, now = 
 export async function pushInstanceMetrics(db: LancityDb, env: InfraEnv, now = new Date()): Promise<boolean> {
   if (!isTelemetryRuntimeEnabled(env)) return false
   const intervalMs = getMetricsPushIntervalMinutes(env.METRICS_PUSH_INTERVAL_MINUTES) * 60_000
-  const [state] = await db.select({ value: instanceJobState.value }).from(instanceJobState).where(eq(instanceJobState.key, LAST_PUSH_KEY)).limit(1)
+  const [state] = await db
+    .select({ value: instanceJobState.value })
+    .from(instanceJobState)
+    .where(eq(instanceJobState.key, LAST_PUSH_KEY))
+    .limit(1)
   if (state && now.getTime() - Number(state.value) < intervalMs) return false
   if (!(await collectAndPushMetrics(db, env, now))) return false
   await db

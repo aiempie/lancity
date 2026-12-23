@@ -25,9 +25,21 @@ export async function getConfigurationValue(
 ): Promise<(string | null | undefined)[]> {
   const rows = keys.length
     ? await db
-        .select({ key: instanceConfigurations.key, value: instanceConfigurations.value, isEncrypted: instanceConfigurations.isEncrypted })
+        .select({
+          key: instanceConfigurations.key,
+          value: instanceConfigurations.value,
+          isEncrypted: instanceConfigurations.isEncrypted
+        })
         .from(instanceConfigurations)
-        .where(and(inArray(instanceConfigurations.key, keys.map(item => item.key)), isNull(instanceConfigurations.deletedAt)))
+        .where(
+          and(
+            inArray(
+              instanceConfigurations.key,
+              keys.map(item => item.key)
+            ),
+            isNull(instanceConfigurations.deletedAt)
+          )
+        )
     : []
   const byKey = new Map(rows.map(row => [row.key, row]))
   return Promise.all(
@@ -68,7 +80,11 @@ export async function getConfigurationMap(
   env: Record<string, unknown> = getEnv()
 ): Promise<Record<string, string | null | undefined>> {
   const keys = Object.keys(defaults)
-  const values = await getConfigurationValue(db, keys.map(key => ({ key, default: defaults[key] })), env)
+  const values = await getConfigurationValue(
+    db,
+    keys.map(key => ({ key, default: defaults[key] })),
+    env
+  )
   return Object.fromEntries(keys.map((key, index) => [key, values[index]]))
 }
 
@@ -87,9 +103,9 @@ export function resolveEmailConfiguration(values: SmtpConfigurationValues, env: 
   const legacyGmail = host.toLowerCase() === legacyHost && !envHost
   const defaultUser = sameEnvHost ? text(env.EMAIL_HOST_USER) : legacyGmail ? legacyUser : ''
   const defaultPassword = sameEnvHost ? text(env.EMAIL_HOST_PASSWORD) : legacyGmail ? legacyPassword : ''
-  const user = storedHost ? values.EMAIL_HOST_USER ?? defaultUser : values.EMAIL_HOST_USER || defaultUser
+  const user = storedHost ? (values.EMAIL_HOST_USER ?? defaultUser) : values.EMAIL_HOST_USER || defaultUser
   const storedPassword = !storedHost && values.EMAIL_HOST_PASSWORD === '' ? undefined : values.EMAIL_HOST_PASSWORD
-  const password = storedPassword === undefined && user === defaultUser ? defaultPassword : storedPassword ?? ''
+  const password = storedPassword === undefined && user === defaultUser ? defaultPassword : (storedPassword ?? '')
   const portValue = text(values.EMAIL_PORT) || (sameEnvHost ? text(env.EMAIL_PORT) : '')
   const useSsl = text(values.EMAIL_USE_SSL) || (sameEnvHost ? text(env.EMAIL_USE_SSL) : '')
   const useTls = text(values.EMAIL_USE_TLS) || (sameEnvHost ? text(env.EMAIL_USE_TLS) : '')
@@ -114,7 +130,10 @@ export async function getEmailConfiguration(db: LancityDb, env: Record<string, u
     SMTP_CONFIGURATION_KEYS.map(key => ({ key })),
     env
   )
-  return resolveEmailConfiguration(Object.fromEntries(SMTP_CONFIGURATION_KEYS.map((key, index) => [key, fields[index]])), env)
+  return resolveEmailConfiguration(
+    Object.fromEntries(SMTP_CONFIGURATION_KEYS.map((key, index) => [key, fields[index]])),
+    env
+  )
 }
 
 export function isMailConfigured({ enabled, host, port, from, user, password }: SmtpSettings): boolean {

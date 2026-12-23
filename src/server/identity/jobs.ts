@@ -20,7 +20,11 @@ export function register(): void {
     await sendMail({ to: payload.to, subject: payload.subject, html: payload.html, text: payload.text }, env)
   })
   // Drop expired throttle windows; the table is also pruned opportunistically on writes.
-  registerScheduled('15 3 * * *', async env => {
-    await getDb(env.DB).delete(authCounters).where(lt(authCounters.expiresAt, new Date()))
-  }, 'identity.prune_auth_counters')
+  registerScheduled(
+    '15 3 * * *',
+    async env => {
+      await getDb(env.DB).delete(authCounters).where(lt(authCounters.expiresAt, new Date()))
+    },
+    'identity.prune_auth_counters'
+  )
 }

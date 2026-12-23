@@ -25,13 +25,25 @@ type RowIssue = { row: number; level: 'error' | 'warning'; message: string }
 async function loadLookups(db: LancityDb, projectId: number): Promise<ImportLookups> {
   const [[project], stateRows, labelRows, memberRows] = await Promise.all([
     db.select({ identifier: projects.identifier }).from(projects).where(eq(projects.id, projectId)),
-    db.select({ id: states.id, name: states.name }).from(states).where(and(eq(states.projectId, projectId), isNull(states.deletedAt), eq(states.isTriage, false))),
-    db.select({ id: labels.id, name: labels.name }).from(labels).where(and(eq(labels.projectId, projectId), isNull(labels.deletedAt))),
+    db
+      .select({ id: states.id, name: states.name })
+      .from(states)
+      .where(and(eq(states.projectId, projectId), isNull(states.deletedAt), eq(states.isTriage, false))),
+    db
+      .select({ id: labels.id, name: labels.name })
+      .from(labels)
+      .where(and(eq(labels.projectId, projectId), isNull(labels.deletedAt))),
     db
       .select({ id: user.id, name: user.name, email: user.email, username: user.username })
       .from(projectMembers)
       .innerJoin(user, eq(user.id, projectMembers.memberId))
-      .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.isActive, true), isNull(projectMembers.deletedAt)))
+      .where(
+        and(
+          eq(projectMembers.projectId, projectId),
+          eq(projectMembers.isActive, true),
+          isNull(projectMembers.deletedAt)
+        )
+      )
   ])
   const byName = (rows: { id: number; name: string }[]) => new Map(rows.map(row => [row.name.toLowerCase(), row.id]))
   const members = new Map<string, number | null>()
@@ -64,9 +76,13 @@ export async function importIssuesTask(env: InfraEnv, payload: ImportIssuesPaylo
     return
   }
   const fail = (reason: string) =>
-    db.update(importJobs).set({ status: 'failed', reason: reason.slice(0, 1000), completedAt: new Date() }).where(eq(importJobs.id, job.id))
+    db
+      .update(importJobs)
+      .set({ status: 'failed', reason: reason.slice(0, 1000), completedAt: new Date() })
+      .where(eq(importJobs.id, job.id))
   try {
-    if (job.status === 'queued') await db.update(importJobs).set({ status: 'processing' }).where(eq(importJobs.id, job.id))
+    if (job.status === 'queued')
+      await db.update(importJobs).set({ status: 'processing' }).where(eq(importJobs.id, job.id))
     const object = await requireBucket(env.ASSET_BUCKET).get(job.fileKey)
     if (!object) return void (await fail('The uploaded file is no longer available'))
     const records = await decodeImportFile(job.format as ImportFormat, new Uint8Array(await object.arrayBuffer()))
@@ -81,7 +97,13 @@ export async function importIssuesTask(env: InfraEnv, payload: ImportIssuesPaylo
             await db
               .select({ externalId: issues.externalId })
               .from(issues)
-              .where(and(eq(issues.projectId, job.projectId), eq(issues.externalSource, externalSource), inArray(issues.externalId, externalIds)))
+              .where(
+                and(
+                  eq(issues.projectId, job.projectId),
+                  eq(issues.externalSource, externalSource),
+                  inArray(issues.externalId, externalIds)
+                )
+              )
           ).map(row => row.externalId)
         )
       : new Set<string | null>()
@@ -92,7 +114,9 @@ export async function importIssuesTask(env: InfraEnv, payload: ImportIssuesPaylo
       const rows = await db
         .select({ id: issues.id, sequenceId: issues.sequenceId })
         .from(issues)
-        .where(and(eq(issues.projectId, job.projectId), isNull(issues.deletedAt), inArray(issues.sequenceId, sequences)))
+        .where(
+          and(eq(issues.projectId, job.projectId), isNull(issues.deletedAt), inArray(issues.sequenceId, sequences))
+        )
       for (const row of rows) parents.set(row.sequenceId, row.id)
     }
     const problems: RowIssue[] = []
@@ -113,7 +137,8 @@ export async function importIssuesTask(env: InfraEnv, payload: ImportIssuesPaylo
       let parentId: number | undefined
       if (row.parentSequence) {
         parentId = parents.get(row.parentSequence)
-        if (!parentId) problems.push({ row: number, level: 'warning', message: `Parent issue ${row.parentSequence} not found` })
+        if (!parentId)
+          problems.push({ row: number, level: 'warning', message: `Parent issue ${row.parentSequence} not found` })
       }
       try {
         await createIssue(db, { userId: job.initiatedById }, slug, job.projectId, {
@@ -141,7 +166,11 @@ export async function importIssuesTask(env: InfraEnv, payload: ImportIssuesPaylo
       })
       .where(eq(importJobs.id, job.id))
     if (!done)
-      await enqueueJob(env, { type: IMPORT_ISSUES_JOB, payload: { importId: job.id, offset: next }, id: `${IMPORT_ISSUES_JOB}:${job.id}:${next}` })
+      await enqueueJob(env, {
+        type: IMPORT_ISSUES_JOB,
+        payload: { importId: job.id, offset: next },
+        id: `${IMPORT_ISSUES_JOB}:${job.id}:${next}`
+      })
   } catch (error) {
     logException(error, { context: { label: 'import.issues', importId: job.id } })
     // A thrown error makes Queues retry the chunk. Errors that cannot succeed on retry end the import.
@@ -154,7 +183,10 @@ export async function importIssuesTask(env: InfraEnv, payload: ImportIssuesPaylo
 }
 
 async function slugOf(db: LancityDb, workspaceId: number): Promise<string> {
-  const [row] = await db.select({ slug: schema.workspaces.slug }).from(schema.workspaces).where(eq(schema.workspaces.id, workspaceId))
+  const [row] = await db
+    .select({ slug: schema.workspaces.slug })
+    .from(schema.workspaces)
+    .where(eq(schema.workspaces.id, workspaceId))
   if (!row) throw new ServiceError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found')
   return row.slug
 }

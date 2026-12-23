@@ -56,22 +56,29 @@ async function applyIssueAutomation(
   for (let start = 0; start < ids.length; start += CHUNK) {
     const mutations = ids.slice(start, start + CHUNK).map(issueId => ({ issueId, key: crypto.randomUUID() }))
     const statements = mutations.flatMap(({ issueId, key }) => [
-      db.update(issues)
+      db
+        .update(issues)
         // Upstream's bulk update preserves updated_at.
         .set({ ...update, updatedAt: sql`updated_at` })
         .where(and(eq(issues.id, issueId), isNull(issues.deletedAt), isNull(issues.archivedAt)))
         .returning({ id: issues.id }),
-      outboxStatement(db, key, ISSUE_JOB.activity, {
-        type: 'issue.activity.updated',
-        requestedData: JSON.stringify(requestedData),
-        actorId: project.createdById,
-        issueId,
-        projectId: project.id,
-        currentInstance: currentInstance ? JSON.stringify(currentInstance) : null,
-        subscriber: false,
-        epoch: Math.floor(now.getTime() / 1000),
-        notification: true
-      }, sql`changes() = 1`)
+      outboxStatement(
+        db,
+        key,
+        ISSUE_JOB.activity,
+        {
+          type: 'issue.activity.updated',
+          requestedData: JSON.stringify(requestedData),
+          actorId: project.createdById,
+          issueId,
+          projectId: project.id,
+          currentInstance: currentInstance ? JSON.stringify(currentInstance) : null,
+          subscriber: false,
+          epoch: Math.floor(now.getTime() / 1000),
+          notification: true
+        },
+        sql`changes() = 1`
+      )
     ])
     const [first, ...rest] = statements
     const results = await db.batch([first, ...rest])
@@ -99,7 +106,14 @@ export async function archiveOldIssues(env: InfraEnv, now = new Date()): Promise
       if (!ids.length) continue
       const archivedAt = now.toISOString().slice(0, 10)
       total += await applyIssueAutomation(
-        db, env, project, ids, now, { archivedAt }, { archived_at: archivedAt, automation: true }, { archived_at: null }
+        db,
+        env,
+        project,
+        ids,
+        now,
+        { archivedAt },
+        { archived_at: archivedAt, automation: true },
+        { archived_at: null }
       )
     } catch (error) {
       logIssueJob('error', 'issue.automation.archive', { projectId: project.id, message: String(error) })
@@ -144,7 +158,14 @@ export async function closeOldIssues(env: InfraEnv, now = new Date()): Promise<n
         continue
       }
       total += await applyIssueAutomation(
-        db, env, project, ids, now, { stateId: closeStateId }, { closed_to: closeStateId }, null
+        db,
+        env,
+        project,
+        ids,
+        now,
+        { stateId: closeStateId },
+        { closed_to: closeStateId },
+        null
       )
     } catch (error) {
       logIssueJob('error', 'issue.automation.close', { projectId: project.id, message: String(error) })

@@ -13,7 +13,8 @@ export type OtlpEnv = { OTLP_ENDPOINT?: string }
 export function grpcEndpointFromUrl(url: string): string {
   const parsed = urlparse(url.includes('://') ? url : `//${url}`)
   const host = parsed.hostname || 'localhost'
-  const port = parsed.port !== null ? String(parsed.port) : parsed.scheme === 'https' ? HTTPS_DEFAULT_PORT : OTLP_GRPC_DEFAULT_PORT
+  const port =
+    parsed.port !== null ? String(parsed.port) : parsed.scheme === 'https' ? HTTPS_DEFAULT_PORT : OTLP_GRPC_DEFAULT_PORT
   return `${host}:${port}`
 }
 

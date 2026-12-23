@@ -107,7 +107,13 @@ export function OptionPicker({
   const t = useTranslations('common')
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={value => { setOpen(value); onOpenChange?.(value) }}>
+    <Popover
+      open={open}
+      onOpenChange={value => {
+        setOpen(value)
+        onOpenChange?.(value)
+      }}
+    >
       <PopoverTrigger
         disabled={disabled}
         aria-label={label}
@@ -514,7 +520,10 @@ export function EstimatePicker({
                 style={color ? { color } : undefined}
               />
               {point ? (
-                <span className='truncate' style={appearance === 'field' || appearance === 'input' ? { color } : undefined}>
+                <span
+                  className='truncate'
+                  style={appearance === 'field' || appearance === 'input' ? { color } : undefined}
+                >
                   {text}
                 </span>
               ) : (

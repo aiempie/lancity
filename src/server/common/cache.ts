@@ -27,7 +27,13 @@ export async function cacheGet(db: LancityDb, key: string, now = Date.now()): Pr
   return row ? (JSON.parse(row.value) as CachedResponse) : null
 }
 
-export async function cacheSet(db: LancityDb, key: string, value: CachedResponse, timeoutSeconds: number, now = Date.now()): Promise<void> {
+export async function cacheSet(
+  db: LancityDb,
+  key: string,
+  value: CachedResponse,
+  timeoutSeconds: number,
+  now = Date.now()
+): Promise<void> {
   const expiresAt = now + timeoutSeconds * 1000
   const json = JSON.stringify(value)
   await db
@@ -123,7 +129,8 @@ export async function invalidateCacheDirectly(c: Context<ApiEnv>, options: Inval
   let customPath: string
   if (urlParams && path) {
     customPath = path
-    for (const [name, value] of Object.entries(c.req.param())) customPath = customPath.replaceAll(`:${name}`, String(value))
+    for (const [name, value] of Object.entries(c.req.param()))
+      customPath = customPath.replaceAll(`:${name}`, String(value))
   } else customPath = path ?? fullPath(c)
   const key = generateCacheKey(customPath, userKeyPart(c, user))
   const db = await (options.db ?? defaultDb)()

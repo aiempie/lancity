@@ -380,7 +380,15 @@ export async function saveAiMcpValuesAction(input: unknown): Promise<ActionResul
     )
     if (!(await serverInWorkspace(db, serverId, workspace.id)))
       throw new ServiceError(404, 'NOT_FOUND', 'MCP server not found')
-    await saveMcpValues(db, actor, serverId, scope, { workspaceId: workspace.id, userId: actor.userId }, values, connectionRevision)
+    await saveMcpValues(
+      db,
+      actor,
+      serverId,
+      scope,
+      { workspaceId: workspace.id, userId: actor.userId },
+      values,
+      connectionRevision
+    )
     return undefined
   })
 }

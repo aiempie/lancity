@@ -49,7 +49,8 @@ async function requireSecretKey(c: Context) {
 }
 
 async function readBody(c: Context): Promise<unknown> {
-  if (Number(c.req.header('content-length') ?? 0) > MAX_BODY_BYTES) throw new ServiceError(413, 'PAYLOAD_TOO_LARGE', 'Body too large')
+  if (Number(c.req.header('content-length') ?? 0) > MAX_BODY_BYTES)
+    throw new ServiceError(413, 'PAYLOAD_TOO_LARGE', 'Body too large')
   return c.req.json().catch(() => null)
 }
 

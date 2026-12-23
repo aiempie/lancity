@@ -48,7 +48,9 @@ export function AdminEmailForm({ settings }: { settings: AdminEmailSettings }) {
   const [values, setValues] = useState(initial)
   const set = (patch: Partial<typeof initial>) => setValues(current => ({ ...current, ...patch }))
   const dirty = JSON.stringify(values) !== JSON.stringify(initial) || !settings.enabled
-  const keepPassword = settings.passwordSet && values.host.trim().toLowerCase() === settings.host.toLowerCase() &&
+  const keepPassword =
+    settings.passwordSet &&
+    values.host.trim().toLowerCase() === settings.host.toLowerCase() &&
     values.user.trim() === settings.user
 
   function save(event: FormEvent) {
@@ -111,7 +113,13 @@ export function AdminEmailForm({ settings }: { settings: AdminEmailSettings }) {
               placeholder='smtp.example.com'
               required
             />
-            <TextField label={t('port')} value={values.port} onChange={port => set({ port })} placeholder='587' required />
+            <TextField
+              label={t('port')}
+              value={values.port}
+              onChange={port => set({ port })}
+              placeholder='587'
+              required
+            />
             <TextField
               label={t('from')}
               hint={t('fromHint')}

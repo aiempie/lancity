@@ -32,8 +32,16 @@ export async function checkEmail(input: unknown, env?: Record<string, unknown>) 
   const magic = instance.smtpConfigured && instance.magicLinkEnabled
   const existing = await findUserByEmail(email)
   if (!existing) return { existing: false, status: magic ? 'MAGIC_CODE' : 'CREDENTIAL' }
-  const [security] = await getDb().select({ autoset: userSecurity.isPasswordAutoset }).from(userSecurity).where(eq(userSecurity.userId, existing.id)).limit(1)
-  const [credential] = await getDb().select({ id: account.id }).from(account).where(and(eq(account.userId, existing.id), eq(account.providerId, 'credential'))).limit(1)
+  const [security] = await getDb()
+    .select({ autoset: userSecurity.isPasswordAutoset })
+    .from(userSecurity)
+    .where(eq(userSecurity.userId, existing.id))
+    .limit(1)
+  const [credential] = await getDb()
+    .select({ id: account.id })
+    .from(account)
+    .where(and(eq(account.userId, existing.id), eq(account.providerId, 'credential')))
+    .limit(1)
   const passwordless = security?.autoset ?? !credential
   return { existing: true, status: passwordless && magic ? 'MAGIC_CODE' : 'CREDENTIAL' }
 }
@@ -42,7 +50,11 @@ export async function checkEmail(input: unknown, env?: Record<string, unknown>) 
 export async function assertMagicGenerateAllowed(rawEmail: unknown, env?: Record<string, unknown>) {
   const instance = await loadAuthSettings(getDb(), env)
   if (!instance.setupDone) throw authenticationError('INSTANCE_NOT_CONFIGURED')
-  const email = sanitizeEmail(String(rawEmail ?? '').trim().toLowerCase())
+  const email = sanitizeEmail(
+    String(rawEmail ?? '')
+      .trim()
+      .toLowerCase()
+  )
   if (!instance.smtpConfigured) throw authenticationError('SMTP_NOT_CONFIGURED', 400, { email })
   if (!instance.magicLinkEnabled) throw authenticationError('MAGIC_LINK_LOGIN_DISABLED', 400, { email })
   return email
@@ -52,7 +64,11 @@ export async function assertMagicGenerateAllowed(rawEmail: unknown, env?: Record
 export async function magicErrorFor(message: string, email: string) {
   const exists = Boolean(await findUserByEmail(email))
   const variant = exists ? 'SIGN_IN' : 'SIGN_UP'
-  const base = /too many|attempt/i.test(message) ? 'EMAIL_CODE_ATTEMPT_EXHAUSTED' : /expired/i.test(message) ? 'EXPIRED_MAGIC_CODE' : 'INVALID_MAGIC_CODE'
+  const base = /too many|attempt/i.test(message)
+    ? 'EMAIL_CODE_ATTEMPT_EXHAUSTED'
+    : /expired/i.test(message)
+      ? 'EXPIRED_MAGIC_CODE'
+      : 'INVALID_MAGIC_CODE'
   const name = `${base}_${variant}` as keyof typeof AUTHENTICATION_ERROR_CODES
   return getErrorDict(name, { email })
 }

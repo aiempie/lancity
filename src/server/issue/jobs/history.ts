@@ -89,14 +89,20 @@ export function assigneeActivitiesStatement(
 }
 
 /** Upstream subscribes every added assignee to the issue (`IssueSubscriber.bulk_create(..., ignore_conflicts=True)`). */
-export function assigneeSubscribersStatement(db: LancityDb, issueId: number | ReturnType<typeof sql<number>>, assigneeIds: number[]) {
+export function assigneeSubscribersStatement(
+  db: LancityDb,
+  issueId: number | ReturnType<typeof sql<number>>,
+  assigneeIds: number[]
+) {
   return db
     .insert(issueSubscribers)
-    .select(sql`select null, cast(unixepoch('subsec') * 1000 as integer), cast(unixepoch('subsec') * 1000 as integer),
+    .select(
+      sql`select null, cast(unixepoch('subsec') * 1000 as integer), cast(unixepoch('subsec') * 1000 as integer),
       u.id, u.id, i.id, i.project_id, u.id, i.workspace_id, null
       from issues i, json_each(${JSON.stringify(assigneeIds)}) je join "user" u on u.id = je.value
       where i.id = ${issueId}
-        and exists (select 1 from issue_assignees ia where ia.issue_id = i.id and ia.assignee_id = u.id and ia.deleted_at is null)`)
+        and exists (select 1 from issue_assignees ia where ia.issue_id = i.id and ia.assignee_id = u.id and ia.deleted_at is null)`
+    )
     .onConflictDoNothing()
 }
 

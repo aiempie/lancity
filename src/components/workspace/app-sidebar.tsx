@@ -447,7 +447,12 @@ function UserMenu({ user, workspaceSlug }: { user: SidebarUser; workspaceSlug: s
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <AccountSettingsDialog user={user} tab={settingsTab} onTabChange={setSettingsTab} workspaceSlug={workspaceSlug} />
+        <AccountSettingsDialog
+          user={user}
+          tab={settingsTab}
+          onTabChange={setSettingsTab}
+          workspaceSlug={workspaceSlug}
+        />
       </SidebarMenuItem>
     </SidebarMenu>
   )

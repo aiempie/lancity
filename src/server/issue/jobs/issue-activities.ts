@@ -22,7 +22,13 @@ import {
   parseJsonObject
 } from '@/server/issue/activity/index'
 import type { InfraEnv } from '@/server/common/env'
-import { claimActivityRows, claimedActivityIds, checkJobClaim, isClaimConflict, jobClaimStatement } from '@/server/common/job-claims'
+import {
+  claimActivityRows,
+  claimedActivityIds,
+  checkJobClaim,
+  isClaimConflict,
+  jobClaimStatement
+} from '@/server/common/job-claims'
 import { enqueueJob } from '@/server/common/jobs'
 import { enqueueOutboxChild } from '@/server/common/outbox'
 import type { LancityDb } from '@/types/database/schema'
@@ -1034,7 +1040,12 @@ async function rowsClaimedBy(db: LancityDb, jobId: string) {
   const ids = await claimedActivityIds(db, jobId)
   const rows: (typeof issueActivities.$inferSelect)[] = []
   for (let i = 0; i < ids.length; i += 80)
-    rows.push(...(await db.select().from(issueActivities).where(inArray(issueActivities.id, ids.slice(i, i + 80)))))
+    rows.push(
+      ...(await db
+        .select()
+        .from(issueActivities)
+        .where(inArray(issueActivities.id, ids.slice(i, i + 80))))
+    )
   return rows.sort((a, b) => a.id - b.id)
 }
 
@@ -1072,7 +1083,11 @@ export async function issueActivity(env: InfraEnv, raw: unknown, jobId?: string)
   if (p.activityRecorded) {
     // The service wrote the rows in its mutation batch. Read them back instead of inserting a second copy.
     const candidates = p.mutationId
-      ? await db.select().from(issueActivities).where(eq(issueActivities.mutationId, p.mutationId)).orderBy(asc(issueActivities.id))
+      ? await db
+          .select()
+          .from(issueActivities)
+          .where(eq(issueActivities.mutationId, p.mutationId))
+          .orderBy(asc(issueActivities.id))
       : await loadRecordedActivities(ctx)
     // A row belongs to one job only, so a later job of the same actor does not notify an earlier event again.
     const recorded = jobId ? await claimActivityRows(db, jobId, candidates) : candidates
@@ -1083,7 +1098,11 @@ export async function issueActivity(env: InfraEnv, raw: unknown, jobId?: string)
   const claim = claimKey ? await checkJobClaim(db, claimKey) : { done: false, available: false }
   if (claim.done && jobId) {
     // An earlier delivery stored the rows. Fan out again: the child jobs have fixed ids, so this cannot duplicate.
-    const byMutation = await db.select().from(issueActivities).where(eq(issueActivities.mutationId, jobId)).orderBy(asc(issueActivities.id))
+    const byMutation = await db
+      .select()
+      .from(issueActivities)
+      .where(eq(issueActivities.mutationId, jobId))
+      .orderBy(asc(issueActivities.id))
     const stored = byMutation.length ? byMutation : await rowsClaimedBy(db, jobId)
     if (stored.length) await dispatchHooks(env, p, ctx, stored, jobId)
     return stored
@@ -1101,10 +1120,15 @@ export async function issueActivity(env: InfraEnv, raw: unknown, jobId?: string)
     return []
   }
   let created: (typeof issueActivities.$inferSelect)[]
-  try { created = await saveActivities(ctx, claim.available ? claimKey : null, jobId) }
-  catch (error) {
+  try {
+    created = await saveActivities(ctx, claim.available ? claimKey : null, jobId)
+  } catch (error) {
     if (!jobId || !isClaimConflict(error)) throw error
-    created = await db.select().from(issueActivities).where(eq(issueActivities.mutationId, jobId)).orderBy(asc(issueActivities.id))
+    created = await db
+      .select()
+      .from(issueActivities)
+      .where(eq(issueActivities.mutationId, jobId))
+      .orderBy(asc(issueActivities.id))
   }
   if (!created.length) return created
   // Record which rows belong to this job, so a redelivery can rebuild the fan-out.
@@ -1140,17 +1164,18 @@ async function dispatchHooks(
         truncated = true
       }
       const notificationPayload = {
-          type: p.type,
-          issueId: ctx.issueId,
-          actorId: ctx.actorId,
-          projectId: ctx.projectId,
-          subscriber: p.subscriber,
-          issueActivitiesCreated: activities,
-          truncated,
-          requestedData: parseJsonObject(p.requestedData),
-          currentInstance: parseJsonObject(p.currentInstance)
+        type: p.type,
+        issueId: ctx.issueId,
+        actorId: ctx.actorId,
+        projectId: ctx.projectId,
+        subscriber: p.subscriber,
+        issueActivitiesCreated: activities,
+        truncated,
+        requestedData: parseJsonObject(p.requestedData),
+        currentInstance: parseJsonObject(p.currentInstance)
       }
-      if (jobId) await enqueueOutboxChild(ctx.db, `${jobId}:notification`, NOTIFICATION_ISSUE_JOB, notificationPayload, env)
+      if (jobId)
+        await enqueueOutboxChild(ctx.db, `${jobId}:notification`, NOTIFICATION_ISSUE_JOB, notificationPayload, env)
       else await enqueueJob(env, { type: NOTIFICATION_ISSUE_JOB, payload: notificationPayload })
     }
     if (p.webhook)

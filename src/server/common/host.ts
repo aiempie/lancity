@@ -19,7 +19,10 @@ function withSlashes(path: string | undefined, fallback: string): string {
 }
 
 /** Upstream `base_host`: the origin (or admin/space/app base URL) used to build absolute links. */
-export function baseHost(env: HostEnv, options: { isAdmin?: boolean; isSpace?: boolean; isApp?: boolean } = {}): string {
+export function baseHost(
+  env: HostEnv,
+  options: { isAdmin?: boolean; isSpace?: boolean; isApp?: boolean } = {}
+): string {
   const baseOrigin = env.WEB_URL || env.APP_BASE_URL || env.BETTER_AUTH_URL
   if (!baseOrigin) throw new Error('APP_BASE_URL or WEB_URL is not set')
   if (options.isAdmin) return (env.ADMIN_BASE_URL || baseOrigin) + withSlashes(env.ADMIN_BASE_PATH, '/god-mode/')

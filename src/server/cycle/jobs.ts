@@ -32,7 +32,8 @@ const CLOCK_SKEW_MS = 60_000
 export async function notifyTransferredIssues(env: InfraEnv, payload: TransferNotifyPayload): Promise<void> {
   const db = drizzle(env.DB, { schema }) as unknown as LancityDb
   const offset = payload.offset ?? 0
-  const eventKey = payload.mutationId ??
+  const eventKey =
+    payload.mutationId ??
     `legacy:${payload.projectId}:${payload.actorId}:${payload.fromCycleId}:${payload.toCycleId}:${payload.since}`
   const rows = await db
     .select()
@@ -48,7 +49,10 @@ export async function notifyTransferredIssues(env: InfraEnv, payload: TransferNo
         eq(issueActivities.newIdentifier, payload.toCycleId),
         payload.mutationId
           ? eq(issueActivities.mutationId, payload.mutationId)
-          : and(isNull(issueActivities.mutationId), gte(issueActivities.createdAt, new Date(payload.since - CLOCK_SKEW_MS)))
+          : and(
+              isNull(issueActivities.mutationId),
+              gte(issueActivities.createdAt, new Date(payload.since - CLOCK_SKEW_MS))
+            )
       )
     )
     .orderBy(asc(issueActivities.id))

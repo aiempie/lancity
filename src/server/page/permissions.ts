@@ -16,8 +16,10 @@ const SAFE_METHODS: readonly string[] = ['GET', 'HEAD', 'OPTIONS']
 
 /** PD-0279, PD-1967. */
 export function checkProjectActionAccess(method: string, role: number): boolean {
-  if (method === 'POST' || method === 'PUT' || method === 'PATCH') return role === EUserRole.ADMIN || role === EUserRole.MEMBER
-  if (SAFE_METHODS.includes(method)) return role === EUserRole.ADMIN || role === EUserRole.MEMBER || role === EUserRole.GUEST
+  if (method === 'POST' || method === 'PUT' || method === 'PATCH')
+    return role === EUserRole.ADMIN || role === EUserRole.MEMBER
+  if (SAFE_METHODS.includes(method))
+    return role === EUserRole.ADMIN || role === EUserRole.MEMBER || role === EUserRole.GUEST
   if (method === 'DELETE') return role === EUserRole.ADMIN
   return false
 }

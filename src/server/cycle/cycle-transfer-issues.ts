@@ -53,15 +53,21 @@ export async function transferCycleIssues(
     )
   const now = Date.now()
   const mutationId = crypto.randomUUID()
-  const event = outboxStatement(db, mutationId, CYCLE_JOB.transferNotify, {
-    projectId,
-    workspaceId: workspace.id,
-    actorId: actor.userId,
-    fromCycleId: cycleId,
-    toCycleId: destinationId,
-    since: now,
-    mutationId
-  }, sql`changes() > 0`).toSQL()
+  const event = outboxStatement(
+    db,
+    mutationId,
+    CYCLE_JOB.transferNotify,
+    {
+      projectId,
+      workspaceId: workspace.id,
+      actorId: actor.userId,
+      fromCycleId: cycleId,
+      toCycleId: destinationId,
+      since: now,
+      mutationId
+    },
+    sql`changes() > 0`
+  ).toSQL()
   // Upstream `transfer_cycle_issues` stores the label and assignee distributions and the burndown chart (issues and,
   // for point estimates, points) next to the counts. The counts are computed in the batch below.
   const { distribution, estimate_distribution } = await cycleDistributions(

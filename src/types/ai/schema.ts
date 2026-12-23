@@ -765,7 +765,12 @@ const LOCALES = ['vi', 'en', 'ja'] as const
  * lists it was given). The server drops ids that are not in the project.
  */
 export const aiWorkItemProposalSchema = z.object({
-  name: z.string().trim().min(1).max(255).describe('Short, starting with a verb or the object, without the project key'),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .describe('Short, starting with a verb or the object, without the project key'),
   description: z
     .string()
     .max(20_000)

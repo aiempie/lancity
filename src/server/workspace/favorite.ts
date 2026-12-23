@@ -30,10 +30,16 @@ async function findFavorite(db: LancityDb, actor: Actor, workspaceId: number, id
 type FavoriteRow = typeof userFavorites.$inferSelect
 /** UserFavoriteSerializer: add the entity data (null when the entity is gone or hidden from the user). */
 async function withEntityData(db: LancityDb, favorites: FavoriteRow[]) {
-  const entities = await getFavoriteEntitiesBatch(db, favorites[0]?.userId ?? 0, favorites.map(favorite => ({
-    entityType: favorite.entityType, entityIdentifier: favorite.entityIdentifier,
-    projectId: favorite.projectId, workspaceId: favorite.workspaceId
-  })))
+  const entities = await getFavoriteEntitiesBatch(
+    db,
+    favorites[0]?.userId ?? 0,
+    favorites.map(favorite => ({
+      entityType: favorite.entityType,
+      entityIdentifier: favorite.entityIdentifier,
+      projectId: favorite.projectId,
+      workspaceId: favorite.workspaceId
+    }))
+  )
   return favorites.map((favorite, index) => ({ ...favorite, entityData: entities[index] }))
 }
 async function validateFolder(db: LancityDb, actor: Actor, workspaceId: number, parent: number | null | undefined) {

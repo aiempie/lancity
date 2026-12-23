@@ -63,7 +63,10 @@ export async function loadNotificationDetails(db: LancityDb, workspaceId: number
   const intake = new Set<number>()
   if (!userIds.length && !issueIds.length) return { users, intake }
   const [foundUsers, foundIntake] = await db.batch([
-    db.select(memberUserFields).from(user).leftJoin(profiles, eq(profiles.userId, user.id))
+    db
+      .select(memberUserFields)
+      .from(user)
+      .leftJoin(profiles, eq(profiles.userId, user.id))
       .where(sql`${user.id} in (select value from json_each(${JSON.stringify(userIds)}))`),
     db.selectDistinct({ issueId: sql<number>`issue_id` }).from(sql`intake_issues`)
       .where(sql`workspace_id = ${workspaceId} and deleted_at is null and status in (0, 2, -2)

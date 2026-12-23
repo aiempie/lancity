@@ -23,7 +23,8 @@ const uploadLimit = bodyLimit({
 
 export const importsRoutes = new Hono<ApiEnv>()
 importsRoutes.use('*', authenticate)
-const projectId = (c: { req: { param(name: string): string | undefined } }) => parseInput(reportingIdSchema, c.req.param('projectId'))
+const projectId = (c: { req: { param(name: string): string | undefined } }) =>
+  parseInput(reportingIdSchema, c.req.param('projectId'))
 
 importsRoutes.post(paths.importIssues, uploadLimit, async c => {
   let form: FormData
@@ -49,11 +50,19 @@ importsRoutes.post(paths.importIssues, uploadLimit, async c => {
   )
 })
 importsRoutes.get(paths.importIssues, async c =>
-  c.json(await listImports(getDb(), c.get('actor'), c.req.param('slug')!, projectId(c), new URL(c.req.url).searchParams))
+  c.json(
+    await listImports(getDb(), c.get('actor'), c.req.param('slug')!, projectId(c), new URL(c.req.url).searchParams)
+  )
 )
 importsRoutes.get(paths.importJob, async c =>
   c.json(
-    await getImport(getDb(), c.get('actor'), c.req.param('slug')!, projectId(c), parseInput(reportingIdSchema, c.req.param('importId')))
+    await getImport(
+      getDb(),
+      c.get('actor'),
+      c.req.param('slug')!,
+      projectId(c),
+      parseInput(reportingIdSchema, c.req.param('importId'))
+    )
   )
 )
 

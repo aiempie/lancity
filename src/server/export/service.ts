@@ -62,7 +62,10 @@ const EXPORT_RATE = parseRate('10/hour')
 
 /** Queue the export job. Imports stay dynamic so this module loads outside a Worker (unit tests). */
 async function queueExportJob(payload: ExportIssuesPayload): Promise<void> {
-  const [{ getEnv }, { enqueueJob }] = await Promise.all([import('@/server/common/env'), import('@/server/common/jobs')])
+  const [{ getEnv }, { enqueueJob }] = await Promise.all([
+    import('@/server/common/env'),
+    import('@/server/common/jobs')
+  ])
   await enqueueJob(getEnv(), { type: EXPORT_ISSUES_JOB, payload })
 }
 
@@ -78,14 +81,18 @@ export async function exportIssues(db: LancityDb, actor: Actor, slug: string, ra
     throw new ServiceError(400, 'PROVIDER_NOT_FOUND', `Provider '${provider}' not found.`)
   }
   const limit = await checkRateLimit(db, `export:${actor.userId}`, EXPORT_RATE)
-  if (!limit.allowed) throw new ServiceError(429, 'RATE_LIMITED', 'Too many exports, try again later', { retry_after: limit.retryAfter })
+  if (!limit.allowed)
+    throw new ServiceError(429, 'RATE_LIMITED', 'Too many exports, try again later', { retry_after: limit.retryAfter })
   let projectIds = [...new Set(input.project)]
   if (!projectIds.length) {
     projectIds = (
       await db
         .select({ id: projects.id })
         .from(projects)
-        .innerJoin(projectMembers, and(eq(projectMembers.projectId, projects.id), eq(projectMembers.workspaceId, projects.workspaceId)))
+        .innerJoin(
+          projectMembers,
+          and(eq(projectMembers.projectId, projects.id), eq(projectMembers.workspaceId, projects.workspaceId))
+        )
         .where(
           and(
             eq(projects.workspaceId, permission.workspaceId),
@@ -124,7 +131,10 @@ export async function exportIssues(db: LancityDb, actor: Actor, slug: string, ra
       multiple: input.multiple
     })
   } catch (error) {
-    await db.update(exporters).set({ status: 'failed', reason: 'The export could not be queued' }).where(eq(exporters.id, created.id))
+    await db
+      .update(exporters)
+      .set({ status: 'failed', reason: 'The export could not be queued' })
+      .where(eq(exporters.id, created.id))
     throw error
   }
   return { message: 'Once the export is ready you will be able to download it', id: created.id }
@@ -154,7 +164,11 @@ export async function listExports(db: LancityDb, actor: Actor, slug: string, que
         .limit(limit)
         .offset(offset)
       return rows.map(({ row, name, image }) =>
-        presentExporter(row, { id: row.initiatedById, name, image }, { expired: !row.createdAt || isLinkExpired(row.createdAt) })
+        presentExporter(
+          row,
+          { id: row.initiatedById, name, image },
+          { expired: !row.createdAt || isLinkExpired(row.createdAt) }
+        )
       )
     },
     count: async () => (await db.select({ total: count() }).from(exporters).where(where))[0]?.total ?? 0
@@ -179,8 +193,10 @@ export async function downloadExport(db: LancityDb, actor: Actor, slug: string, 
         isNull(exporters.deletedAt)
       )
     )
-  if (!row || row.status !== 'completed' || !row.url || !row.key) throw notFoundError('The export does not exist.', 'EXPORT_NOT_FOUND')
-  if (!row.createdAt || isLinkExpired(row.createdAt)) throw new ServiceError(410, 'EXPORT_EXPIRED', 'The download link has expired')
+  if (!row || row.status !== 'completed' || !row.url || !row.key)
+    throw notFoundError('The export does not exist.', 'EXPORT_NOT_FOUND')
+  if (!row.createdAt || isLinkExpired(row.createdAt))
+    throw new ServiceError(410, 'EXPORT_EXPIRED', 'The download link has expired')
   const object = await requireBucket(bucket).get(row.key)
   if (!object) throw new ServiceError(410, 'EXPORT_EXPIRED', 'The export file is no longer available')
   return objectResponse(object, {

@@ -29,18 +29,27 @@ export class Exporter {
     readonly options: FormatOptions = {}
   ) {
     const formatter = Exporter.formatters[formatType]
-    if (!formatter) throw new Error(`Unsupported format: ${formatType}. Available: ${Exporter.getAvailableFormats().join(', ')}`)
+    if (!formatter)
+      throw new Error(`Unsupported format: ${formatType}. Available: ${Exporter.getAvailableFormats().join(', ')}`)
     this.formatter = new formatter()
   }
 
   /** PD-1733 `export`: records that are already serialized. */
   export(filename: string, records: ExportRecord[], fields?: string[]): Promise<FormatResult> {
-    return this.formatter.format(filename, records, this.schema, { ...this.options, ...(fields?.length ? { fields } : {}) })
+    return this.formatter.format(filename, records, this.schema, {
+      ...this.options,
+      ...(fields?.length ? { fields } : {})
+    })
   }
 
   /** PD-1733 `export` for rows that still need the schema (the queryset branch of the Python method). */
   async exportRows<T>(filename: string, rows: T[], fields?: string[], deps?: unknown): Promise<FormatResult> {
-    const records = await serializeRows(this.schema as unknown as ExportSchemaDefinition<T, unknown>, rows, fields, deps)
+    const records = await serializeRows(
+      this.schema as unknown as ExportSchemaDefinition<T, unknown>,
+      rows,
+      fields,
+      deps
+    )
     return this.export(filename, records, fields)
   }
 
@@ -73,7 +82,9 @@ export class DataExporter<T = unknown> {
   ) {
     if (formatType) {
       if (!DataExporter.formatters[formatType]) {
-        throw new Error(`Unsupported format: ${formatType}. Available: ${DataExporter.getAvailableFormats().join(', ')}`)
+        throw new Error(
+          `Unsupported format: ${formatType}. Available: ${DataExporter.getAvailableFormats().join(', ')}`
+        )
       }
       this.formatter = this.createFormatter(formatType)
     }

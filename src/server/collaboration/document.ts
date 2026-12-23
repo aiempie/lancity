@@ -40,7 +40,13 @@ export class PageDocumentService {
 
   /** PD-2272 */
   async fetchDetails(pageId: number): Promise<{ name: string | null; description_html: string | null }> {
-    const page = (await getPage(this.db, this.actor, this.context.workspaceSlug, this.context.projectId, pageId)) as unknown as {
+    const page = (await getPage(
+      this.db,
+      this.actor,
+      this.context.workspaceSlug,
+      this.context.projectId,
+      pageId
+    )) as unknown as {
       name?: string | null
       descriptionHtml?: string | null
     }
@@ -53,7 +59,10 @@ export class PageDocumentService {
   }
 
   /** PD-2274 to PD-2278: update the title. An aborted call is dropped before it writes. */
-  async updatePageProperties(pageId: number, params: { data: { name: string }; abortSignal?: AbortSignal }): Promise<void> {
+  async updatePageProperties(
+    pageId: number,
+    params: { data: { name: string }; abortSignal?: AbortSignal }
+  ): Promise<void> {
     if (params.abortSignal?.aborted) throw new AppError('Aborted', { code: 'ABORT_ERROR' })
     try {
       await updatePage(this.db, this.actor, this.context.workspaceSlug, this.context.projectId, pageId, params.data)
@@ -87,7 +96,13 @@ export class PageDocumentService {
     const ids = [...new Set(logs.map(log => log.id).filter((id): id is number => id !== null))]
     if (!ids.length) return []
     const rows = await this.db
-      .select({ id: user.id, name: user.name, firstName: profiles.firstName, lastName: profiles.lastName, image: user.image })
+      .select({
+        id: user.id,
+        name: user.name,
+        firstName: profiles.firstName,
+        lastName: profiles.lastName,
+        image: user.image
+      })
       .from(user)
       .leftJoin(profiles, eq(profiles.userId, user.id))
       .where(inArray(user.id, ids))
@@ -101,7 +116,12 @@ export class PageDocumentService {
   /** PD-2281, PD-2282: the API path that serves an image asset (upstream followed a 302 to a presigned URL). */
   async resolveImageAssetUrl(workspaceSlug: string, assetId: number): Promise<string | null> {
     const [asset] = await this.db
-      .select({ id: fileAssets.id, entityType: fileAssets.entityType, projectId: fileAssets.projectId, issueId: fileAssets.issueId })
+      .select({
+        id: fileAssets.id,
+        entityType: fileAssets.entityType,
+        projectId: fileAssets.projectId,
+        issueId: fileAssets.issueId
+      })
       .from(fileAssets)
       .innerJoin(workspaces, eq(workspaces.id, fileAssets.workspaceId))
       .where(and(eq(fileAssets.id, assetId), eq(workspaces.slug, workspaceSlug), isNull(fileAssets.deletedAt)))
@@ -112,15 +132,19 @@ export class PageDocumentService {
   /** PD-2283, PD-2284: resolve many assets at once. Unresolved ids are left out. */
   async resolveImageAssetUrls(workspaceSlug: string, assetIds: number[]): Promise<Map<number, string>> {
     const urlMap = new Map<number, string>()
-    const results = await Promise.allSettled(assetIds.map(async id => ({ id, url: await this.resolveImageAssetUrl(workspaceSlug, id) })))
-    for (const result of results) if (result.status === 'fulfilled' && result.value.url) urlMap.set(result.value.id, result.value.url)
+    const results = await Promise.allSettled(
+      assetIds.map(async id => ({ id, url: await this.resolveImageAssetUrl(workspaceSlug, id) }))
+    )
+    for (const result of results)
+      if (result.status === 'fulfilled' && result.value.url) urlMap.set(result.value.id, result.value.url)
     return urlMap
   }
 }
 
 /** PD-2286: only project pages are served (upstream `getPageService` rejects other document types). */
 export function getPageService(documentType: LiveDocumentType | string, db: LancityDb, context: PageDocumentContext) {
-  if (documentType !== 'project_page') throw new AppError(`Invalid document type: ${documentType}`, { code: 'INVALID_DOCUMENT_TYPE' })
+  if (documentType !== 'project_page')
+    throw new AppError(`Invalid document type: ${documentType}`, { code: 'INVALID_DOCUMENT_TYPE' })
   return new PageDocumentService(db, context)
 }
 
@@ -128,14 +152,18 @@ export function getPageService(documentType: LiveDocumentType | string, db: Lanc
  * PD-2046 to PD-2049: `POST /live/convert-document/`. Validates the body (PD-2049), then converts the HTML to the JSON and
  * the binary state. Validation errors are returned in upstream's `{ message, context.validationErrors }` shape.
  */
-export function convertDocument(body: unknown): { status: 200; body: { description_json: unknown; description_binary: string } } | { status: 400; body: unknown } {
+export function convertDocument(
+  body: unknown
+): { status: 200; body: { description_json: unknown; description_binary: string } } | { status: 400; body: unknown } {
   const parsed = convertDocumentBodySchema.safeParse(body)
   if (!parsed.success)
     return {
       status: 400,
       body: {
         message: 'Validation error',
-        context: { validationErrors: parsed.error.issues.map(issue => ({ path: issue.path.join('.'), message: issue.message })) }
+        context: {
+          validationErrors: parsed.error.issues.map(issue => ({ path: issue.path.join('.'), message: issue.message }))
+        }
       }
     }
   const { description_json, description_binary } = convertHtmlDocumentToAllFormats(parsed.data.description_html)

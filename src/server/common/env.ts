@@ -32,7 +32,9 @@ export function runInBackground(task: Promise<unknown>, label = 'background task
   }
   workers.waitUntil(
     task.catch(error => {
-      console.error(JSON.stringify({ level: 'error', label, message: error instanceof Error ? error.message : String(error) }))
+      console.error(
+        JSON.stringify({ level: 'error', label, message: error instanceof Error ? error.message : String(error) })
+      )
     })
   )
 }

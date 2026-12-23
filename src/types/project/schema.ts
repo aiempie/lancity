@@ -77,13 +77,27 @@ export const projectListQuerySchema = z.object({
   include_archived: z.enum(['true', 'false', '1', '0']).optional()
 })
 export const projectSummaryQuerySchema = z.object({ fields: z.string().optional() })
-export const projectSummaryFields = ['members', 'states', 'labels', 'cycles', 'modules', 'issues', 'intakes', 'pages'] as const
+export const projectSummaryFields = [
+  'members',
+  'states',
+  'labels',
+  'cycles',
+  'modules',
+  'issues',
+  'intakes',
+  'pages'
+] as const
 export const projectIdentifierQuerySchema = z.object({ name: z.string().trim().min(1).max(12) })
 
 /** Single member (mobile `memberId`) or bulk `members` list. */
 export const addProjectMemberSchema = z.object({ memberId: id, role }).strict()
 export const addProjectMembersSchema = z
-  .object({ members: z.array(z.object({ memberId: id, role }).strict()).min(1).max(100) })
+  .object({
+    members: z
+      .array(z.object({ memberId: id, role }).strict())
+      .min(1)
+      .max(100)
+  })
   .strict()
 /** PD-0032 `validate_member`, PD-0033 `validate_role`, PD-0034 `validate`: public API input. */
 export const projectMemberApiValidateMember = id
@@ -115,12 +129,21 @@ export const projectUserViewsSchema = z
 export const createProjectInvitationsSchema = z
   .object({
     emails: z
-      .array(z.object({ email: z.string().trim().toLowerCase().max(255).pipe(z.email()), role: role.default(EUserRole.GUEST) }).strict())
+      .array(
+        z
+          .object({
+            email: z.string().trim().toLowerCase().max(255).pipe(z.email()),
+            role: role.default(EUserRole.GUEST)
+          })
+          .strict()
+      )
       .min(1)
       .max(100)
   })
   .strict()
-export const respondProjectInvitationSchema = z.object({ token: z.string().min(1).max(255), accepted: z.boolean() }).strict()
+export const respondProjectInvitationSchema = z
+  .object({ token: z.string().min(1).max(255), accepted: z.boolean() })
+  .strict()
 export const joinProjectsSchema = z.object({ projectIds: z.array(id).max(100) }).strict()
 
 const views = z

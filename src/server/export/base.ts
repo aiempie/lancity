@@ -22,11 +22,19 @@ export const stringField = (options: FieldOptions = {}): ExportField => ({ kind:
 /** PD-1752 `DateField`. */
 export const dateField = (options: FieldOptions = {}): ExportField => ({ kind: 'date', default: '', ...options })
 /** PD-1753 `DateTimeField`. */
-export const dateTimeField = (options: FieldOptions = {}): ExportField => ({ kind: 'datetime', default: '', ...options })
+export const dateTimeField = (options: FieldOptions = {}): ExportField => ({
+  kind: 'datetime',
+  default: '',
+  ...options
+})
 /** PD-1754 `NumberField`. */
 export const numberField = (options: FieldOptions = {}): ExportField => ({ kind: 'number', default: '', ...options })
 /** PD-1755 `BooleanField`. */
-export const booleanField = (options: FieldOptions = {}): ExportField => ({ kind: 'boolean', default: false, ...options })
+export const booleanField = (options: FieldOptions = {}): ExportField => ({
+  kind: 'boolean',
+  default: false,
+  ...options
+})
 /** PD-1756 `ListField`. */
 export const listField = (options: FieldOptions = {}): ExportField => ({ kind: 'list', default: [], ...options })
 /** PD-1757 `JSONField`. */
@@ -48,7 +56,9 @@ export function toDate(raw: unknown): Date | null {
 /** Python `strftime("%a, %d %b %Y")` in UTC (PD-1752, PD-1766). */
 export function formatDate(raw: unknown): string {
   const date = toDate(raw)
-  return date ? `${WEEKDAYS[date.getUTCDay()]}, ${pad(date.getUTCDate())} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}` : ''
+  return date
+    ? `${WEEKDAYS[date.getUTCDay()]}, ${pad(date.getUTCDate())} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`
+    : ''
 }
 
 /** Python `strftime("%a, %d %b %Y %I:%M:%S %Z%z")` in UTC (PD-1753). */
@@ -73,7 +83,8 @@ export function resolveDottedPath(obj: unknown, path: string): unknown {
 /** PD-1749 `_format_value` and the type specific overrides of PD-1751 to PD-1757. */
 export function formatFieldValue(field: ExportField, raw: unknown): unknown {
   const fallback = field.default
-  if (raw === null || raw === undefined) return field.kind === 'list' || field.kind === 'json' ? structuredCloneOf(fallback) : fallback
+  if (raw === null || raw === undefined)
+    return field.kind === 'list' || field.kind === 'json' ? structuredCloneOf(fallback) : fallback
   switch (field.kind) {
     case 'string':
       return String(raw)

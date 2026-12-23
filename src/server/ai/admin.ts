@@ -369,14 +369,23 @@ export async function saveAgent(db: LancityDb, actor: Actor, agentId: number | n
   // One D1 round trip, with independent checks in the same order as the old validation.
   if (modelIds.length || skillIds.length || serverIds.length) {
     const checks = await db.batch([
-      db.select({ id: aiModels.id }).from(aiModels)
+      db
+        .select({ id: aiModels.id })
+        .from(aiModels)
         .where(sql`${aiModels.id} in (select value from json_each(${JSON.stringify(modelIds)}))`),
-      db.select({ id: aiSkills.id }).from(aiSkills)
+      db
+        .select({ id: aiSkills.id })
+        .from(aiSkills)
         .where(sql`${aiSkills.id} in (select value from json_each(${JSON.stringify(skillIds)}))`),
-      db.select({ id: aiMcpServers.id }).from(aiMcpServers).where(and(
-        sql`${aiMcpServers.id} in (select value from json_each(${JSON.stringify(serverIds)}))`,
-        eq(aiMcpServers.ownerScope, 'instance')
-      ))
+      db
+        .select({ id: aiMcpServers.id })
+        .from(aiMcpServers)
+        .where(
+          and(
+            sql`${aiMcpServers.id} in (select value from json_each(${JSON.stringify(serverIds)}))`,
+            eq(aiMcpServers.ownerScope, 'instance')
+          )
+        )
     ])
     if (checks[0].length !== modelIds.length) throw notFound('Model')
     if (checks[1].length !== skillIds.length) throw notFound('Skill')

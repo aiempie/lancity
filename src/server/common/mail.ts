@@ -16,7 +16,9 @@ export async function sendConfiguredMail(
 ): Promise<{ sent: boolean; messageId?: string }> {
   if (!input.html && !input.text) throw new Error('sendMail requires html or text')
   if (!isMailConfigured(settings)) {
-    console.warn(JSON.stringify({ level: 'warn', label: 'mail', message: 'SMTP disabled or not configured, email skipped' }))
+    console.warn(
+      JSON.stringify({ level: 'warn', label: 'mail', message: 'SMTP disabled or not configured, email skipped' })
+    )
     return { sent: false }
   }
   const { createTransport } = await import('nodemailer')

@@ -69,17 +69,27 @@ export async function getIssueLastCyclesDict(db: LancityDb, issueIds: number[]):
       })
       .from(cycleIssues)
       .innerJoin(cycles, eq(cycles.id, cycleIssues.cycleId))
-      .where(and(inArray(cycleIssues.issueId, issueIds.slice(i, i + ID_CHUNK)), isNull(cycleIssues.deletedAt), isNull(cycles.deletedAt)))
+      .where(
+        and(
+          inArray(cycleIssues.issueId, issueIds.slice(i, i + ID_CHUNK)),
+          isNull(cycleIssues.deletedAt),
+          isNull(cycles.deletedAt)
+        )
+      )
       .orderBy(asc(cycleIssues.issueId), asc(cycleIssues.createdAt), asc(cycleIssues.id))
     // Ascending order, so the last row of an issue is its newest cycle.
     for (const row of rows) {
-      dict.set(row.issueId, { createdAt: row.createdAt, cycle: { name: row.name, startDate: row.startDate, endDate: row.endDate } })
+      dict.set(row.issueId, {
+        createdAt: row.createdAt,
+        cycle: { name: row.name, startDate: row.startDate, endDate: row.endDate }
+      })
     }
   }
   return dict
 }
 
-const identifier = (ref: { sequenceId: number; project: { identifier: string } }) => `${ref.project.identifier}-${ref.sequenceId}`
+const identifier = (ref: { sequenceId: number; project: { identifier: string } }) =>
+  `${ref.project.identifier}-${ref.sequenceId}`
 
 /** PD-1765 `_get_created_by`. */
 export const getCreatedBy = (obj: { createdBy?: { name: string } | null }) => obj.createdBy?.name ?? ''
@@ -114,18 +124,23 @@ const prepare: Prepare = {
   // PD-1776
   subscribers_count: i => i.subscribers.length,
   // PD-1777
-  attachment_count: (i, ctx) => ((ctx.attachments_dict as IssueExportContext['attachments_dict'] | undefined)?.get(i.id) ?? []).length,
+  attachment_count: (i, ctx) =>
+    ((ctx.attachments_dict as IssueExportContext['attachments_dict'] | undefined)?.get(i.id) ?? []).length,
   // PD-1778
   attachment_links: (i, ctx) =>
     ((ctx.attachments_dict as IssueExportContext['attachments_dict'] | undefined)?.get(i.id) ?? []).map(
-      asset => `${linkto.apiV1}/workspaces/${i.workspace.slug}/projects/${i.projectId}/issues/${i.id}/attachments/${asset}/`
+      asset =>
+        `${linkto.apiV1}/workspaces/${i.workspace.slug}/projects/${i.projectId}/issues/${i.id}/attachments/${asset}/`
     ),
   // PD-1779
-  cycle_name: (i, ctx) => (ctx.cycles_dict as IssueExportContext['cycles_dict'] | undefined)?.get(i.id)?.cycle.name ?? '',
+  cycle_name: (i, ctx) =>
+    (ctx.cycles_dict as IssueExportContext['cycles_dict'] | undefined)?.get(i.id)?.cycle.name ?? '',
   // PD-1780
-  cycle_start_date: (i, ctx) => formatDate((ctx.cycles_dict as IssueExportContext['cycles_dict'] | undefined)?.get(i.id)?.cycle.startDate),
+  cycle_start_date: (i, ctx) =>
+    formatDate((ctx.cycles_dict as IssueExportContext['cycles_dict'] | undefined)?.get(i.id)?.cycle.startDate),
   // PD-1781
-  cycle_end_date: (i, ctx) => formatDate((ctx.cycles_dict as IssueExportContext['cycles_dict'] | undefined)?.get(i.id)?.cycle.endDate),
+  cycle_end_date: (i, ctx) =>
+    formatDate((ctx.cycles_dict as IssueExportContext['cycles_dict'] | undefined)?.get(i.id)?.cycle.endDate),
   // PD-1782
   parent: i => (i.parent ? identifier(i.parent) : ''),
   // PD-1783: reverse relations win over forward ones with the same type, as in upstream.
@@ -176,6 +191,9 @@ export const issueExportSchema = defineExportSchema<IssueExportRecord, LancityDb
   getContext: async (rows, db) => {
     if (!db) return {}
     const ids = rows.map(row => row.id)
-    return { attachments_dict: await getIssueAttachmentsDict(db, ids), cycles_dict: await getIssueLastCyclesDict(db, ids) }
+    return {
+      attachments_dict: await getIssueAttachmentsDict(db, ids),
+      cycles_dict: await getIssueLastCyclesDict(db, ids)
+    }
   }
 })

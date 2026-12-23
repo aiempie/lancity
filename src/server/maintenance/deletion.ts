@@ -41,7 +41,12 @@ export function hardDeleteTables(): string[] {
   return [...PRIORITY_TABLES.filter(name => tables.get(name)?.softDelete), ...rest]
 }
 
-export type HardDeleteResult = { deleted: Record<string, number>; failed: string[]; statements: number; next: number | null }
+export type HardDeleteResult = {
+  deleted: Record<string, number>
+  failed: string[]
+  statements: number
+  next: number | null
+}
 
 /**
  * PD-1106 `hard_delete`: remove rows soft deleted more than `days` ago. SQLite foreign keys do what Django's
@@ -71,7 +76,9 @@ export async function hardDelete(
         if (!found.length) break
         const batch = `${expired} order by id limit ${BATCH_SIZE}`
         for (const edge of detach) {
-          await db.run(sql.raw(`update ${q(edge.child)} set ${q(edge.column)} = null where ${q(edge.column)} in (${batch})`))
+          await db.run(
+            sql.raw(`update ${q(edge.child)} set ${q(edge.column)} = null where ${q(edge.column)} in (${batch})`)
+          )
           result.statements++
         }
         const deleted = changes(await db.run(sql.raw(`delete from ${q(table)} where id in (${batch})`)))

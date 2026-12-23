@@ -10,7 +10,11 @@ export { handleApiError as handleExceptionBase } from '@/server/api/v1/errors'
 /** PD-1541 `TimezoneMixin.initial`: the caller's profile timezone, UTC when unset or invalid. */
 export async function initialTimezone(userId: number | undefined, db: LancityDb = getDb()): Promise<string> {
   if (!userId) return 'UTC'
-  const [row] = await db.select({ timezone: profiles.userTimezone }).from(profiles).where(eq(profiles.userId, userId)).limit(1)
+  const [row] = await db
+    .select({ timezone: profiles.userTimezone })
+    .from(profiles)
+    .where(eq(profiles.userId, userId))
+    .limit(1)
   try {
     if (!row?.timezone) return 'UTC'
     assertTimeZone(row.timezone)

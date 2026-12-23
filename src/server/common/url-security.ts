@@ -44,7 +44,10 @@ export function splitTarget(url: string): UrlTarget {
     hostname: parts.hostname,
     port: parts.port ?? (parts.scheme === 'https' ? 443 : 80),
     path: (parts.path || '/') + (parts.query ? `?${parts.query}` : ''),
-    auth: parts.username !== null || parts.password !== null ? [decode(parts.username ?? ''), decode(parts.password ?? '')] : null
+    auth:
+      parts.username !== null || parts.password !== null
+        ? [decode(parts.username ?? ''), decode(parts.password ?? '')]
+        : null
   }
 }
 
@@ -59,7 +62,9 @@ export async function fetchValidatedHop(
 ): Promise<{ response: Response; normalizedHost: string }> {
   const target = splitTarget(url)
   const normalizedHost = target.hostname.replace(/\.$/, '').toLowerCase()
-  const trusted = new Set([...(options.allowedHosts ?? [])].filter(Boolean).map(host => host!.replace(/\.$/, '').toLowerCase()))
+  const trusted = new Set(
+    [...(options.allowedHosts ?? [])].filter(Boolean).map(host => host!.replace(/\.$/, '').toLowerCase())
+  )
   await resolveAndValidate(target.hostname, {
     allowedIps: options.allowedIps,
     requireSafe: !trusted.has(normalizedHost),
@@ -71,13 +76,16 @@ export async function fetchValidatedHop(
   }
   const defaultPort = target.scheme === 'https' ? 443 : 80
   const host = target.hostname.includes(':') ? `[${target.hostname}]` : target.hostname
-  const response = await fetch(`${target.scheme}://${host}${target.port === defaultPort ? '' : `:${target.port}`}${target.path}`, {
-    method,
-    headers,
-    body: options.body,
-    redirect: 'manual',
-    signal: AbortSignal.timeout((options.timeout ?? 30) * 1000)
-  })
+  const response = await fetch(
+    `${target.scheme}://${host}${target.port === defaultPort ? '' : `:${target.port}`}${target.path}`,
+    {
+      method,
+      headers,
+      body: options.body,
+      redirect: 'manual',
+      signal: AbortSignal.timeout((options.timeout ?? 30) * 1000)
+    }
+  )
   return { response, normalizedHost }
 }
 

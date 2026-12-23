@@ -83,15 +83,30 @@ export async function listIssueComments(
 
 /** Bounded newest-first detail feed; the cursor is the last returned (timestamp, id) pair. */
 export async function listIssueCommentsPage(
-  db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number,
-  cursor?: { createdAt: Date; id: number }, readContext?: IssueReadContext
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  issueId: number,
+  cursor?: { createdAt: Date; id: number },
+  readContext?: IssueReadContext
 ) {
   await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, readContext })
-  const rows = await loadComments(db, and(
-    eq(issueComments.issueId, issueId), eq(issueComments.projectId, projectId), isNull(issueComments.deletedAt),
-    cursor ? or(lt(issueComments.createdAt, cursor.createdAt),
-      and(eq(issueComments.createdAt, cursor.createdAt), lt(issueComments.id, cursor.id))) : undefined
-  ), 21)
+  const rows = await loadComments(
+    db,
+    and(
+      eq(issueComments.issueId, issueId),
+      eq(issueComments.projectId, projectId),
+      isNull(issueComments.deletedAt),
+      cursor
+        ? or(
+            lt(issueComments.createdAt, cursor.createdAt),
+            and(eq(issueComments.createdAt, cursor.createdAt), lt(issueComments.id, cursor.id))
+          )
+        : undefined
+    ),
+    21
+  )
   return { comments: rows.slice(0, 20), hasMore: rows.length > 20 }
 }
 
@@ -138,17 +153,28 @@ export async function createIssueComment(
   const input = parseInput(createRichCommentSchema, raw)
   const { issue } = await collabIssue(db, actor, slug, projectId, issueId, { write: true })
   const mutation = idempotency
-    ? await prepareMcpMutation(db, idempotency, 'add_issue_comment', [issue.workspaceId, projectId, issueId, actor.userId, input])
+    ? await prepareMcpMutation(db, idempotency, 'add_issue_comment', [
+        issue.workspaceId,
+        projectId,
+        issueId,
+        actor.userId,
+        input
+      ])
     : undefined
   async function replayComment() {
     const replayId = await mutation?.replayId()
     if (replayId === undefined) return
-    const [comment] = await db.select().from(issueComments).where(and(
-      eq(issueComments.id, replayId),
-      eq(issueComments.issueId, issueId),
-      eq(issueComments.projectId, projectId),
-      isNull(issueComments.deletedAt)
-    ))
+    const [comment] = await db
+      .select()
+      .from(issueComments)
+      .where(
+        and(
+          eq(issueComments.id, replayId),
+          eq(issueComments.issueId, issueId),
+          eq(issueComments.projectId, projectId),
+          isNull(issueComments.deletedAt)
+        )
+      )
     if (!comment) throw new ServiceError(404, 'COMMENT_NOT_FOUND', 'Comment not found')
     return comment
   }

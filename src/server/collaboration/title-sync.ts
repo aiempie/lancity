@@ -27,7 +27,10 @@ export class TitleSyncExtension {
       if (!document.isEmpty('title')) return
       const title = await this.fetchName()
       if (title == null) return
-      document.doc.transact(() => jsonToFragment(document.doc.getXmlFragment('title'), generateTitleProsemirrorJson(title)), TITLE_MIGRATION_ORIGIN)
+      document.doc.transact(
+        () => jsonToFragment(document.doc.getXmlFragment('title'), generateTitleProsemirrorJson(title)),
+        TITLE_MIGRATION_ORIGIN
+      )
     } catch (error) {
       liveLog('title_load_failed', { documentName: document.name, message: AppError.from(error).message }, 'error')
     }
@@ -51,7 +54,8 @@ export class TitleSyncExtension {
     const title = extractTextFromHTML(fragment.toJSON())
     const origin: unknown = events[0]?.transaction.origin
     if (origin instanceof CollaborationConnection) this.manager?.scheduleUpdate(title, origin.context)
-    else if (origin !== TITLE_MIGRATION_ORIGIN) liveLog('title_not_saved', { documentName, reason: 'unrecognised transaction origin' }, 'warn')
+    else if (origin !== TITLE_MIGRATION_ORIGIN)
+      liveLog('title_not_saved', { documentName, reason: 'unrecognised transaction origin' }, 'warn')
   }
 
   /** PD-2091: save the pending title before the document is unloaded. */

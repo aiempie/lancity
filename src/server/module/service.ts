@@ -353,9 +353,17 @@ export async function deleteModule(db: LancityDb, actor: Actor, slug: string, pr
   const now = new Date()
   const gone = (table: { moduleId: AnySQLiteColumn; deletedAt: AnySQLiteColumn }) =>
     and(eq(table.moduleId, item.id), isNull(table.deletedAt))
-  const outbox = moduleActivityOutbox(db, actor.userId, projectId, assigned.map(row => ({
-    type: 'module.activity.deleted' as const, issueId: row.issueId, moduleId: item.id, moduleName: item.name
-  })))
+  const outbox = moduleActivityOutbox(
+    db,
+    actor.userId,
+    projectId,
+    assigned.map(row => ({
+      type: 'module.activity.deleted' as const,
+      issueId: row.issueId,
+      moduleId: item.id,
+      moduleName: item.name
+    }))
+  )
   await db.batch([
     db
       .update(modules)

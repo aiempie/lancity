@@ -35,7 +35,8 @@ const ISSUE_SEARCH_FIELDS = {
 /** Live work items of one project the member may see: guests without "view all" see only their own. */
 export async function projectIssueScope(db: LancityDb, actor: Actor, slug: string, projectId: number) {
   const { workspace, project, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId)
-  const restricted = membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
+  const restricted =
+    membership.role === EUserRole.GUEST && workspaceMembership.role !== EUserRole.ADMIN && !project.guestViewAllFeatures
   return and(
     eq(issues.workspaceId, workspace.id),
     eq(issues.projectId, projectId),
@@ -68,11 +69,19 @@ async function workspaceIssueScope(db: LancityDb, actor: Actor, slug: string) {
 
 export async function searchProjectIssues(db: LancityDb, actor: Actor, slug: string, projectId: number, query: string) {
   const scope = await projectIssueScope(db, actor, slug, projectId)
-  return db.select(ISSUE_SEARCH_FIELDS).from(issues).where(and(scope, issueNameMatches(query))).limit(50)
+  return db
+    .select(ISSUE_SEARCH_FIELDS)
+    .from(issues)
+    .where(and(scope, issueNameMatches(query)))
+    .limit(50)
 }
 export async function searchWorkspaceIssues(db: LancityDb, actor: Actor, slug: string, query: string) {
   const scope = await workspaceIssueScope(db, actor, slug)
-  return db.select(ISSUE_SEARCH_FIELDS).from(issues).where(and(scope, issueNameMatches(query))).limit(50)
+  return db
+    .select(ISSUE_SEARCH_FIELDS)
+    .from(issues)
+    .where(and(scope, issueNameMatches(query)))
+    .limit(50)
 }
 
 /** How `findIssues` orders the items it returns. */
@@ -111,7 +120,10 @@ export async function findIssues(
     ...issueFilters(options.params)
   )
   const [[counted], rows] = await Promise.all([
-    db.select({ total: sql<number>`count(*)` }).from(issues).where(where),
+    db
+      .select({ total: sql<number>`count(*)` })
+      .from(issues)
+      .where(where),
     db
       .select({
         id: issues.id,
@@ -167,7 +179,10 @@ const contains = (column: string, query: string, entityTable?: string): SQL => {
 }
 const anyContains = (columns: string[], query: string | null, entityTable?: string): SQL | undefined =>
   query
-    ? sql`(${sql.join(columns.map(column => contains(column, query, entityTable)), sql` or `)})`
+    ? sql`(${sql.join(
+        columns.map(column => contains(column, query, entityTable)),
+        sql` or `
+      )})`
     : undefined
 const allOf = (conds: (SQL | undefined)[]): SQL =>
   sql.join(

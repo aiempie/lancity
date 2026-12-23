@@ -3,9 +3,18 @@ import type { OauthProviderSettings } from '@/server/identity/settings'
 
 const UA = { 'User-Agent': 'Lancity' }
 
-async function getJson(url: string, accessToken: string | undefined): Promise<{ ok: boolean; status: number; body: unknown }> {
-  const response = await fetch(url, { headers: { ...UA, Accept: 'application/json', Authorization: `Bearer ${accessToken ?? ''}` } })
-  return { ok: response.ok, status: response.status, body: response.ok ? await response.json().catch(() => null) : null }
+async function getJson(
+  url: string,
+  accessToken: string | undefined
+): Promise<{ ok: boolean; status: number; body: unknown }> {
+  const response = await fetch(url, {
+    headers: { ...UA, Accept: 'application/json', Authorization: `Bearer ${accessToken ?? ''}` }
+  })
+  return {
+    ok: response.ok,
+    status: response.status,
+    body: response.ok ? await response.json().catch(() => null) : null
+  }
 }
 
 type Emails = { email?: string; primary?: boolean; verified?: boolean }[]
@@ -34,13 +43,21 @@ export function githubOptions(settings: OauthProviderSettings) {
       const profile = me.body as Profile | null
       if (!profile) return null
       if (org) {
-        const membership = await getJson(`https://api.github.com/orgs/${encodeURIComponent(org)}/memberships/${encodeURIComponent(String(profile.login))}`, token.accessToken)
+        const membership = await getJson(
+          `https://api.github.com/orgs/${encodeURIComponent(org)}/memberships/${encodeURIComponent(String(profile.login))}`,
+          token.accessToken
+        )
         if (membership.status !== 200) return null // GITHUB_USER_NOT_IN_ORG
       }
       const email = pickEmail((await getJson('https://api.github.com/user/emails', token.accessToken)).body, false)
       if (!email) return null
       return {
-        user: { name: str(profile.name) ?? str(profile.login) ?? getDisplayName(email), email, image: str(profile.avatar_url), emailVerified: true },
+        user: {
+          name: str(profile.name) ?? str(profile.login) ?? getDisplayName(email),
+          email,
+          image: str(profile.avatar_url),
+          emailVerified: true
+        },
         data: profile as never
       }
     }
@@ -62,7 +79,12 @@ export function gitlabOptions(settings: OauthProviderSettings) {
       const email = str(profile?.email)
       if (!profile || !email || !profile.confirmed_at) return null
       return {
-        user: { name: str(profile.name) ?? str(profile.username) ?? getDisplayName(email), email, image: str(profile.avatar_url), emailVerified: true },
+        user: {
+          name: str(profile.name) ?? str(profile.username) ?? getDisplayName(email),
+          email,
+          image: str(profile.avatar_url),
+          emailVerified: true
+        },
         data: profile as never
       }
     }

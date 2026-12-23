@@ -81,7 +81,15 @@ export function createAuth(settings: AuthSettings = envAuthSettings(bindings)) {
   }
 
   const socialProviders = {
-    ...(settings.google.enabled ? { google: { clientId: settings.google.clientId!, clientSecret: settings.google.clientSecret!, overrideUserInfoOnSignIn: settings.google.sync } } : {}),
+    ...(settings.google.enabled
+      ? {
+          google: {
+            clientId: settings.google.clientId!,
+            clientSecret: settings.google.clientSecret!,
+            overrideUserInfoOnSignIn: settings.google.sync
+          }
+        }
+      : {}),
     ...(settings.github.enabled ? { github: githubOptions(settings.github) } : {}),
     ...(settings.gitlab.enabled ? { gitlab: gitlabOptions(settings.gitlab) } : {})
   }
@@ -154,7 +162,11 @@ export function createAuth(settings: AuthSettings = envAuthSettings(bindings)) {
             const email = user.email.toLowerCase().trim()
             const instance = await loadAuthSettings(getDb(), bindings)
             if (!instance.signupEnabled) {
-              const [invite] = await getDb().select({ id: workspaceMemberInvites.id }).from(workspaceMemberInvites).where(eq(workspaceMemberInvites.email, email)).limit(1)
+              const [invite] = await getDb()
+                .select({ id: workspaceMemberInvites.id })
+                .from(workspaceMemberInvites)
+                .where(eq(workspaceMemberInvites.email, email))
+                .limit(1)
               if (!invite) denied('SIGNUP_DISABLED')
             }
             return { data: { ...user, email, name: user.name?.trim() || getDisplayName(email) } }
@@ -169,7 +181,11 @@ export function createAuth(settings: AuthSettings = envAuthSettings(bindings)) {
         create: {
           // PD-0973 `complete_login_or_signup`: deactivated accounts and bots cannot sign in by any method.
           before: async session => {
-            const [row] = await getDb().select().from(userSecurity).where(eq(userSecurity.userId, Number(session.userId))).limit(1)
+            const [row] = await getDb()
+              .select()
+              .from(userSecurity)
+              .where(eq(userSecurity.userId, Number(session.userId)))
+              .limit(1)
             if (row?.isBot) denied('BOT_USER_LOGIN_FORBIDDEN')
             if (row && !row.isActive && row.lastLogoutTime) denied('USER_ACCOUNT_DEACTIVATED')
           }
@@ -183,7 +199,11 @@ export function createAuth(settings: AuthSettings = envAuthSettings(bindings)) {
         if (ip && throttledPaths.has(ctx.path)) {
           const { limit, windowSeconds } = parseRate(bindings.AUTHENTICATION_RATE_LIMIT)
           if (!(await throttleAllows('authentication', clientIp(ctx.headers!), { limit, windowSeconds }))) {
-            throw new APIError('TOO_MANY_REQUESTS', { message: 'RATE_LIMIT_EXCEEDED', code: 'RATE_LIMIT_EXCEEDED', error_code: 5900 })
+            throw new APIError('TOO_MANY_REQUESTS', {
+              message: 'RATE_LIMIT_EXCEEDED',
+              code: 'RATE_LIMIT_EXCEEDED',
+              error_code: 5900
+            })
           }
         }
 
@@ -194,7 +214,8 @@ export function createAuth(settings: AuthSettings = envAuthSettings(bindings)) {
         }
 
         if (['/sign-in/email', '/sign-in/username', '/sign-up/email'].includes(ctx.path)) {
-          if (!(await loadAuthSettings(getDb(), bindings)).emailPasswordEnabled) denied('EMAIL_PASSWORD_AUTHENTICATION_DISABLED')
+          if (!(await loadAuthSettings(getDb(), bindings)).emailPasswordEnabled)
+            denied('EMAIL_PASSWORD_AUTHENTICATION_DISABLED')
         }
 
         if (['/sign-in/email-otp', '/email-otp/send-verification-otp'].includes(ctx.path)) {
@@ -203,8 +224,15 @@ export function createAuth(settings: AuthSettings = envAuthSettings(bindings)) {
           if (!instance.smtpConfigured) denied('SMTP_NOT_CONFIGURED')
           if (!instance.magicLinkEnabled) denied('MAGIC_LINK_LOGIN_DISABLED')
           const body = ctx.body as { email?: unknown; type?: unknown } | undefined
-          if (ctx.path.endsWith('send-verification-otp') && body?.type === 'sign-in' && typeof body.email === 'string') {
-            const issued = await incrementCounter(`magic_${body.email.toLowerCase().trim()}:issued`, MAGIC_CODE_TTL_SECONDS)
+          if (
+            ctx.path.endsWith('send-verification-otp') &&
+            body?.type === 'sign-in' &&
+            typeof body.email === 'string'
+          ) {
+            const issued = await incrementCounter(
+              `magic_${body.email.toLowerCase().trim()}:issued`,
+              MAGIC_CODE_TTL_SECONDS
+            )
             if (issued > MAGIC_MAX_CODES_PER_WINDOW) denied('EMAIL_CODE_ATTEMPT_EXHAUSTED_SIGN_IN')
           }
         }
@@ -236,9 +264,21 @@ export function createAuth(settings: AuthSettings = envAuthSettings(bindings)) {
         const db = getDb()
         try {
           // PD-0970 `save_user_data` + `user_login`: record the login; a user without a password account is "auto-set".
-          const [credential] = await db.select({ id: account.id }).from(account).where(and(eq(account.userId, id.data), eq(account.providerId, 'credential'))).limit(1)
-          const medium = ctx.path.includes('email-otp') ? 'magic-code' : ctx.path.includes('callback') ? (ctx.params?.id ?? 'oauth') : 'email'
-          await recordLogin(id.data, { medium, ip: ctx.headers ? clientIp(ctx.headers) : undefined, userAgent: ctx.headers?.get('user-agent') })
+          const [credential] = await db
+            .select({ id: account.id })
+            .from(account)
+            .where(and(eq(account.userId, id.data), eq(account.providerId, 'credential')))
+            .limit(1)
+          const medium = ctx.path.includes('email-otp')
+            ? 'magic-code'
+            : ctx.path.includes('callback')
+              ? (ctx.params?.id ?? 'oauth')
+              : 'email'
+          await recordLogin(id.data, {
+            medium,
+            ip: ctx.headers ? clientIp(ctx.headers) : undefined,
+            userAgent: ctx.headers?.get('user-agent')
+          })
           await db.update(userSecurity).set({ isPasswordAutoset: !credential }).where(eq(userSecurity.userId, id.data))
           // PD-1032 `post_user_auth_workflow`.
           await postUserAuthWorkflow(id.data, db)

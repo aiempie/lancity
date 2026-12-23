@@ -8,7 +8,9 @@ type InstanceRow = typeof instances.$inferSelect
  * PD-1530 `InstanceConfigurationSerializer.to_representation`. Upstream returns decrypted secrets to the admin; Lancity
  * never sends a stored secret back to a client, so an encrypted value is reported only as `is_set`.
  */
-export function toInstanceConfigurationResponse(row: Pick<ConfigurationRow, 'key' | 'category' | 'value' | 'isEncrypted'>) {
+export function toInstanceConfigurationResponse(
+  row: Pick<ConfigurationRow, 'key' | 'category' | 'value' | 'isEncrypted'>
+) {
   return {
     key: row.key,
     category: row.category,

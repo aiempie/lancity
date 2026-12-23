@@ -118,8 +118,10 @@ export function HistoryList({
     let live = true
     void listIssueHistoryAction(scope, issueId).then(result => {
       if (!live) return
-      if (result.ok) { setVersions(result.data.versions); setParents(result.data.parents) }
-      else setError(getErrorMessage(te, result.error))
+      if (result.ok) {
+        setVersions(result.data.versions)
+        setParents(result.data.parents)
+      } else setError(getErrorMessage(te, result.error))
     })
     return () => {
       live = false

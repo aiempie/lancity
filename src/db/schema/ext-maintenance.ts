@@ -38,7 +38,9 @@ export const cascadeNodes = sqliteTable(
   'cascade_nodes',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    jobId: integer('job_id').notNull().references(() => cascadeJobs.id, { onDelete: 'cascade' }),
+    jobId: integer('job_id')
+      .notNull()
+      .references(() => cascadeJobs.id, { onDelete: 'cascade' }),
     tableName: text('table_name').notNull(),
     rowId: integer('row_id').notNull(),
     processed: integer('processed', { mode: 'boolean' }).notNull().default(false)

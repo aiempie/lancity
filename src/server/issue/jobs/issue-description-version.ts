@@ -63,7 +63,8 @@ export async function issueDescriptionVersionTask(env: InfraEnv, raw: unknown, j
   // The issue no longer exists: nothing to record.
   if (!issue) return
   // The description did not change.
-  if ((current?.description_html ?? null) === (snapshot?.descriptionHtml ?? issue.descriptionHtml) && !isCreating) return
+  if ((current?.description_html ?? null) === (snapshot?.descriptionHtml ?? issue.descriptionHtml) && !isCreating)
+    return
   const [latest] = await db
     .select()
     .from(issueDescriptionVersions)
@@ -72,19 +73,38 @@ export async function issueDescriptionVersionTask(env: InfraEnv, raw: unknown, j
     .limit(1)
   if (snapshot) {
     const binary = snapshot.descriptionBinaryHex ? Buffer.from(snapshot.descriptionBinaryHex, 'hex') : null
-    const fields = { descriptionHtml: snapshot.descriptionHtml, descriptionStripped: snapshot.descriptionStripped,
-      descriptionJson: snapshot.descriptionJson as typeof issue.descriptionJson, descriptionBinary: binary }
+    const fields = {
+      descriptionHtml: snapshot.descriptionHtml,
+      descriptionStripped: snapshot.descriptionStripped,
+      descriptionJson: snapshot.descriptionJson as typeof issue.descriptionJson,
+      descriptionBinary: binary
+    }
     const claimKey = jobId ? `issue.description_version.update:${jobId}` : null
     const claim = claimKey ? await checkJobClaim(db, claimKey) : { done: false, available: false }
     if (claim.done) return
-    const write = latest && shouldUpdateExistingVersion(latest, userId)
-      ? db.update(issueDescriptionVersions).set({ ...fields, lastSavedAt: new Date() }).where(eq(issueDescriptionVersions.id, latest.id))
-      : db.insert(issueDescriptionVersions).values({ ...fields, issueId, projectId: issue.projectId,
-          workspaceId: issue.workspaceId, ownedById: userId, createdById: userId, updatedById: userId, lastSavedAt: new Date() })
+    const write =
+      latest && shouldUpdateExistingVersion(latest, userId)
+        ? db
+            .update(issueDescriptionVersions)
+            .set({ ...fields, lastSavedAt: new Date() })
+            .where(eq(issueDescriptionVersions.id, latest.id))
+        : db.insert(issueDescriptionVersions).values({
+            ...fields,
+            issueId,
+            projectId: issue.projectId,
+            workspaceId: issue.workspaceId,
+            ownedById: userId,
+            createdById: userId,
+            updatedById: userId,
+            lastSavedAt: new Date()
+          })
     if (!claimKey || !claim.available) await write
     else {
-      try { await db.batch([write, jobClaimStatement(db, claimKey, jobId)]) }
-      catch (error) { if (!isClaimConflict(error)) throw error }
+      try {
+        await db.batch([write, jobClaimStatement(db, claimKey, jobId)])
+      } catch (error) {
+        if (!isClaimConflict(error)) throw error
+      }
     }
   } else if (latest && shouldUpdateExistingVersion(latest, userId)) await updateExistingVersion(db, latest.id, issue)
   else await logIssueDescriptionVersion(db, issueId, userId)

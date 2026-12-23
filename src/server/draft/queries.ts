@@ -38,8 +38,7 @@ function idList(query: Query, key: string): number[] {
     .map(Number)
     .slice(0, MAX_IDS)
 }
-const inList = (values: (string | number)[]) =>
-  sql`select value from json_each(${JSON.stringify(values)})`
+const inList = (values: (string | number)[]) => sql`select value from json_each(${JSON.stringify(values)})`
 
 /**
  * The subset of upstream `issue_filters` that applies to a `DraftIssue`: priority, state, state group, labels,

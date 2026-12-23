@@ -137,5 +137,11 @@ export function publicMemberStatement(db: LancityDb, actor: Actor, board: Public
 
 /** Write the legacy asynchronous activity payload immediately after its mutation. */
 export function publicActivityStatement(db: LancityDb, key: string, job: IssueActivityJob, payload?: SQL) {
-  return outboxStatement(db, key, 'issue.activity', payload ?? { epoch: Math.floor(Date.now() / 1000), ...job }, sql`changes() = 1`)
+  return outboxStatement(
+    db,
+    key,
+    'issue.activity',
+    payload ?? { epoch: Math.floor(Date.now() / 1000), ...job },
+    sql`changes() = 1`
+  )
 }

@@ -71,7 +71,13 @@ export async function createProjectAndMember(db: LancityDb, workspace: typeof wo
   const members = await db
     .select({ memberId: workspaceMembers.memberId, role: workspaceMembers.role })
     .from(workspaceMembers)
-    .where(and(eq(workspaceMembers.workspaceId, workspace.id), eq(workspaceMembers.isActive, true), isNull(workspaceMembers.deletedAt)))
+    .where(
+      and(
+        eq(workspaceMembers.workspaceId, workspace.id),
+        eq(workspaceMembers.isActive, true),
+        isNull(workspaceMembers.deletedAt)
+      )
+    )
   for (const seed of seeds) {
     const { id, description, network, cover_image, logo_props } = seed as Json
     const input = createProjectSchema.parse({
@@ -89,10 +95,19 @@ export async function createProjectAndMember(db: LancityDb, workspace: typeof wo
       ...members.map(m =>
         db
           .insert(projectMembers)
-          .values({ projectId: project.id, workspaceId: workspace.id, memberId: m.memberId, role: m.role, ...memberDefaults(), createdById: workspace.ownerId })
+          .values({
+            projectId: project.id,
+            workspaceId: workspace.id,
+            memberId: m.memberId,
+            role: m.role,
+            ...memberDefaults(),
+            createdById: workspace.ownerId
+          })
           .onConflictDoNothing()
       ),
-      ...members.map(m => userPropertyInsert(db, { projectId: project.id, userId: m.memberId, actorId: workspace.ownerId }))
+      ...members.map(m =>
+        userPropertyInsert(db, { projectId: project.id, userId: m.memberId, actorId: workspace.ownerId })
+      )
     ])
     await db
       .update(projectUserProperties)
@@ -130,7 +145,13 @@ export async function createProjectStates(db: LancityDb, ctx: Ctx, projectMap: I
     }
     const [row] = await db
       .insert(states)
-      .values({ ...values, slug: values.name.toLowerCase().replaceAll(' ', '-'), projectId, workspaceId: ctx.workspaceId, createdById: ctx.actorId })
+      .values({
+        ...values,
+        slug: values.name.toLowerCase().replaceAll(' ', '-'),
+        projectId,
+        workspaceId: ctx.workspaceId,
+        createdById: ctx.actorId
+      })
       .returning({ id: states.id })
     map.set(Number(seed.id), row.id)
   }
@@ -241,9 +262,13 @@ export async function createProjectIssues(
     counters.set(projectId, sequence)
     const issueId = sql<number>`(select id from issues where project_id = ${projectId} and sequence_id = ${sequence})`
     const base = { projectId, workspaceId: ctx.workspaceId, createdById: ctx.actorId }
-    const labelIds = ((seed.labels as number[] | undefined) ?? []).map(id => maps.labels.get(id)).filter((id): id is number => !!id)
+    const labelIds = ((seed.labels as number[] | undefined) ?? [])
+      .map(id => maps.labels.get(id))
+      .filter((id): id is number => !!id)
     const cycleId = seed.cycle_id ? maps.cycles.get(Number(seed.cycle_id)) : undefined
-    const moduleIds = ((seed.module_ids as number[] | undefined) ?? []).map(id => maps.modules.get(id)).filter((id): id is number => !!id)
+    const moduleIds = ((seed.module_ids as number[] | undefined) ?? [])
+      .map(id => maps.modules.get(id))
+      .filter((id): id is number => !!id)
     await db.batch([
       db.insert(issues).values({
         ...base,
@@ -267,9 +292,13 @@ export async function createProjectIssues(
         actorId: ctx.actorId,
         epoch: ctx.now / 1000
       }),
-      ...labelIds.map(labelId => db.insert(issueLabels).values({ ...base, issueId: issueId as unknown as number, labelId })),
+      ...labelIds.map(labelId =>
+        db.insert(issueLabels).values({ ...base, issueId: issueId as unknown as number, labelId })
+      ),
       ...(cycleId ? [db.insert(cycleIssues).values({ ...base, issueId: issueId as unknown as number, cycleId })] : []),
-      ...moduleIds.map(moduleId => db.insert(moduleIssues).values({ ...base, issueId: issueId as unknown as number, moduleId }))
+      ...moduleIds.map(moduleId =>
+        db.insert(moduleIssues).values({ ...base, issueId: issueId as unknown as number, moduleId })
+      )
     ] as unknown as Parameters<typeof db.batch>[0])
     created++
   }
@@ -304,9 +333,13 @@ export async function createPages(db: LancityDb, ctx: Ctx, projectMap: Ids): Pro
     created++
     const projectId = projectMap.get(Number(seed.project_id))
     if (projectId && seed.type === 'PROJECT')
-      await db
-        .insert(projectPages)
-        .values({ workspaceId: ctx.workspaceId, projectId, pageId: page.id, createdById: ctx.actorId, updatedById: ctx.actorId })
+      await db.insert(projectPages).values({
+        workspaceId: ctx.workspaceId,
+        projectId,
+        pageId: page.id,
+        createdById: ctx.actorId,
+        updatedById: ctx.actorId
+      })
   }
   return created
 }
@@ -345,10 +378,18 @@ export type WorkspaceSeedResult = { projectIds: number[]; issues: number; pages:
  * duplicate the data. A failure after the project exists leaves a partial seed that a rerun skips; the error is
  * thrown so the failure is visible in the logs and in `maintenance_runs`.
  */
-export async function workspaceSeed(db: LancityDb, workspaceId: number, now = Date.now()): Promise<WorkspaceSeedResult> {
+export async function workspaceSeed(
+  db: LancityDb,
+  workspaceId: number,
+  now = Date.now()
+): Promise<WorkspaceSeedResult> {
   const [workspace] = await db.select().from(workspaces).where(eq(workspaces.id, workspaceId))
   if (!workspace || workspace.deletedAt) return null
-  const [existing] = await db.select({ id: projects.id }).from(projects).where(eq(projects.workspaceId, workspaceId)).limit(1)
+  const [existing] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.workspaceId, workspaceId))
+    .limit(1)
   if (existing) return null
   const ctx: Ctx = { workspaceId, actorId: workspace.ownerId, now }
   const projectMap = await createProjectAndMember(db, workspace)

@@ -66,10 +66,15 @@ export const messages = {
   update: (name: string, update: Uint8Array) => frame(name, MessageType.Sync, e => syncProtocol.writeUpdate(e, update)),
   awareness: (name: string, awareness: awarenessProtocol.Awareness, clients?: number[]) =>
     frame(name, MessageType.Awareness, e =>
-      encoding.writeVarUint8Array(e, awarenessProtocol.encodeAwarenessUpdate(awareness, clients ?? [...awareness.getStates().keys()]))
+      encoding.writeVarUint8Array(
+        e,
+        awarenessProtocol.encodeAwarenessUpdate(awareness, clients ?? [...awareness.getStates().keys()])
+      )
     ),
-  stateless: (name: string, payload: string) => frame(name, MessageType.Stateless, e => encoding.writeVarString(e, payload)),
-  syncStatus: (name: string, saved: boolean) => frame(name, MessageType.SyncStatus, e => encoding.writeVarUint(e, saved ? 1 : 0)),
+  stateless: (name: string, payload: string) =>
+    frame(name, MessageType.Stateless, e => encoding.writeVarString(e, payload)),
+  syncStatus: (name: string, saved: boolean) =>
+    frame(name, MessageType.SyncStatus, e => encoding.writeVarUint(e, saved ? 1 : 0)),
   close: (name: string, reason: string) => frame(name, MessageType.CLOSE, e => encoding.writeVarString(e, reason))
 }
 
@@ -130,7 +135,8 @@ export class CollaborationDocument {
     // The outdated-state timer would keep a hibernating Durable Object awake; states are removed on disconnect instead.
     clearInterval((this.awareness as unknown as { _checkInterval: ReturnType<typeof setInterval> })._checkInterval)
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
-      for (const connection of this.connections) if (connection !== origin) connection.send(messages.update(this.name, update))
+      for (const connection of this.connections)
+        if (connection !== origin) connection.send(messages.update(this.name, update))
       this.hooks.onUpdate?.(update, origin)
     })
     this.awareness.on(

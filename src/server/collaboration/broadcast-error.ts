@@ -1,4 +1,8 @@
-import { broadcastMessageToPage, createRealtimeEvent, type LiveInstance } from '@/server/collaboration/broadcast-message'
+import {
+  broadcastMessageToPage,
+  createRealtimeEvent,
+  type LiveInstance
+} from '@/server/collaboration/broadcast-message'
 import { liveLog } from '@/server/collaboration/logger'
 
 export type BroadcastErrorCode = 'content_too_large' | 'page_locked' | 'page_archived'
@@ -19,7 +23,13 @@ export async function broadcastError(
       action: 'error',
       page_id: pageId,
       descendants_ids: [],
-      data: { error_message: errorMessage, error_type: errorType, error_code: errorCode, should_disconnect: shouldDisconnect, user_id: userId },
+      data: {
+        error_message: errorMessage,
+        error_type: errorType,
+        error_code: errorCode,
+        should_disconnect: shouldDisconnect,
+        user_id: userId
+      },
       workspace_slug: context.workspaceSlug || '',
       user_id: userId
     })

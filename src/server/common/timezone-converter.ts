@@ -79,8 +79,16 @@ type DateLike = Date | string | number | null | undefined
  * Accepts one record or a list and returns copies (the Python version mutates in place).
  */
 export function userTimezoneConverter<T extends Record<string, unknown>>(rows: T, fields: string[], timeZone: string): T
-export function userTimezoneConverter<T extends Record<string, unknown>>(rows: Iterable<T>, fields: string[], timeZone: string): T[]
-export function userTimezoneConverter<T extends Record<string, unknown>>(rows: T | Iterable<T>, fields: string[], timeZone: string) {
+export function userTimezoneConverter<T extends Record<string, unknown>>(
+  rows: Iterable<T>,
+  fields: string[],
+  timeZone: string
+): T[]
+export function userTimezoneConverter<T extends Record<string, unknown>>(
+  rows: T | Iterable<T>,
+  fields: string[],
+  timeZone: string
+) {
   assertTimeZone(timeZone)
   const convert = (row: T): T => {
     const copy: Record<string, unknown> = { ...row }
@@ -92,7 +100,8 @@ export function userTimezoneConverter<T extends Record<string, unknown>>(rows: T
     }
     return copy as T
   }
-  if (Symbol.iterator in rows && typeof (rows as Iterable<T>)[Symbol.iterator] === 'function') return Array.from(rows as Iterable<T>, convert)
+  if (Symbol.iterator in rows && typeof (rows as Iterable<T>)[Symbol.iterator] === 'function')
+    return Array.from(rows as Iterable<T>, convert)
   return convert(rows as T)
 }
 
@@ -126,7 +135,11 @@ function localDateText(instant: Date, timeZone: string): string {
 }
 
 async function projectTimezone(db: LancityDb, projectId: number): Promise<string> {
-  const [project] = await db.select({ timezone: projects.timezone }).from(projects).where(eq(projects.id, projectId)).limit(1)
+  const [project] = await db
+    .select({ timezone: projects.timezone })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1)
   if (!project) throw notFoundError('Project matching query does not exist.')
   return project.timezone
 }
@@ -157,7 +170,11 @@ export async function snoozeDayStart(db: LancityDb, value: unknown, projectId: n
 }
 
 /** Upstream `convert_utc_to_project_timezone`: ISO 8601 text of `utcDatetime` in the project's timezone. */
-export async function convertUtcToProjectTimezone(db: LancityDb, utcDatetime: Date | string | number, projectId: number): Promise<string> {
+export async function convertUtcToProjectTimezone(
+  db: LancityDb,
+  utcDatetime: Date | string | number,
+  projectId: number
+): Promise<string> {
   const timeZone = await projectTimezone(db, projectId)
   if (!timeZone) throw new Error('Project timezone must be provided.')
   return formatInTimeZone(new Date(utcDatetime), timeZone)

@@ -6,11 +6,7 @@ import { parseInput } from '@/server/api/v1/validation'
 import { getIssueSearch } from '@/server/search/issue'
 import { getGlobalSearch, search, searchProjectIssues, searchWorkspaceIssues } from '@/server/search/service'
 import type { ApiEnv } from '@/types/api/schema'
-import {
-  entitySearchQuerySchema,
-  globalSearchQuerySchema,
-  issueSearchQuerySchema
-} from '@/types/reporting/view-schema'
+import { entitySearchQuerySchema, globalSearchQuerySchema, issueSearchQuerySchema } from '@/types/reporting/view-schema'
 import { reportingIdSchema, searchQuerySchema } from '@/types/reporting/schema'
 
 // Paths added for the upstream port; `/search` and `/issue-search` keep their original issue-only responses.

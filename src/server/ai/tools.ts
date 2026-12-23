@@ -245,15 +245,24 @@ export async function buildAgentTools(
         notes.push(`The ${server.name} tools are unavailable: some of its settings are not filled in.`)
         continue
       }
-      const checkAccess = owner && (async () => {
-        if (owner.scope === 'project') {
-          await requireProjectRole(db, actor, call.workspaceSlug, owner.projectId,
-            [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST])
-        } else {
-          await getWorkspace(db, actor, call.workspaceSlug,
-            owner.scope === 'user' ? EUserRole.MEMBER : EUserRole.GUEST)
-        }
-      })
+      const checkAccess =
+        owner &&
+        (async () => {
+          if (owner.scope === 'project') {
+            await requireProjectRole(db, actor, call.workspaceSlug, owner.projectId, [
+              EUserRole.ADMIN,
+              EUserRole.MEMBER,
+              EUserRole.GUEST
+            ])
+          } else {
+            await getWorkspace(
+              db,
+              actor,
+              call.workspaceSlug,
+              owner.scope === 'user' ? EUserRole.MEMBER : EUserRole.GUEST
+            )
+          }
+        })
       const client = await connectMcp(db, server, values, checkAccess ?? undefined)
       clients.push(client)
       const remote = await client.tools()
@@ -265,7 +274,9 @@ export async function buildAgentTools(
       // Two servers with the same name (an admin's GitHub and a member's) must not overwrite each other's tools.
       const prefix = owner
         ? `custom_mcp_${server.id}_${server.connectionRevision.slice(0, 13)}`
-        : prefixes.has(base) ? `${base}_${server.id}` : base
+        : prefixes.has(base)
+          ? `${base}_${server.id}`
+          : base
       prefixes.add(prefix)
       for (const [name, item] of Object.entries(remote)) {
         if (!allowed.all && !allowed.names.includes(name)) continue
@@ -280,7 +291,10 @@ export async function buildAgentTools(
         else if (!readOnly) approval[key] = 'user-approval'
       }
     } catch (error) {
-      console.error('[ai-tools] MCP server unavailable', { serverId: server.id, error: error instanceof Error ? error.name : 'unknown' })
+      console.error('[ai-tools] MCP server unavailable', {
+        serverId: server.id,
+        error: error instanceof Error ? error.name : 'unknown'
+      })
       notes.push(`The ${server.name} tools are unavailable right now.`)
     }
   }

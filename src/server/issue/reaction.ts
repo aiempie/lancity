@@ -41,7 +41,12 @@ export function presentIssueReactions(rows: Awaited<ReturnType<typeof queryIssue
 
 /** `IssueReactionViewSet.list`. Restricted guests only see reactions on issues they created. */
 export async function listIssueReactions(
-  db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number, readContext?: IssueReadContext
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  issueId: number,
+  readContext?: IssueReadContext
 ) {
   await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true, readContext })
   return presentIssueReactions(await queryIssueReactions(db, projectId, issueId))

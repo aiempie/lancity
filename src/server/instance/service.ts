@@ -4,7 +4,12 @@ import { instances } from '@/db/schema/instance'
 import { workspaces } from '@/db/schema/workspace'
 import { getEnv } from '@/server/common/env'
 import { ServiceError } from '@/server/common/errors'
-import { getConfigurationMap, getConfigurationValue, getEmailConfiguration, isMailConfigured } from '@/server/instance/instance-value'
+import {
+  getConfigurationMap,
+  getConfigurationValue,
+  getEmailConfiguration,
+  isMailConfigured
+} from '@/server/instance/instance-value'
 import { currentInstance, requireInstanceAdmin } from '@/server/instance/permissions'
 import { toInstanceResponse } from '@/server/instance/presenters'
 import type { Actor } from '@/types/auth/schema'
@@ -52,7 +57,12 @@ export async function listInstanceWorkspaces(db: LancityDb, actor: Actor) {
 export async function workspaceCreationDisabled(db: LancityDb, env: Record<string, unknown> = getEnv()) {
   const [value] = await getConfigurationValue(
     db,
-    [{ key: 'DISABLE_WORKSPACE_CREATION', default: typeof env.DISABLE_WORKSPACE_CREATION === 'string' ? env.DISABLE_WORKSPACE_CREATION : '0' }],
+    [
+      {
+        key: 'DISABLE_WORKSPACE_CREATION',
+        default: typeof env.DISABLE_WORKSPACE_CREATION === 'string' ? env.DISABLE_WORKSPACE_CREATION : '0'
+      }
+    ],
     env
   )
   return value === '1'

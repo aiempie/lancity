@@ -38,7 +38,9 @@ function hasValue(list: string[]) {
 
 /** `exists` over a child table of `issues` on `issue_id`, optionally constrained to a column in a list. */
 function existsIn(table: string, column: string | null, ids: number[], negate = false, extra?: SQL): SQL {
-  const idMatch = column ? sql` and ${sql.raw(`x.${column}`)} in (select value from json_each(${JSON.stringify(ids)}))` : sql``
+  const idMatch = column
+    ? sql` and ${sql.raw(`x.${column}`)} in (select value from json_each(${JSON.stringify(ids)}))`
+    : sql``
   const body = sql`select 1 from ${sql.raw(table)} x where x.issue_id = ${issues.id} and x.deleted_at is null${idMatch}${extra ?? sql``}`
   return negate ? sql`not exists (${body})` : sql`exists (${body})`
 }
@@ -112,7 +114,8 @@ export function filterEstimatePoint(params: FilterParams, conds: SQL[], method: 
 }
 export function filterPriority(params: FilterParams, conds: SQL[], method: FilterMethod = 'GET') {
   const priorities = listOf(params, 'priority', method).filter(priority => PRIORITIES.includes(priority))
-  if (priorities.length) conds.push(sql`${issues.priority} in (select value from json_each(${JSON.stringify(priorities)}))`)
+  if (priorities.length)
+    conds.push(sql`${issues.priority} in (select value from json_each(${JSON.stringify(priorities)}))`)
   return conds
 }
 export function filterParent(params: FilterParams, conds: SQL[], method: FilterMethod = 'GET') {
@@ -120,7 +123,9 @@ export function filterParent(params: FilterParams, conds: SQL[], method: FilterM
   const ids = filterValidUuids(list)
   const clause = orNone(
     list.includes('None') ? sql`${issues.parentId} is null` : null,
-    hasValue(list) && ids.length ? sql`${issues.parentId} in (select value from json_each(${JSON.stringify(ids)}))` : null
+    hasValue(list) && ids.length
+      ? sql`${issues.parentId} in (select value from json_each(${JSON.stringify(ids)}))`
+      : null
   )
   if (clause) conds.push(clause)
   return conds
@@ -155,7 +160,9 @@ export function filterCreatedBy(params: FilterParams, conds: SQL[], method: Filt
   const ids = filterValidUuids(list)
   const clause = orNone(
     list.includes('None') ? sql`${issues.createdById} is null` : null,
-    hasValue(list) && ids.length ? sql`${issues.createdById} in (select value from json_each(${JSON.stringify(ids)}))` : null
+    hasValue(list) && ids.length
+      ? sql`${issues.createdById} in (select value from json_each(${JSON.stringify(ids)}))`
+      : null
   )
   if (clause) conds.push(clause)
   return conds
@@ -181,7 +188,8 @@ export function filterStartDate(params: FilterParams, conds: SQL[], method: Filt
   if (method === 'GET') {
     const queries = listOf(params, 'start_date', method)
     if (hasValue(queries)) dateFilter(conds, sql`${issues.startDate}`, queries)
-  } else if (typeof params.start_date === 'string' && params.start_date) conds.push(sql`${issues.startDate} = ${params.start_date}`)
+  } else if (typeof params.start_date === 'string' && params.start_date)
+    conds.push(sql`${issues.startDate} = ${params.start_date}`)
   return conds
 }
 export function filterTargetDate(params: FilterParams, conds: SQL[], method: FilterMethod = 'GET') {
@@ -242,7 +250,8 @@ export const filterIntakeStatus = intakeStatus('intake_status')
 export const filterInboxStatus = intakeStatus('inbox_status')
 /** Port of `filter_sub_issue_toggle` (PD-1879): `sub_issue=false` hides issues that have a parent. */
 export function filterSubIssueToggle(params: FilterParams, conds: SQL[]) {
-  if ((typeof params.sub_issue === 'string' ? params.sub_issue : 'false') === 'false') conds.push(sql`${issues.parentId} is null`)
+  if ((typeof params.sub_issue === 'string' ? params.sub_issue : 'false') === 'false')
+    conds.push(sql`${issues.parentId} is null`)
   return conds
 }
 export function filterSubscribedIssues(params: FilterParams, conds: SQL[], method: FilterMethod = 'GET') {
@@ -251,7 +260,8 @@ export function filterSubscribedIssues(params: FilterParams, conds: SQL[], metho
   return conds
 }
 export function filterStartTargetDateIssues(params: FilterParams, conds: SQL[]) {
-  if (params.start_target_date === 'true') conds.push(sql`${issues.targetDate} is not null and ${issues.startDate} is not null`)
+  if (params.start_target_date === 'true')
+    conds.push(sql`${issues.targetDate} is not null and ${issues.startDate} is not null`)
   return conds
 }
 /** Upstream filters by `logged_by` (worklogs). Lancity has no such column, so the filter is accepted and ignored (PD-1882). */
@@ -339,7 +349,10 @@ export function sanitizeOrderBy(value: string | null | undefined, allowed: Set<s
 }
 
 const rank = (column: SQL, order: string[], fallback: number) =>
-  sql`case ${column} ${sql.join(order.map((value, index) => sql`when ${value} then ${index}`), sql` `)} else ${fallback} end`
+  sql`case ${column} ${sql.join(
+    order.map((value, index) => sql`when ${value} then ${index}`),
+    sql` `
+  )} else ${fallback} end`
 const stateGroupSql = sql`(select s."group" from states s where s.id = ${issues.stateId})`
 const aggregateName = (table: string, join: string) =>
   sql`(select min(x.name) from ${sql.raw(table)} link join ${sql.raw(join)} x where link.issue_id = ${issues.id} and link.deleted_at is null)`
@@ -385,22 +398,38 @@ export function orderIssueQueryset(orderByParam: string | null | undefined = '-c
 type GroupSpec = { join: string | null; expr: SQL; multi: boolean; field?: 'label_ids' | 'assignee_ids' | 'module_ids' }
 /** Group expressions of `issue_queryset_grouper` (PD-1839). Multi-valued groups join their link table as `alias`. */
 export function groupSpec(field: string, alias: string, publicBoard = false): GroupSpec {
-  if (!ISSUE_GROUP_BY_ALLOWLIST.has(field)) throw new ServiceError(400, 'INVALID_GROUP_BY', `Invalid group_by field: ${field}`)
+  if (!ISSUE_GROUP_BY_ALLOWLIST.has(field))
+    throw new ServiceError(400, 'INVALID_GROUP_BY', `Invalid group_by field: ${field}`)
   const col = (name: string) => sql.raw(`${alias}.${name}`)
   switch (field) {
     case 'labels__id': {
       const scope = publicBoard
         ? ` and exists (select 1 from labels ${alias}l where ${alias}l.id = ${alias}.label_id and ${alias}l.project_id = issues.project_id and ${alias}l.workspace_id = issues.workspace_id and ${alias}l.deleted_at is null)`
         : ''
-      return { join: `left join issue_labels ${alias} on ${alias}.issue_id = issues.id and ${alias}.deleted_at is null${scope}`, expr: sql`${col('label_id')}`, multi: true, field: 'label_ids' }
+      return {
+        join: `left join issue_labels ${alias} on ${alias}.issue_id = issues.id and ${alias}.deleted_at is null${scope}`,
+        expr: sql`${col('label_id')}`,
+        multi: true,
+        field: 'label_ids'
+      }
     }
     case 'assignees__id':
-      return { join: `left join issue_assignees ${alias} on ${alias}.issue_id = issues.id and ${alias}.deleted_at is null and exists (select 1 from project_members ${alias}pm where ${alias}pm.member_id = ${alias}.assignee_id and ${alias}pm.project_id = issues.project_id and ${alias}pm.is_active = 1 and ${alias}pm.deleted_at is null)`, expr: sql`${col('assignee_id')}`, multi: true, field: 'assignee_ids' }
+      return {
+        join: `left join issue_assignees ${alias} on ${alias}.issue_id = issues.id and ${alias}.deleted_at is null and exists (select 1 from project_members ${alias}pm where ${alias}pm.member_id = ${alias}.assignee_id and ${alias}pm.project_id = issues.project_id and ${alias}pm.is_active = 1 and ${alias}pm.deleted_at is null)`,
+        expr: sql`${col('assignee_id')}`,
+        multi: true,
+        field: 'assignee_ids'
+      }
     case 'issue_module__module_id': {
       const scope = publicBoard
         ? ` and exists (select 1 from modules ${alias}m where ${alias}m.id = ${alias}.module_id and ${alias}m.project_id = issues.project_id and ${alias}m.workspace_id = issues.workspace_id and ${alias}m.deleted_at is null and ${alias}m.archived_at is null)`
         : ''
-      return { join: `left join module_issues ${alias} on ${alias}.issue_id = issues.id and ${alias}.deleted_at is null${scope}`, expr: sql`${col('module_id')}`, multi: true, field: 'module_ids' }
+      return {
+        join: `left join module_issues ${alias} on ${alias}.issue_id = issues.id and ${alias}.deleted_at is null${scope}`,
+        expr: sql`${col('module_id')}`,
+        multi: true,
+        field: 'module_ids'
+      }
     }
     case 'state_id':
       return { join: null, expr: sql`${issues.stateId}`, multi: false }
@@ -409,7 +438,11 @@ export function groupSpec(field: string, alias: string, publicBoard = false): Gr
     case 'priority':
       return { join: null, expr: sql`${issues.priority}`, multi: false }
     case 'cycle_id':
-      return { join: null, expr: sql`(select ci.cycle_id from cycle_issues ci where ci.issue_id = ${issues.id} and ci.deleted_at is null limit 1)`, multi: false }
+      return {
+        join: null,
+        expr: sql`(select ci.cycle_id from cycle_issues ci where ci.issue_id = ${issues.id} and ci.deleted_at is null limit 1)`,
+        multi: false
+      }
     case 'project_id':
       return { join: null, expr: sql`${issues.projectId}`, multi: false }
     case 'created_by':
@@ -459,7 +492,8 @@ export function issueOnResults(rows: Record<string, unknown>[]) {
     for (const [key, value] of Object.entries(row)) {
       if (key.startsWith('__')) continue
       if (JSON_FIELDS.has(key)) out[toCamel(key)] = typeof value === 'string' ? JSON.parse(value) : (value ?? [])
-      else if (TIMESTAMP_FIELDS.has(key)) out[toCamel(key)] = typeof value === 'number' ? new Date(value).toISOString() : value
+      else if (TIMESTAMP_FIELDS.has(key))
+        out[toCamel(key)] = typeof value === 'number' ? new Date(value).toISOString() : value
       else if (key === 'is_draft') out.isDraft = Boolean(value)
       else out[toCamel(key)] = value
     }
@@ -493,17 +527,36 @@ export async function issueGroupValues(
   const column = async (query: SQL) => (await db.all<{ v: unknown }>(query)).map(row => String(row.v))
   switch (field) {
     case 'state_id':
-      return column(sql`select id as v from states where is_triage = 0 and deleted_at is null and project_id ${projectFilter} order by sequence, id`)
+      return column(
+        sql`select id as v from states where is_triage = 0 and deleted_at is null and project_id ${projectFilter} order by sequence, id`
+      )
     case 'labels__id':
-      return [...(await column(sql`select id as v from labels where deleted_at is null and project_id ${projectFilter} order by sort_order, id`)), NONE]
+      return [
+        ...(await column(
+          sql`select id as v from labels where deleted_at is null and project_id ${projectFilter} order by sort_order, id`
+        )),
+        NONE
+      ]
     case 'assignees__id':
       return projectId !== null
-        ? column(sql`select member_id as v from project_members where project_id = ${projectId} and is_active = 1 and deleted_at is null`)
-        : column(sql`select wm.member_id as v from workspace_members wm join workspaces w on w.id = wm.workspace_id where w.slug = ${slug} and wm.is_active = 1 and wm.deleted_at is null`)
+        ? column(
+            sql`select member_id as v from project_members where project_id = ${projectId} and is_active = 1 and deleted_at is null`
+          )
+        : column(
+            sql`select wm.member_id as v from workspace_members wm join workspaces w on w.id = wm.workspace_id where w.slug = ${slug} and wm.is_active = 1 and wm.deleted_at is null`
+          )
     case 'issue_module__module_id':
-      return [...(await column(sql`select id as v from modules where deleted_at is null and project_id ${projectFilter} ${publicBoard ? sql`and archived_at is null` : sql``}`)), NONE]
+      return [
+        ...(await column(
+          sql`select id as v from modules where deleted_at is null and project_id ${projectFilter} ${publicBoard ? sql`and archived_at is null` : sql``}`
+        )),
+        NONE
+      ]
     case 'cycle_id':
-      return [...(await column(sql`select id as v from cycles where deleted_at is null and project_id ${projectFilter}`)), NONE]
+      return [
+        ...(await column(sql`select id as v from cycles where deleted_at is null and project_id ${projectFilter}`)),
+        NONE
+      ]
     case 'project_id':
       return column(sql`select id as v from projects where deleted_at is null and id ${projectFilter}`)
     case 'priority':
@@ -514,7 +567,9 @@ export async function issueGroupValues(
     case 'start_date':
     case 'created_by': {
       const expression = field === 'created_by' ? sql.raw('issues.created_by_id') : sql.raw(`issues.${field}`)
-      return column(sql`select distinct ${expression} as v from issues where ${baseWhere} and ${expression} is not null`)
+      return column(
+        sql`select distinct ${expression} as v from issues where ${baseWhere} and ${expression} is not null`
+      )
     }
     default:
       return []
@@ -530,8 +585,13 @@ export async function issueGroupValues(
 export function searchIssues(query: string): SQL {
   const terms: SQL[] = [
     containsFolded(sql`${issues.name}`, query, searchValue('issues', 'name', sql`${issues.id}`)),
-    containsFolded(sql`(select p.identifier from projects p where p.id = ${issues.projectId})`, query, searchValue('projects', 'identifier', sql`${issues.projectId}`))
+    containsFolded(
+      sql`(select p.identifier from projects p where p.id = ${issues.projectId})`,
+      query,
+      searchValue('projects', 'identifier', sql`${issues.projectId}`)
+    )
   ]
-  if (query.length <= 20) for (const match of query.match(/\b\d+\b/g) ?? []) terms.push(sql`${issues.sequenceId} = ${Number(match)}`)
+  if (query.length <= 20)
+    for (const match of query.match(/\b\d+\b/g) ?? []) terms.push(sql`${issues.sequenceId} = ${Number(match)}`)
   return sql`(${sql.join(terms, sql` or `)})`
 }

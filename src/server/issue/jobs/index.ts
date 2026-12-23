@@ -20,12 +20,15 @@ import { crawlWorkItemLinkTitle } from '@/server/issue/jobs/work-item-link'
  */
 export function register(): void {
   registerOutbox()
-  registerJobHandler(ISSUE_JOB.activity, async (payload, env, meta) => void (await issueActivity(env, payload, meta?.jobId)))
+  registerJobHandler(
+    ISSUE_JOB.activity,
+    async (payload, env, meta) => void (await issueActivity(env, payload, meta?.jobId))
+  )
   registerJobHandler(ISSUE_JOB.version, (payload, env, meta) =>
     withJobClaim(env, ISSUE_JOB.version, meta?.jobId, () => issueTask(env, payload))
   )
   registerJobHandler(ISSUE_JOB.descriptionVersion, (payload, env, meta) =>
-    (payload && typeof payload === 'object' && 'snapshot' in payload)
+    payload && typeof payload === 'object' && 'snapshot' in payload
       ? issueDescriptionVersionTask(env, payload, meta?.jobId)
       : withJobClaim(env, ISSUE_JOB.descriptionVersion, meta?.jobId, () => issueDescriptionVersionTask(env, payload))
   )
@@ -36,10 +39,14 @@ export function register(): void {
     withJobClaim(env, ISSUE_JOB.versionSchedule, meta?.jobId, () => scheduleIssueVersion(env, payload, meta?.jobId))
   )
   registerJobHandler(ISSUE_JOB.descriptionVersionSync, (payload, env, meta) =>
-    withJobClaim(env, ISSUE_JOB.descriptionVersionSync, meta?.jobId, () => syncIssueDescriptionVersion(env, payload, meta?.jobId))
+    withJobClaim(env, ISSUE_JOB.descriptionVersionSync, meta?.jobId, () =>
+      syncIssueDescriptionVersion(env, payload, meta?.jobId)
+    )
   )
   registerJobHandler(ISSUE_JOB.descriptionVersionSchedule, (payload, env, meta) =>
-    withJobClaim(env, ISSUE_JOB.descriptionVersionSchedule, meta?.jobId, () => scheduleIssueDescriptionVersion(env, payload, meta?.jobId))
+    withJobClaim(env, ISSUE_JOB.descriptionVersionSchedule, meta?.jobId, () =>
+      scheduleIssueDescriptionVersion(env, payload, meta?.jobId)
+    )
   )
   registerJobHandler(ISSUE_JOB.linkCrawl, (payload, env) => crawlWorkItemLinkTitle(env, payload))
   registerJobHandler(ISSUE_JOB.subscribersBulk, (payload, env) => bulkSubscribeIssue(env, payload))

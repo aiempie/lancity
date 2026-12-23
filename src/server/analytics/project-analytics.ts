@@ -158,7 +158,8 @@ export async function workItemCompletionChartProjectAdvanceAnalyticsChart(ctx: A
   if (!project) return { data: [], schema: {} }
   const created = new Date(Number(project.created_at))
   const period: [Date, Date] = ctx.filters.chartPeriodRange ?? [
-    new Date(Date.UTC(created.getUTCFullYear(), created.getUTCMonth(), 1)), ctx.now
+    new Date(Date.UTC(created.getUTCFullYear(), created.getUTCMonth(), 1)),
+    ctx.now
   ]
   const stats = await monthlyIssueStats(ctx.db, projectIssuesWhere(ctx.scope, target), period)
   return { data: monthlyChartData(stats, ...period), schema: COMPLETION_SCHEMA }
@@ -172,7 +173,11 @@ export async function getProjectAdvanceAnalyticsChart(
   projectId: number,
   query: AdvanceAnalyticsQuery
 ) {
-  const permission = await requireProjectRole(db, actor, slug, projectId, [EUserRole.ADMIN, EUserRole.MEMBER, EUserRole.GUEST])
+  const permission = await requireProjectRole(db, actor, slug, projectId, [
+    EUserRole.ADMIN,
+    EUserRole.MEMBER,
+    EUserRole.GUEST
+  ])
   const ctx = initializeWorkspaceProjectAdvanceAnalyticsBase(db, actor, slug, permission.workspaceId, 'chart', query)
   const target: ProjectTarget = { projectId, cycleId: query.cycle_id, moduleId: query.module_id }
   const type = query.type ?? 'projects'

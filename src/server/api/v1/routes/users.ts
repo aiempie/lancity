@@ -6,7 +6,13 @@ import { authenticate } from '@/server/api/v1/middleware'
 import { ServiceError } from '@/server/common/errors'
 import { readJson } from '@/server/api/v1/validation'
 import { clientIp } from '@/server/identity/throttle'
-import { deactivateUser, deleteAccount, generateEmailVerificationCodeUser, getUserActivity, updateEmailUser } from '@/server/identity/account'
+import {
+  deactivateUser,
+  deleteAccount,
+  generateEmailVerificationCodeUser,
+  getUserActivity,
+  updateEmailUser
+} from '@/server/identity/account'
 import {
   getAccount,
   getAccounts,
@@ -61,7 +67,9 @@ usersRoutes.patch(apiV1Routes.currentUserTour, authenticate, async c =>
   c.json(await updateUserTourCompleted(c.get('actor'), (await readJson(c, tourCompletedSchema)).is_tour_completed))
 )
 usersRoutes.get(apiV1Routes.currentUserAccounts, authenticate, async c => c.json(await getAccounts(c.get('actor'))))
-usersRoutes.get(currentUserAccount, authenticate, async c => c.json(await getAccount(c.get('actor'), parseId(c.req.param('accountId')))))
+usersRoutes.get(currentUserAccount, authenticate, async c =>
+  c.json(await getAccount(c.get('actor'), parseId(c.req.param('accountId'))))
+)
 usersRoutes.delete(currentUserAccount, authenticate, async c => {
   await deleteAccount(c.get('actor'), parseId(c.req.param('accountId')))
   return c.body(null, 204)
@@ -71,9 +79,15 @@ usersRoutes.delete(apiV1Routes.currentUser, authenticate, async c => {
   return c.body(null, 204)
 })
 usersRoutes.post(currentUserEmailCode, authenticate, async c =>
-  c.json(await generateEmailVerificationCodeUser(c.get('actor'), await readJson(c, z.object({ email: z.string() }).strict())))
+  c.json(
+    await generateEmailVerificationCodeUser(c.get('actor'), await readJson(c, z.object({ email: z.string() }).strict()))
+  )
 )
 usersRoutes.patch(currentUserEmail, authenticate, async c =>
-  c.json(await updateEmailUser(c.get('actor'), await readJson(c, z.object({ email: z.string(), code: z.string() }).strict())))
+  c.json(
+    await updateEmailUser(c.get('actor'), await readJson(c, z.object({ email: z.string(), code: z.string() }).strict()))
+  )
 )
-usersRoutes.get(currentUserActivities, authenticate, async c => c.json(await getUserActivity(c.get('actor'), c.req.query())))
+usersRoutes.get(currentUserActivities, authenticate, async c =>
+  c.json(await getUserActivity(c.get('actor'), c.req.query()))
+)

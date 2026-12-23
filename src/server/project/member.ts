@@ -25,7 +25,11 @@ import type { ProjectRole, UpdateProjectMemberInput } from '@/types/project/sche
 const PERSONAL_MEMBER_FIELDS = ['preferences', 'viewProps', 'defaultProps'] as const
 
 /** PD-0768 `_without_personal_fields`. */
-export function withoutPersonalFields<T extends Record<string, unknown>>(data: T, ownerId: number | null, actor: Actor) {
+export function withoutPersonalFields<T extends Record<string, unknown>>(
+  data: T,
+  ownerId: number | null,
+  actor: Actor
+) {
   type Personal = (typeof PERSONAL_MEMBER_FIELDS)[number] & keyof T
   type Result = Omit<T, Personal> & Partial<Pick<T, Personal>>
   if (ownerId === actor.userId) return data as Result
@@ -52,8 +56,12 @@ async function workspaceRoles(db: LancityDb, workspaceId: number, memberIds: num
 
 /** A project role cannot fall below an admin's workspace role nor exceed a guest's (PD-0033, PD-0034, PD-0770). */
 function assertRoleMatchesWorkspace(workspaceRole: number | undefined, role: number) {
-  if (workspaceRole === undefined) throw new ServiceError(400, 'NOT_WORKSPACE_MEMBER', 'User is not an active workspace member')
-  if ((workspaceRole === EUserRole.GUEST && role !== EUserRole.GUEST) || (workspaceRole === EUserRole.ADMIN && role !== EUserRole.ADMIN))
+  if (workspaceRole === undefined)
+    throw new ServiceError(400, 'NOT_WORKSPACE_MEMBER', 'User is not an active workspace member')
+  if (
+    (workspaceRole === EUserRole.GUEST && role !== EUserRole.GUEST) ||
+    (workspaceRole === EUserRole.ADMIN && role !== EUserRole.ADMIN)
+  )
     throw new ServiceError(400, 'INVALID_MEMBER_ROLE', 'Project role conflicts with workspace role')
 }
 
@@ -134,7 +142,11 @@ export async function createProjectMember(
   if (!members.length) throw new ServiceError(400, 'MEMBERS_REQUIRED', 'At least one member is required')
   // The last role given for a user wins, as the member_roles dictionary in upstream.
   const requested = [...new Map(members.map(member => [member.memberId, member.role])).entries()]
-  const roles = await workspaceRoles(db, workspace.id, requested.map(([memberId]) => memberId))
+  const roles = await workspaceRoles(
+    db,
+    workspace.id,
+    requested.map(([memberId]) => memberId)
+  )
   for (const [memberId, role] of requested) assertRoleMatchesWorkspace(roles.get(memberId), role)
   const written = await db.batch([
     ...requested.flatMap(([memberId, role]) => [
@@ -163,13 +175,21 @@ export async function createProjectMember(
       userPropertyInsert(db, { projectId, userId: memberId, actorId: actor.userId })
     ]),
     db
-      .select({ id: projectMembers.id, memberId: projectMembers.memberId, role: projectMembers.role, email: user.email })
+      .select({
+        id: projectMembers.id,
+        memberId: projectMembers.memberId,
+        role: projectMembers.role,
+        email: user.email
+      })
       .from(projectMembers)
       .innerJoin(user, eq(user.id, projectMembers.memberId))
       .where(
         and(
           eq(projectMembers.projectId, projectId),
-          inArray(projectMembers.memberId, requested.map(([memberId]) => memberId)),
+          inArray(
+            projectMembers.memberId,
+            requested.map(([memberId]) => memberId)
+          ),
           isNull(projectMembers.deletedAt)
         )
       )
@@ -184,7 +204,12 @@ export async function createProjectMember(
     projectUrl: `${origin}/issues?${new URLSearchParams({ slug, projectId: String(projectId) })}`
   }
   await Promise.all(rows.map(row => queueProjectMail(row.email, projectAdditionEmail(addition))))
-  await queueProjectSlack(db, workspace.id, rows.map(row => row.memberId), projectAdditionSlack(addition))
+  await queueProjectSlack(
+    db,
+    workspace.id,
+    rows.map(row => row.memberId),
+    projectAdditionSlack(addition)
+  )
   return rows.map(row => ({ id: row.id, memberId: row.memberId, role: row.role }))
 }
 
@@ -258,7 +283,11 @@ export async function patchProjectMember(
   if (privileged) {
     if (own && !isWorkspaceAdmin) throw new ServiceError(400, 'CANNOT_UPDATE_SELF', 'You cannot update your own role')
     if (target.role >= requesterRole && !isWorkspaceAdmin)
-      throw new ServiceError(403, 'FORBIDDEN', 'You cannot update a member with a role equal to or higher than your own')
+      throw new ServiceError(
+        403,
+        'FORBIDDEN',
+        'You cannot update a member with a role equal to or higher than your own'
+      )
   }
   if (input.role !== undefined) {
     if (input.role >= requesterRole && !isWorkspaceAdmin)
@@ -278,18 +307,22 @@ export async function patchProjectMember(
       ...(input.sortOrder === undefined ? {} : { sortOrder: input.sortOrder }),
       updatedById: actor.userId
     })
-    .where(
-      and(
-        eq(projectMembers.id, target.id),
-        eq(projectMembers.isActive, true),
-        isNull(projectMembers.deletedAt)
-      )
-    )
+    .where(and(eq(projectMembers.id, target.id), eq(projectMembers.isActive, true), isNull(projectMembers.deletedAt)))
     .returning()
   // Upstream has no last-admin rule on this endpoint (only leave and workspace member removal guard admins).
   if (!changed) throw new ServiceError(409, 'MEMBER_CHANGED', 'Project membership changed')
   return withoutPersonalFields(
-    { id: changed.id, memberId: changed.memberId, role: changed.role, isActive: changed.isActive, comment: changed.comment, sortOrder: changed.sortOrder, viewProps: changed.viewProps, defaultProps: changed.defaultProps, preferences: changed.preferences },
+    {
+      id: changed.id,
+      memberId: changed.memberId,
+      role: changed.role,
+      isActive: changed.isActive,
+      comment: changed.comment,
+      sortOrder: changed.sortOrder,
+      viewProps: changed.viewProps,
+      defaultProps: changed.defaultProps,
+      preferences: changed.preferences
+    },
     changed.memberId,
     actor
   )
@@ -304,7 +337,11 @@ export async function deleteProjectMember(db: LancityDb, actor: Actor, slug: str
   const requesterRole = access.workspaceMembership.role === EUserRole.ADMIN ? EUserRole.ADMIN : access.membership.role
   const target = await findMemberRow(db, projectId, id)
   if (target.memberId === actor.userId)
-    throw new ServiceError(400, 'CANNOT_REMOVE_SELF', 'You cannot remove yourself from the project. Please use leave project')
+    throw new ServiceError(
+      400,
+      'CANNOT_REMOVE_SELF',
+      'You cannot remove yourself from the project. Please use leave project'
+    )
   if (requesterRole < target.role)
     throw new ServiceError(400, 'CANNOT_REMOVE_HIGHER_ROLE', 'You cannot remove a user having role higher than you')
   await deactivateMember(db, actor, projectId, target)
@@ -393,9 +430,20 @@ async function ownPreferences(db: LancityDb, actor: Actor, slug: string, project
 }
 
 /** PD-0780 `ProjectMemberPreferenceEndpoint.get`. */
-export async function getProjectMemberPreference(db: LancityDb, actor: Actor, slug: string, projectId: number, memberId: number) {
+export async function getProjectMemberPreference(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  memberId: number
+) {
   const row = await ownPreferences(db, actor, slug, projectId, memberId)
-  return { preferences: row.preferences, projectId: row.projectId, memberId: row.memberId, workspaceId: row.workspaceId }
+  return {
+    preferences: row.preferences,
+    projectId: row.projectId,
+    memberId: row.memberId,
+    workspaceId: row.workspaceId
+  }
 }
 
 /** PD-0779 `ProjectMemberPreferenceEndpoint.patch` with PD-0359: the request is merged into the stored preferences. */

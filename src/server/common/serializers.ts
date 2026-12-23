@@ -135,7 +135,9 @@ export class DynamicSerializer<T extends Record<string, unknown>> {
   /** Upstream `to_representation`. */
   async toRepresentation(instance: T): Promise<Serialized> {
     const base = await this.options.serialize(instance)
-    const shaped = this.outputFields ? Object.fromEntries(Object.entries(base).filter(([key]) => this.outputFields!.has(key))) : base
+    const shaped = this.outputFields
+      ? Object.fromEntries(Object.entries(base).filter(([key]) => this.outputFields!.has(key)))
+      : base
     return expandRelations(shaped, instance, this.expand, this.options.mapper)
   }
 

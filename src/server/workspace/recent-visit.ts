@@ -22,7 +22,11 @@ export async function listUserRecentVisits(
 
 /** Caller must have already checked membership of the workspace. */
 export async function listUserRecentVisitsForMember(
-  db: LancityDb, actor: Actor, workspaceId: number, entityName?: 'issue' | 'page' | 'project', lean = false
+  db: LancityDb,
+  actor: Actor,
+  workspaceId: number,
+  entityName?: 'issue' | 'page' | 'project',
+  lean = false
 ) {
   const rows = await db
     .select()
@@ -38,13 +42,24 @@ export async function listUserRecentVisitsForMember(
     )
     .orderBy(desc(userRecentVisits.visitedAt), desc(userRecentVisits.id))
     .limit(MAX_RECENT_VISITS)
-  const entities = await getFavoriteEntitiesBatch(db, actor.userId, rows.map(row => ({
-    entityType: row.entityName, entityIdentifier: row.entityIdentifier,
-    projectId: row.projectId, workspaceId: row.workspaceId
-  })), 'recent', lean)
+  const entities = await getFavoriteEntitiesBatch(
+    db,
+    actor.userId,
+    rows.map(row => ({
+      entityType: row.entityName,
+      entityIdentifier: row.entityIdentifier,
+      projectId: row.projectId,
+      workspaceId: row.workspaceId
+    })),
+    'recent',
+    lean
+  )
   return rows.map((row, index) => ({
-    id: row.id, entity_name: row.entityName, entity_identifier: row.entityIdentifier,
-    entity_data: entities[index], visited_at: row.visitedAt
+    id: row.id,
+    entity_name: row.entityName,
+    entity_identifier: row.entityIdentifier,
+    entity_data: entities[index],
+    visited_at: row.visitedAt
   }))
 }
 

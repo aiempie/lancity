@@ -14,5 +14,9 @@ export const querySticky = queryWorkspaceSticky
 /** `description_stripped icontains query`. Unicode case-insensitive. */
 export function stickySearch(query: string | undefined): SQL | undefined {
   if (!query) return undefined
-  return containsFolded(sql`${stickies.descriptionStripped}`, query, searchValue('stickies', 'description_stripped', sql`${stickies.id}`))
+  return containsFolded(
+    sql`${stickies.descriptionStripped}`,
+    query,
+    searchValue('stickies', 'description_stripped', sql`${stickies.id}`)
+  )
 }

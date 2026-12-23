@@ -278,8 +278,12 @@ export async function createModuleIssues(
       .map(row => row.issueId)
   )
   const created = found.filter(issueId => !already.has(issueId))
-  const outbox = moduleActivityOutbox(db, actor.userId, projectId,
-    created.map(issueId => ({ type: 'module.activity.created' as const, issueId, moduleId })))
+  const outbox = moduleActivityOutbox(
+    db,
+    actor.userId,
+    projectId,
+    created.map(issueId => ({ type: 'module.activity.created' as const, issueId, moduleId }))
+  )
   await runBatch(db, [...insertAssignments(db, scope, moduleId, created, actor.userId), ...outbox.statements])
   await publishModuleActivities(db, outbox.keys)
   return { added: created.length }
@@ -391,21 +395,35 @@ export async function removeModuleIssue(
   const outbox = moduleActivityOutbox(db, actor.userId, projectId, [
     { type: 'module.activity.deleted', issueId, moduleId, moduleName: item.name }
   ])
-  const [removed] = await db.batch([db
-    .delete(moduleIssues)
-    .where(
-      and(
-        eq(moduleIssues.moduleId, moduleId),
-        eq(moduleIssues.projectId, projectId),
-        eq(moduleIssues.issueId, issueId),
-        isNull(moduleIssues.deletedAt)
+  const [removed] = await db.batch([
+    db
+      .delete(moduleIssues)
+      .where(
+        and(
+          eq(moduleIssues.moduleId, moduleId),
+          eq(moduleIssues.projectId, projectId),
+          eq(moduleIssues.issueId, issueId),
+          isNull(moduleIssues.deletedAt)
+        )
       )
+      .returning({ id: moduleIssues.id }),
+    outboxStatement(
+      db,
+      outbox.keys[0],
+      'issue.activity',
+      {
+        type: 'module.activity.deleted',
+        issueId,
+        projectId,
+        actorId: actor.userId,
+        requestedData: { module_id: moduleId },
+        currentInstance: { module_name: item.name },
+        notification: true,
+        epoch: Math.floor(Date.now() / 1000)
+      },
+      sql`changes() = 1`
     )
-    .returning({ id: moduleIssues.id }), outboxStatement(db, outbox.keys[0], 'issue.activity', {
-      type: 'module.activity.deleted', issueId, projectId, actorId: actor.userId,
-      requestedData: { module_id: moduleId }, currentInstance: { module_name: item.name },
-      notification: true, epoch: Math.floor(Date.now() / 1000)
-    }, sql`changes() = 1`)])
+  ])
   if (!removed.length) {
     if (options.ignoreMissing) return
     throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Module issue not found')

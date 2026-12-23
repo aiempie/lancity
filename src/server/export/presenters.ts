@@ -2,7 +2,8 @@ import type { ExportRecord } from '@/server/export/formatters'
 import type { IssueExportRecord } from '@/types/reporting/export-schema'
 
 const iso = (value: Date | string | null | undefined) => (value instanceof Date ? value.toISOString() : (value ?? null))
-const issueIdentifier = (ref: { sequenceId: number; project: { identifier: string } }) => `${ref.project.identifier}-${ref.sequenceId}`
+const issueIdentifier = (ref: { sequenceId: number; project: { identifier: string } }) =>
+  `${ref.project.identifier}-${ref.sequenceId}`
 
 /** `YYYY-MM-DD HH:MM:SS` in UTC, the comment timestamp format of `get_comments`. */
 function commentTimestamp(value: Date | null): string {
@@ -26,7 +27,8 @@ export const getModulesIssueExport = (i: IssueExportRecord) => i.modules.map(m =
 /** PD-2016 `get_estimate`. */
 export const getEstimateIssueExport = (i: IssueExportRecord) => i.estimatePoint?.value ?? ''
 /** PD-2017 `get_links`: the title falls back to the URL. */
-export const getLinksIssueExport = (i: IssueExportRecord) => i.links.map(link => ({ url: link.url, title: link.title || link.url }))
+export const getLinksIssueExport = (i: IssueExportRecord) =>
+  i.links.map(link => ({ url: link.url, title: link.title || link.url }))
 /** PD-2018 `get_relations`: outgoing relations first, then incoming ones. */
 export const getRelationsIssueExport = (i: IssueExportRecord) => [
   ...i.relations.map(r => ({ type: r.relationType, issue: issueIdentifier(r.relatedIssue), direction: 'outgoing' })),
@@ -34,7 +36,11 @@ export const getRelationsIssueExport = (i: IssueExportRecord) => [
 ]
 /** PD-2019 `get_comments`. */
 export const getCommentsIssueExport = (i: IssueExportRecord) =>
-  i.comments.map(c => ({ comment: c.commentStripped, created_by: c.actor?.name ?? '', created_at: commentTimestamp(c.createdAt) }))
+  i.comments.map(c => ({
+    comment: c.commentStripped,
+    created_by: c.actor?.name ?? '',
+    created_at: commentTimestamp(c.createdAt)
+  }))
 
 /**
  * `IssueExportSerializer`: one record per issue in the field order of the upstream serializer. `sub_issues_count`,
@@ -88,7 +94,8 @@ type ExporterRow = {
 }
 
 /** PD-1399 `ExporterHistory.__str__`: `provider <workspace name>`. */
-export const formatExporterHistory = (row: { provider: string }, workspace: { name: string }) => `${row.provider} <${workspace.name}>`
+export const formatExporterHistory = (row: { provider: string }, workspace: { name: string }) =>
+  `${row.provider} <${workspace.name}>`
 
 /** `ExporterHistorySerializer`: every field is read only. `url` is null once the download window is over. */
 export function presentExporter(

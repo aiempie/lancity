@@ -25,7 +25,11 @@ import type { InfraEnv } from '@/server/common/env'
  * again. A failed run gives the claim back so the queue retry can repeat it (children have ids derived from `jobId`
  * and dedupe themselves).
  */
-function handler<T>(type: string, schema: ZodType<T>, run: (env: InfraEnv, payload: T, jobId?: string) => Promise<void>) {
+function handler<T>(
+  type: string,
+  schema: ZodType<T>,
+  run: (env: InfraEnv, payload: T, jobId?: string) => Promise<void>
+) {
   registerJobHandler<unknown>(type, async (payload, env, meta) => {
     const parsed = schema.safeParse(payload)
     if (!parsed.success) {

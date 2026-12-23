@@ -1,6 +1,14 @@
 import { avatarUrl, coverImageUrl, fullName } from '@/server/identity/model-rules'
 
-type UserRow = { id: number; name: string; email: string; emailVerified: boolean; image: string | null; username: string | null; createdAt: Date }
+type UserRow = {
+  id: number
+  name: string
+  email: string
+  emailVerified: boolean
+  image: string | null
+  username: string | null
+  createdAt: Date
+}
 type ProfileRow = {
   firstName: string | null
   lastName: string | null

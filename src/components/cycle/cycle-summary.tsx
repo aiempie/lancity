@@ -59,7 +59,10 @@ export function CycleSummary({ cycle }: { cycle: CycleView }) {
               onOpenChange={open => {
                 if (!open) return
                 setProjectIssues(null)
-                run(() => getProjectIssuesAction(scope), rows => setProjectIssues({ projectId: project.id, rows }))
+                run(
+                  () => getProjectIssuesAction(scope),
+                  rows => setProjectIssues({ projectId: project.id, rows })
+                )
               }}
               onChange={([id]) => run(() => addCycleIssuesAction(scope, cycle.id, [Number(id)]))}
               items={candidates.map(issue => ({

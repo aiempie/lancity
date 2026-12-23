@@ -75,7 +75,11 @@ export const coverImageAssetSchema = z.object({ cover_image_asset: ownAssetIdSch
 export const emailCheckSchema = z.object({ email: z.string('EMAIL_REQUIRED').min(1, 'EMAIL_REQUIRED') }).strict()
 export const magicGenerateSchema = z.object({ email: z.string().min(1) }).strict()
 export const magicSignInSchema = z
-  .object({ email: z.string().trim().min(1), code: z.string().trim().min(1), next_path: z.string().max(2048).optional() })
+  .object({
+    email: z.string().trim().min(1),
+    code: z.string().trim().min(1),
+    next_path: z.string().max(2048).optional()
+  })
   .strict()
 export const forgotPasswordSchema = z.object({ email: z.string().min(1) }).strict()
 export const resetPasswordSchema = z.object({ token: z.string().min(1), password: z.string().min(1).max(128) }).strict()

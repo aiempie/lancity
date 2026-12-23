@@ -16,7 +16,12 @@ import { queueSlackDirect } from '@/server/notification/direct'
 import { linkSlackMessage } from '@/server/notification/slack'
 import { pinnedFetch, readCappedBody } from '@/server/common/url-security'
 import { webhookAllowedHosts, webhookAllowedIps } from '@/server/webhook/presenters'
-import { ISSUE_COMMENT_EXCLUDE, serializeModelRow, serializeStateLite, serializeUserLite } from '@/server/webhook/serializers'
+import {
+  ISSUE_COMMENT_EXCLUDE,
+  serializeModelRow,
+  serializeStateLite,
+  serializeUserLite
+} from '@/server/webhook/serializers'
 import type { LancityDb } from '@/types/database/schema'
 import {
   modelActivityJobSchema,
@@ -118,7 +123,10 @@ async function expandIssues(db: LancityDb, data: Record<string, unknown>[]) {
   const [{ labelsByIssue, assigneesByIssue }, stateRows, cycleRows, moduleRows] = await Promise.all([
     getIssuePrefetches(db, ids),
     stateIds.length
-      ? db.select({ id: states.id, name: states.name, color: states.color, group: states.group }).from(states).where(inArray(states.id, stateIds))
+      ? db
+          .select({ id: states.id, name: states.name, color: states.color, group: states.group })
+          .from(states)
+          .where(inArray(states.id, stateIds))
       : [],
     db
       .select({ issueId: cycleIssues.issueId, cycle: cycles })
@@ -151,7 +159,15 @@ async function addModuleMembers(db: LancityDb, data: Record<string, unknown>[]) 
   const rows = await db
     .select({ moduleId: moduleMembers.moduleId, memberId: moduleMembers.memberId })
     .from(moduleMembers)
-    .where(and(inArray(moduleMembers.moduleId, data.map(row => row.id as number)), isNull(moduleMembers.deletedAt)))
+    .where(
+      and(
+        inArray(
+          moduleMembers.moduleId,
+          data.map(row => row.id as number)
+        ),
+        isNull(moduleMembers.deletedAt)
+      )
+    )
   for (const row of data) row.members = rows.filter(item => item.moduleId === row.id).map(item => item.memberId)
 }
 
@@ -206,7 +222,10 @@ export async function getModelData(
     // Upstream `IntakeIssueSerializer`: `issue_detail` is the expanded issue and `inbox` the intake id.
     const issueIds = [...new Set(data.map(row => row.issue as number))]
     const details = issueIds.length
-      ? ((await db.select().from(issues).where(and(inArray(issues.id, issueIds), isNull(issues.deletedAt)))) as Record<string, unknown>[])
+      ? ((await db
+          .select()
+          .from(issues)
+          .where(and(inArray(issues.id, issueIds), isNull(issues.deletedAt)))) as Record<string, unknown>[])
       : []
     const expanded = details.map(row => serializeModelRow(issues, row))
     await expandIssues(db, expanded)
@@ -487,7 +506,11 @@ export async function webhookActivity(env: InfraEnv, input: WebhookActivityJob, 
       retryCount: 0,
       ...(inline || job.verb === 'deleted' ? { eventData } : { eventRef: { event: job.event, id: job.event_id } })
     }
-    await enqueueJob(env, { type: WEBHOOK_JOB.send, payload: send, id: jobId ? `${jobId}:send:${target.id}` : undefined })
+    await enqueueJob(env, {
+      type: WEBHOOK_JOB.send,
+      payload: send,
+      id: jobId ? `${jobId}:send:${target.id}` : undefined
+    })
   }
 }
 

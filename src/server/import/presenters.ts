@@ -19,7 +19,8 @@ type ImportRow = {
 }
 
 /** PD-1402 `Importer.__str__`: `service <project name>`. */
-export const formatImporter = (row: { service: string }, project: { name: string }) => `${row.service} <${project.name}>`
+export const formatImporter = (row: { service: string }, project: { name: string }) =>
+  `${row.service} <${project.name}>`
 
 const iso = (value: Date | null) => value?.toISOString() ?? null
 

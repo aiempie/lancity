@@ -18,7 +18,10 @@ import { EUserRole } from '@/types/permission/schema'
 const IMPORT_RATE = parseRate('10/hour')
 
 async function queueImportJob(payload: ImportIssuesPayload): Promise<void> {
-  const [{ getEnv }, { enqueueJob }] = await Promise.all([import('@/server/common/env'), import('@/server/common/jobs')])
+  const [{ getEnv }, { enqueueJob }] = await Promise.all([
+    import('@/server/common/env'),
+    import('@/server/common/jobs')
+  ])
   await enqueueJob(getEnv(), { type: IMPORT_ISSUES_JOB, payload })
 }
 
@@ -39,7 +42,8 @@ export async function startImport(
   const fields = parseInput(importIssuesFieldsSchema, rawFields)
   const format = importFormatOf(file.name)
   if (!format) throw new ServiceError(400, 'UNSUPPORTED_FILE', 'Upload a .csv, .json or .xlsx file')
-  if (file.size > MAX_IMPORT_BYTES) throw new ServiceError(413, 'FILE_TOO_LARGE', `The file exceeds ${MAX_IMPORT_BYTES / 1024 / 1024} MiB`)
+  if (file.size > MAX_IMPORT_BYTES)
+    throw new ServiceError(413, 'FILE_TOO_LARGE', `The file exceeds ${MAX_IMPORT_BYTES / 1024 / 1024} MiB`)
   const store = requireBucket(bucket)
   const bytes = new Uint8Array(await file.arrayBuffer())
   let totalRows: number
@@ -51,7 +55,8 @@ export async function startImport(
   }
   if (!totalRows) throw new ServiceError(400, 'EMPTY_IMPORT', 'The file has no rows')
   const limit = await checkRateLimit(db, `import:${actor.userId}`, IMPORT_RATE)
-  if (!limit.allowed) throw new ServiceError(429, 'RATE_LIMITED', 'Too many imports, try again later', { retry_after: limit.retryAfter })
+  if (!limit.allowed)
+    throw new ServiceError(429, 'RATE_LIMITED', 'Too many imports, try again later', { retry_after: limit.retryAfter })
   const key = `${workspace.id}/imports/${projectId}/${crypto.randomUUID().replaceAll('-', '')}.${format}`
   await uploadFile(store, key, bytes)
   const [created] = await db
@@ -72,7 +77,10 @@ export async function startImport(
   try {
     await queueImportJob({ importId: created.id })
   } catch (error) {
-    await db.update(importJobs).set({ status: 'failed', reason: 'The import could not be queued' }).where(eq(importJobs.id, created.id))
+    await db
+      .update(importJobs)
+      .set({ status: 'failed', reason: 'The import could not be queued' })
+      .where(eq(importJobs.id, created.id))
     await deleteFiles(store, [key])
     throw error
   }
@@ -80,7 +88,13 @@ export async function startImport(
 }
 
 async function importScope(db: LancityDb, actor: Actor, slug: string, projectId: number) {
-  const { workspace, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
+  const { workspace, membership, workspaceMembership } = await requireProjectAccess(
+    db,
+    actor,
+    slug,
+    projectId,
+    EUserRole.MEMBER
+  )
   const isAdmin = workspaceMembership.role === EUserRole.ADMIN || membership.role === EUserRole.ADMIN
   return and(
     eq(importJobs.workspaceId, workspace.id),
@@ -91,15 +105,27 @@ async function importScope(db: LancityDb, actor: Actor, slug: string, projectId:
 }
 
 /** Imports of a project, newest first. Admins see all of them, other members their own. */
-export async function listImports(db: LancityDb, actor: Actor, slug: string, projectId: number, query: URLSearchParams) {
+export async function listImports(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  query: URLSearchParams
+) {
   const where = await importScope(db, actor, slug, projectId)
   if (!query.get('per_page') || !query.get('cursor')) throw parseError('per_page and cursor are required')
   const paginator = new OffsetPaginator({
     orderBy: '-created_at',
     fetch: async (offset, limit) =>
-      (await db.select().from(importJobs).where(where).orderBy(desc(importJobs.createdAt), asc(importJobs.id)).limit(limit).offset(offset)).map(row =>
-        presentImportJob(row)
-      ),
+      (
+        await db
+          .select()
+          .from(importJobs)
+          .where(where)
+          .orderBy(desc(importJobs.createdAt), asc(importJobs.id))
+          .limit(limit)
+          .offset(offset)
+      ).map(row => presentImportJob(row)),
     count: async () => (await db.select({ total: count() }).from(importJobs).where(where))[0]?.total ?? 0
   })
   return paginate(query, { paginator })
@@ -108,7 +134,10 @@ export async function listImports(db: LancityDb, actor: Actor, slug: string, pro
 /** One import with its row errors and warnings. */
 export async function getImport(db: LancityDb, actor: Actor, slug: string, projectId: number, importId: number) {
   const where = await importScope(db, actor, slug, projectId)
-  const [row] = await db.select().from(importJobs).where(and(where, eq(importJobs.id, importId)))
+  const [row] = await db
+    .select()
+    .from(importJobs)
+    .where(and(where, eq(importJobs.id, importId)))
   if (!row) throw notFoundError('The import does not exist.', 'IMPORT_NOT_FOUND')
   return presentImportJob(row, { includeErrors: true })
 }

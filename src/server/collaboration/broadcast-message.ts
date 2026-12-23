@@ -10,7 +10,11 @@ export interface LiveInstance {
 /** Upstream editor `createRealtimeEvent`: the envelope every page event is wrapped in. */
 export function createRealtimeEvent(opts: RealtimeEvent & { data: Record<string, unknown> }) {
   return {
-    affectedPages: { currentPage: opts.page_id || '', parentPage: opts.parent_id || null, descendantPages: opts.descendants_ids || [] },
+    affectedPages: {
+      currentPage: opts.page_id || '',
+      parentPage: opts.parent_id || null,
+      descendantPages: opts.descendants_ids || []
+    },
     workspace_slug: opts.workspace_slug,
     project_id: opts.project_id || '',
     teamspace_id: opts.teamspace_id || '',
@@ -25,7 +29,11 @@ export function createRealtimeEvent(opts: RealtimeEvent & { data: Record<string,
  * PD-2347, PD-2348: send an event to every client of a page. Redis pub/sub is not needed: all clients of a page are
  * connected to the same Durable Object, so the object broadcasts directly.
  */
-export async function broadcastMessageToPage(instance: LiveInstance, documentName: string, eventData: unknown): Promise<boolean> {
+export async function broadcastMessageToPage(
+  instance: LiveInstance,
+  documentName: string,
+  eventData: unknown
+): Promise<boolean> {
   if (!instance.document) {
     liveLog('broadcast_unavailable', { documentName }, 'error')
     return false

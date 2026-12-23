@@ -24,16 +24,21 @@ export const normalizeHeader = (header: string) => header.trim().toLowerCase().r
 
 function formatCell(value: unknown, listJoiner: string): unknown {
   if (value === null || value === undefined) return ''
-  if (Array.isArray(value)) return value.map(item => (typeof item === 'object' && item ? JSON.stringify(item) : String(item))).join(listJoiner)
+  if (Array.isArray(value))
+    return value.map(item => (typeof item === 'object' && item ? JSON.stringify(item) : String(item))).join(listJoiner)
   if (typeof value === 'object') return JSON.stringify(value)
   return value
 }
 
 /** Write CSV like Python `csv.writer` (CRLF line ends, minimal or full quoting). */
-export function writeCsv(rows: readonly (readonly unknown[])[], options: { delimiter?: string; quoteAll?: boolean } = {}): string {
+export function writeCsv(
+  rows: readonly (readonly unknown[])[],
+  options: { delimiter?: string; quoteAll?: boolean } = {}
+): string {
   const delimiter = options.delimiter ?? ','
   const quote = (value: unknown, single: boolean) => {
-    const text = value === null || value === undefined ? '' : value === true ? 'True' : value === false ? 'False' : String(value)
+    const text =
+      value === null || value === undefined ? '' : value === true ? 'True' : value === false ? 'False' : String(value)
     const needs = options.quoteAll || (single && text === '') || /["\r\n]/.test(text) || text.includes(delimiter)
     return needs ? `"${text.replaceAll('"', '""')}"` : text
   }
@@ -93,13 +98,21 @@ export function getFieldInfo(schema: Pick<ExportSchemaDefinition, 'fields'>) {
 
 /** PD-1736 `BaseFormatter.format`. */
 export interface SchemaFormatter {
-  format(filename: string, records: ExportRecord[], schema: Pick<ExportSchemaDefinition, 'fields'>, options?: FormatOptions): Promise<FormatResult>
+  format(
+    filename: string,
+    records: ExportRecord[],
+    schema: Pick<ExportSchemaDefinition, 'fields'>,
+    options?: FormatOptions
+  ): Promise<FormatResult>
 }
 
 function selectFields(schema: Pick<ExportSchemaDefinition, 'fields'>, options?: FormatOptions) {
   const info = getFieldInfo(schema)
   const requested = options?.fields
-  return { labels: info.labels, order: requested?.length ? info.order.filter(name => requested.includes(name)) : info.order }
+  return {
+    labels: info.labels,
+    order: requested?.length ? info.order.filter(name => requested.includes(name)) : info.order
+  }
 }
 
 /** PD-1738 to PD-1741 `CSVFormatter` (everything quoted, lists joined). */
@@ -118,10 +131,18 @@ export class CsvSchemaFormatter implements SchemaFormatter {
     return writeCsv(data.map(sanitizeCsvRow), { quoteAll: true })
   }
   /** PD-1741 */
-  async format(filename: string, records: ExportRecord[], schema: Pick<ExportSchemaDefinition, 'fields'>, options?: FormatOptions): Promise<FormatResult> {
+  async format(
+    filename: string,
+    records: ExportRecord[],
+    schema: Pick<ExportSchemaDefinition, 'fields'>,
+    options?: FormatOptions
+  ): Promise<FormatResult> {
     if (!records.length) return [`${filename}.csv`, '']
     const { labels, order } = selectFields(schema, options)
-    const rows = [order.map(name => labels[name]), ...records.map(record => this.generateTableRow(record, order, options))]
+    const rows = [
+      order.map(name => labels[name]),
+      ...records.map(record => this.generateTableRow(record, order, options))
+    ]
     return [`${filename}.csv`, this.createCsvFile(rows)]
   }
 }
@@ -133,7 +154,12 @@ export class JsonSchemaFormatter implements SchemaFormatter {
     return Object.fromEntries(order.filter(name => name in record).map(name => [labels[name], record[name]]))
   }
   /** PD-1743 */
-  async format(filename: string, records: ExportRecord[], schema: Pick<ExportSchemaDefinition, 'fields'>, options?: FormatOptions): Promise<FormatResult> {
+  async format(
+    filename: string,
+    records: ExportRecord[],
+    schema: Pick<ExportSchemaDefinition, 'fields'>,
+    options?: FormatOptions
+  ): Promise<FormatResult> {
     if (!records.length) return [`${filename}.json`, '[]']
     const { labels, order } = selectFields(schema, options)
     return [`${filename}.json`, JSON.stringify(records.map(record => this.generateJsonRow(record, labels, order)))]
@@ -156,10 +182,18 @@ export class XlsxSchemaFormatter implements SchemaFormatter {
     return encodeXlsx(data.map(sanitizeCsvRow))
   }
   /** PD-1747 */
-  async format(filename: string, records: ExportRecord[], schema: Pick<ExportSchemaDefinition, 'fields'>, options?: FormatOptions): Promise<FormatResult> {
+  async format(
+    filename: string,
+    records: ExportRecord[],
+    schema: Pick<ExportSchemaDefinition, 'fields'>,
+    options?: FormatOptions
+  ): Promise<FormatResult> {
     if (!records.length) return [`${filename}.xlsx`, await this.createXlsxFile([])]
     const { labels, order } = selectFields(schema, options)
-    const rows = [order.map(name => labels[name]), ...records.map(record => this.generateTableRow(record, order, options))]
+    const rows = [
+      order.map(name => labels[name]),
+      ...records.map(record => this.generateTableRow(record, order, options))
+    ]
     return [`${filename}.xlsx`, await this.createXlsxFile(rows)]
   }
 }
@@ -185,7 +219,8 @@ function parseNested(value: unknown): unknown {
 }
 
 const fieldNames = (data: ExportRecord[]) => [...new Set(data.flatMap(row => Object.keys(row)))]
-const isPlainObject = (value: unknown): value is ExportRecord => value !== null && typeof value === 'object' && !Array.isArray(value)
+const isPlainObject = (value: unknown): value is ExportRecord =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
 
 /** PD-1990 to PD-1993 `JSONFormatter`. */
 export class JsonFormatter implements PorterFormatter {
@@ -273,7 +308,10 @@ export class XlsxFormatter implements PorterFormatter {
   /** PD-2005 `_format_value` */
   formatValue(value: unknown): unknown {
     if (value === null || value === undefined) return ''
-    if (Array.isArray(value)) return value.map(item => (typeof item === 'object' && item ? JSON.stringify(item) : String(item))).join(this.listJoiner)
+    if (Array.isArray(value))
+      return value
+        .map(item => (typeof item === 'object' && item ? JSON.stringify(item) : String(item)))
+        .join(this.listJoiner)
     if (typeof value === 'object') return JSON.stringify(value)
     return value
   }
@@ -282,7 +320,10 @@ export class XlsxFormatter implements PorterFormatter {
     if (!data.length) return encodeXlsx([])
     const names = fieldNames(data)
     const header = this.prettifyHeaders ? names.map(prettifyHeader) : names
-    return encodeXlsx([sanitizeCsvRow(header), ...data.map(row => sanitizeCsvRow(names.map(name => this.formatValue(row[name] ?? ''))))])
+    return encodeXlsx([
+      sanitizeCsvRow(header),
+      ...data.map(row => sanitizeCsvRow(names.map(name => this.formatValue(row[name] ?? ''))))
+    ])
   }
   /** PD-2007 */
   async decode(content: string | Uint8Array, normalizeHeaders = true): Promise<ExportRecord[]> {
@@ -305,4 +346,3 @@ export class XlsxFormatter implements PorterFormatter {
     return 'xlsx'
   }
 }
-

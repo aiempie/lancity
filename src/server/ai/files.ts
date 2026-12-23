@@ -168,16 +168,23 @@ export async function deleteChatFiles(db: LancityDb, bucket: R2Bucket | undefine
 export async function deleteChatsFiles(db: LancityDb, bucket: R2Bucket | undefined, userId: number, chatIds: number[]) {
   if (!chatIds.length) return
   const ids = JSON.stringify(chatIds)
-  const unused = await db.delete(aiChatFiles).where(and(
-    eq(aiChatFiles.userId, userId),
-    sql`${aiChatFiles.chatId} in (select value from json_each(${ids}))`,
-    sql`not exists (select 1 from ai_chat_messages m join ai_chats c on c.id = m.chat_id
+  const unused = await db
+    .delete(aiChatFiles)
+    .where(
+      and(
+        eq(aiChatFiles.userId, userId),
+        sql`${aiChatFiles.chatId} in (select value from json_each(${ids}))`,
+        sql`not exists (select 1 from ai_chat_messages m join ai_chats c on c.id = m.chat_id
       where c.user_id = ${userId} and c.id <> ${aiChatFiles.chatId}
         and m.message like ('%/ai/files/' || ${aiChatFiles.id} || '"%'))`
-  )).returning({ key: aiChatFiles.key })
+      )
+    )
+    .returning({ key: aiChatFiles.key })
   if (bucket && unused.length)
-    await deleteFiles(bucket, unused.map(row => row.key))
-      .catch(error => console.error('[ai-files] delete failed', { chatIds, error: String(error) }))
+    await deleteFiles(
+      bucket,
+      unused.map(row => row.key)
+    ).catch(error => console.error('[ai-files] delete failed', { chatIds, error: String(error) }))
 }
 
 /** The file parts of a new message: files the member uploaded in this workspace, in the order given. */

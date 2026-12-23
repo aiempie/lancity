@@ -51,13 +51,23 @@ async function visibleIssue(db: LancityDb, actor: Actor, slug: string, workspace
   if (!target) throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
 }
 /** Validate in input order so an earlier missing target still precedes a later self-reference. */
-async function validateRelationTargets(db: LancityDb, actor: Actor, slug: string, workspaceId: number, issueId: number, ids: number[]) {
+async function validateRelationTargets(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  workspaceId: number,
+  issueId: number,
+  ids: number[]
+) {
   if (!ids.length) return
-  const [invalid] = await db.all<{ id: number }>(sql`select target.value as id from json_each(${JSON.stringify(ids)}) target
+  const [invalid] = await db.all<{
+    id: number
+  }>(sql`select target.value as id from json_each(${JSON.stringify(ids)}) target
     where target.value = ${issueId} or not ${readableTarget(actor, slug, workspaceId, sql`target.value`)}
     order by cast(target.key as integer) limit 1`)
   if (!invalid) return
-  if (Number(invalid.id) === issueId) throw new ServiceError(400, 'INVALID_RELATION', 'An issue cannot relate to itself')
+  if (Number(invalid.id) === issueId)
+    throw new ServiceError(400, 'INVALID_RELATION', 'An issue cannot relate to itself')
   throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Issue not found')
 }
 
@@ -208,23 +218,34 @@ export async function createIssueRelations(
   })
   const [first, ...rest] = statements
   if (!first) return []
-  const event = issueEventBody({
-    type: 'issue_relation.activity.created',
-    issueId,
-    projectId,
-    actorId: actor.userId,
-    requestedData: { relation_type: input.relation_type, issues: input.issues },
-    currentInstance: null,
-    webhook: false
-  }, mutationId)
+  const event = issueEventBody(
+    {
+      type: 'issue_relation.activity.created',
+      issueId,
+      projectId,
+      actorId: actor.userId,
+      requestedData: { relation_type: input.relation_type, issues: input.issues },
+      currentInstance: null,
+      webhook: false
+    },
+    mutationId
+  )
   const results = await db.batch([
     first,
     ...rest,
-    outboxStatement(db, mutationId, ISSUE_ACTIVITY_JOB, event, sql`exists (
+    outboxStatement(
+      db,
+      mutationId,
+      ISSUE_ACTIVITY_JOB,
+      event,
+      sql`exists (
       select 1 from issue_activities where issue_id = ${issueId} and mutation_id = ${mutationId}
-    )`)
+    )`
+    )
   ])
-  const inserted = results.slice(0, statements.length).flatMap((result, index) => (index % 2 === 0 && Array.isArray(result) ? result : []))
+  const inserted = results
+    .slice(0, statements.length)
+    .flatMap((result, index) => (index % 2 === 0 && Array.isArray(result) ? result : []))
   if (!inserted.length) {
     await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
     await visibleIssue(db, actor, slug, issue.workspaceId, issueId)

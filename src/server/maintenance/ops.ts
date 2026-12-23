@@ -19,7 +19,10 @@ const bad = (code: string, message: string) => new ServiceError(400, code, messa
 const normalizeEmail = (email: string) => email.trim().toLowerCase()
 
 async function findUser(db: LancityDb, email: string) {
-  const [row] = await db.select({ id: user.id, email: user.email }).from(user).where(eq(user.email, normalizeEmail(email)))
+  const [row] = await db
+    .select({ id: user.id, email: user.email })
+    .from(user)
+    .where(eq(user.email, normalizeEmail(email)))
   if (!row) throw notFound(`User with ${normalizeEmail(email)} does not exist`)
   return row
 }
@@ -39,9 +42,15 @@ export async function activateUser(db: LancityDb, email: string) {
  * (`hashPassword` from `better-auth/crypto`) so the user can sign in with it. Existing sessions are revoked.
  * Weak passwords are refused like upstream's `is_password_strong`.
  */
-export async function resetPassword(db: LancityDb, email: string, password: string, hash: (plain: string) => Promise<string>) {
+export async function resetPassword(
+  db: LancityDb,
+  email: string,
+  password: string,
+  hash: (plain: string) => Promise<string>
+) {
   if (!password.trim()) throw bad('BLANK_PASSWORD', "Blank passwords aren't allowed.")
-  if (!isPasswordStrong(password)) throw bad('PASSWORD_TOO_WEAK', 'Password is too common please set a complex password')
+  if (!isPasswordStrong(password))
+    throw bad('PASSWORD_TOO_WEAK', 'Password is too common please set a complex password')
   const person = await findUser(db, email)
   const hashed = await hash(password)
   const updated = changes(
@@ -64,10 +73,13 @@ export async function resetPassword(db: LancityDb, email: string, password: stri
             updatedAt: now
           })
         ]),
-    db.insert(userSecurity).values({ userId: person.id, isPasswordAutoset: false }).onConflictDoUpdate({
-      target: userSecurity.userId,
-      set: { isPasswordAutoset: false }
-    }),
+    db
+      .insert(userSecurity)
+      .values({ userId: person.id, isPasswordAutoset: false })
+      .onConflictDoUpdate({
+        target: userSecurity.userId,
+        set: { isPasswordAutoset: false }
+      }),
     db.delete(session).where(eq(session.userId, person.id))
   ] as unknown as Parameters<typeof db.batch>[0])
   return { userId: person.id, message: 'User password updated successfully' }
@@ -106,8 +118,15 @@ export async function createProjectMember(db: LancityDb, input: CreateProjectMem
   const [existing] = await db
     .select({ id: projectMembers.id })
     .from(projectMembers)
-    .where(and(eq(projectMembers.projectId, project.id), eq(projectMembers.memberId, person.id), isNull(projectMembers.deletedAt)))
-  if (existing) await db.update(projectMembers).set({ isActive: true, role: input.role }).where(eq(projectMembers.id, existing.id))
+    .where(
+      and(
+        eq(projectMembers.projectId, project.id),
+        eq(projectMembers.memberId, person.id),
+        isNull(projectMembers.deletedAt)
+      )
+    )
+  if (existing)
+    await db.update(projectMembers).set({ isActive: true, role: input.role }).where(eq(projectMembers.id, existing.id))
   else
     await db
       .insert(projectMembers)
@@ -127,18 +146,37 @@ export async function reactivateWorkspaceMember(db: LancityDb, input: { slug: st
   const [membership] = await db
     .select({ id: workspaceMembers.id, isActive: workspaceMembers.isActive, role: workspaceMembers.role })
     .from(workspaceMembers)
-    .where(and(eq(workspaceMembers.workspaceId, workspace.id), eq(workspaceMembers.memberId, person.id), isNull(workspaceMembers.deletedAt)))
+    .where(
+      and(
+        eq(workspaceMembers.workspaceId, workspace.id),
+        eq(workspaceMembers.memberId, person.id),
+        isNull(workspaceMembers.deletedAt)
+      )
+    )
   if (!membership) throw notFound(`User ${person.email} is not a member of workspace ${workspace.slug}`)
   const notes: string[] = []
-  if (!membership.isActive) await db.update(workspaceMembers).set({ isActive: true }).where(eq(workspaceMembers.id, membership.id))
+  if (!membership.isActive)
+    await db.update(workspaceMembers).set({ isActive: true }).where(eq(workspaceMembers.id, membership.id))
   const [inactive] = await db
     .select({ count: sql<number>`count(*)` })
     .from(projectMembers)
-    .where(and(eq(projectMembers.workspaceId, workspace.id), eq(projectMembers.memberId, person.id), eq(projectMembers.isActive, false)))
+    .where(
+      and(
+        eq(projectMembers.workspaceId, workspace.id),
+        eq(projectMembers.memberId, person.id),
+        eq(projectMembers.isActive, false)
+      )
+    )
   if (inactive?.count)
-    notes.push(`${inactive.count} project membership(s) remain inactive; removing a member also deactivates their project memberships`)
-  const [security] = await db.select({ isActive: userSecurity.isActive }).from(userSecurity).where(eq(userSecurity.userId, person.id))
-  if (security && !security.isActive) notes.push(`The account for ${person.email} is deactivated and cannot sign in. Activate it first.`)
+    notes.push(
+      `${inactive.count} project membership(s) remain inactive; removing a member also deactivates their project memberships`
+    )
+  const [security] = await db
+    .select({ isActive: userSecurity.isActive })
+    .from(userSecurity)
+    .where(eq(userSecurity.userId, person.id))
+  if (security && !security.isActive)
+    notes.push(`The account for ${person.email} is deactivated and cannot sign in. Activate it first.`)
   return {
     status: membership.isActive ? ('already_active' as const) : ('reactivated' as const),
     role: membership.role,
@@ -153,18 +191,29 @@ export type DeletedSlugResult = {
   slug?: string
 }
 
-export async function updateDeletedWorkspaceSlug(db: LancityDb, input: { slug: string; dryRun?: boolean }): Promise<DeletedSlugResult> {
+export async function updateDeletedWorkspaceSlug(
+  db: LancityDb,
+  input: { slug: string; dryRun?: boolean }
+): Promise<DeletedSlugResult> {
   const [workspace] = await db
     .select({ id: workspaces.id, name: workspaces.name, slug: workspaces.slug, deletedAt: workspaces.deletedAt })
     .from(workspaces)
     .where(eq(workspaces.slug, input.slug))
   if (!workspace) return { status: 'not_found', message: `Workspace with slug '${input.slug}' not found.` }
-  if (!workspace.deletedAt) return { status: 'not_deleted', message: `Workspace '${workspace.name}' (slug: ${workspace.slug}) is not deleted.` }
+  if (!workspace.deletedAt)
+    return { status: 'not_deleted', message: `Workspace '${workspace.name}' (slug: ${workspace.slug}) is not deleted.` }
   if (/__\d+$/.test(workspace.slug))
-    return { status: 'already_updated', message: `Workspace '${workspace.name}' (slug: ${workspace.slug}) already has a timestamp appended.` }
+    return {
+      status: 'already_updated',
+      message: `Workspace '${workspace.name}' (slug: ${workspace.slug}) already has a timestamp appended.`
+    }
   const slug = `${workspace.slug}__${Math.floor(workspace.deletedAt.getTime() / 1000)}`
   if (!input.dryRun) await db.update(workspaces).set({ slug }).where(eq(workspaces.id, workspace.id))
-  return { status: input.dryRun ? 'dry_run' : 'updated', slug, message: `Workspace '${workspace.name}' slug ${workspace.slug} -> ${slug}` }
+  return {
+    status: input.dryRun ? 'dry_run' : 'updated',
+    slug,
+    message: `Workspace '${workspace.name}' slug ${workspace.slug} -> ${slug}`
+  }
 }
 
 /** PD-1263 `strict_str_to_int`: digits only, optional leading minus. */
@@ -181,13 +230,20 @@ export function strictStrToInt(text: string): number {
  */
 export async function fixDuplicateSequences(db: LancityDb, input: FixDuplicateSequencesInput) {
   const [identifier, rawSequence, ...rest] = input.issueIdentifier.split('-')
-  if (!identifier || rawSequence === undefined || rest.length) throw bad('INVALID_IDENTIFIER', 'Invalid issue identifier format')
+  if (!identifier || rawSequence === undefined || rest.length)
+    throw bad('INVALID_IDENTIFIER', 'Invalid issue identifier format')
   const sequence = strictStrToInt(rawSequence)
   const [project] = await db
     .select({ id: projects.id })
     .from(projects)
     .innerJoin(workspaces, eq(workspaces.id, projects.workspaceId))
-    .where(and(sql`upper(${projects.identifier}) = ${identifier.toUpperCase()}`, eq(workspaces.slug, input.workspaceSlug), isNull(projects.deletedAt)))
+    .where(
+      and(
+        sql`upper(${projects.identifier}) = ${identifier.toUpperCase()}`,
+        eq(workspaces.slug, input.workspaceSlug),
+        isNull(projects.deletedAt)
+      )
+    )
   if (!project) throw notFound('Project not found')
   const duplicates = await db
     .select({ id: issues.id })
@@ -205,7 +261,10 @@ export async function fixDuplicateSequences(db: LancityDb, input: FixDuplicateSe
   const extras = duplicates.slice(1)
   await db.batch(
     extras.flatMap((issue, index) => [
-      db.update(issues).set({ sequenceId: last + index + 1 }).where(eq(issues.id, issue.id)),
+      db
+        .update(issues)
+        .set({ sequenceId: last + index + 1 })
+        .where(eq(issues.id, issue.id)),
       db.run(sql`update issue_sequences set sequence = ${last + index + 1} where issue_id = ${issue.id}`)
     ]) as unknown as Parameters<typeof db.batch>[0]
   )
@@ -213,14 +272,20 @@ export async function fixDuplicateSequences(db: LancityDb, input: FixDuplicateSe
     sql`insert into project_issue_counters (project_id, last_sequence) values (${project.id}, ${last + extras.length})
       on conflict (project_id) do update set last_sequence = max(last_sequence, excluded.last_sequence)`
   )
-  return { found: duplicates.length, reassigned: extras.map((issue, index) => ({ issueId: issue.id, sequenceId: last + index + 1 })) }
+  return {
+    found: duplicates.length,
+    reassigned: extras.map((issue, index) => ({ issueId: issue.id, sequenceId: last + index + 1 }))
+  }
 }
 
 /**
  * PD-1255 `copy_issue_comment_to_description`: give every comment without a description row one, copying its
  * content. Works in rounds of 100 and stops after `maxRounds`; call again while `done` is false (idempotent).
  */
-export async function copyIssueCommentToDescription(db: LancityDb, options: { batchSize?: number; maxRounds?: number } = {}) {
+export async function copyIssueCommentToDescription(
+  db: LancityDb,
+  options: { batchSize?: number; maxRounds?: number } = {}
+) {
   const batchSize = options.batchSize ?? 100
   let copied = 0
   for (let round = 0; round < (options.maxRounds ?? 10); round++) {
@@ -320,7 +385,8 @@ export async function configureInstance(
   const created: string[] = []
   for (const item of INSTANCE_CONFIG_VARIABLES) {
     if (existing.has(item.key)) continue
-    const raw = typeof env[item.key] === 'string' ? (env[item.key] as string) : smtpDefaults[item.key] ?? item.fallback
+    const raw =
+      typeof env[item.key] === 'string' ? (env[item.key] as string) : (smtpDefaults[item.key] ?? item.fallback)
     const value = item.encrypted && raw ? await encrypt(raw) : (raw ?? null)
     await db
       .insert(instanceConfigurations)
@@ -344,7 +410,8 @@ export async function checkForLatestVersion(
   env: Record<string, unknown> = {},
   fetcher: typeof fetch = fetch
 ): Promise<string> {
-  const url = typeof env.LATEST_VERSION_URL === 'string' && env.LATEST_VERSION_URL ? env.LATEST_VERSION_URL : LATEST_RELEASE_URL
+  const url =
+    typeof env.LATEST_VERSION_URL === 'string' && env.LATEST_VERSION_URL ? env.LATEST_VERSION_URL : LATEST_RELEASE_URL
   try {
     const response = await fetcher(url, { signal: AbortSignal.timeout(10_000), headers: { 'User-Agent': 'lancity' } })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -366,7 +433,12 @@ export async function registerInstance(
   const current = checkForCurrentVersion(options.env)
   const latest = await checkForLatestVersion(current, options.env, options.fetcher)
   const isTest = options.env.IS_TEST === '1'
-  const [instance] = await db.select().from(instances).where(isNull(instances.deletedAt)).orderBy(asc(instances.id)).limit(1)
+  const [instance] = await db
+    .select()
+    .from(instances)
+    .where(isNull(instances.deletedAt))
+    .orderBy(asc(instances.id))
+    .limit(1)
   const now = new Date()
   if (!instance) {
     const bytes = crypto.getRandomValues(new Uint8Array(12))

@@ -112,7 +112,14 @@ export function IssuePeek({ data, projectIssues }: { data: IssueDetailData | nul
   const [mode, setMode] = usePeekMode()
   const panel = useRef<HTMLDivElement>(null)
   const issueId = peekIdOf(searchParams.get('peekId'))
-  const [loaded, setLoaded] = useState<{ id: number; projectId: number; slug: string; data: IssueDetailData | null; projectIssues?: IssueRow[]; error?: string } | null>(null)
+  const [loaded, setLoaded] = useState<{
+    id: number
+    projectId: number
+    slug: string
+    data: IssueDetailData | null
+    projectIssues?: IssueRow[]
+    error?: string
+  } | null>(null)
   // The page's copy is the freshest (it is rendered again after every change); the loaded one fills the gap until then.
   const fromPage = data !== null && data.issue.id === issueId
   const matchesLoaded = loaded?.id === issueId && loaded.projectId === project.id && loaded.slug === slug
@@ -124,7 +131,13 @@ export function IssuePeek({ data, projectIssues }: { data: IssueDetailData | nul
     let live = true
     void getIssueDetailAction({ slug, projectId: project.id }, issueId).then(result => {
       if (live)
-        setLoaded({ id: issueId, projectId: project.id, slug, data: result.ok ? result.data.detail : null, error: result.ok ? undefined : result.error })
+        setLoaded({
+          id: issueId,
+          projectId: project.id,
+          slug,
+          data: result.ok ? result.data.detail : null,
+          error: result.ok ? undefined : result.error
+        })
     })
     return () => {
       live = false

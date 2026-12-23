@@ -12,11 +12,7 @@ import type { LancityDb } from '@/types/database/schema'
 import { EUserRole } from '@/types/permission/schema'
 
 /** Read the current page access for one or more socket users in one query. */
-export function listPageLiveAccess(
-  db: LancityDb,
-  pageId: number,
-  userIds: number[]
-) {
+export function listPageLiveAccess(db: LancityDb, pageId: number, userIds: number[]) {
   const owner = eq(pages.ownedById, workspaceMembers.memberId)
   const readOnly = sql<boolean>`not (${owner}) and ${projectMembers.role} = ${sqlRole(EUserRole.GUEST)}`
   return db
@@ -30,10 +26,7 @@ export function listPageLiveAccess(
     .innerJoin(pages, and(eq(pages.id, projectPages.pageId), eq(pages.workspaceId, projectPages.workspaceId)))
     .innerJoin(projects, and(eq(projects.id, projectPages.projectId), eq(projects.workspaceId, pages.workspaceId)))
     .innerJoin(workspaces, eq(workspaces.id, pages.workspaceId))
-    .innerJoin(
-      workspaceMembers,
-      eq(workspaceMembers.workspaceId, workspaces.id)
-    )
+    .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, workspaces.id))
     .innerJoin(
       projectMembers,
       and(
@@ -56,7 +49,10 @@ export function listPageLiveAccess(
         isNull(projectMembers.deletedAt),
         or(
           owner,
-          and(eq(pages.access, 0), or(sql`${projectMembers.role} >= ${sqlRole(EUserRole.MEMBER)}`, eq(projects.guestViewAllFeatures, true)))
+          and(
+            eq(pages.access, 0),
+            or(sql`${projectMembers.role} >= ${sqlRole(EUserRole.MEMBER)}`, eq(projects.guestViewAllFeatures, true))
+          )
         )
       )
     )
@@ -82,9 +78,13 @@ export async function getPageLiveAccess(
  * PD-2124 `requireSecretKey`: constant-time check of the `live-server-secret-key` header on server-to-server calls.
  * A missing expected key rejects everything, so an unconfigured Worker never accepts an empty secret.
  */
-export async function verifySecretKey(provided: string | null | undefined, expected: string | null | undefined): Promise<boolean> {
+export async function verifySecretKey(
+  provided: string | null | undefined,
+  expected: string | null | undefined
+): Promise<boolean> {
   if (!provided || !expected) return false
-  const digest = async (value: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))
+  const digest = async (value: string) =>
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))
   const [a, b] = await Promise.all([digest(provided), digest(expected)])
   let difference = 0
   for (let index = 0; index < a.length; index++) difference |= a[index] ^ b[index]
@@ -100,7 +100,10 @@ export async function getLiveUser(db: LancityDb, actor: Actor): Promise<{ id: st
     .where(eq(user.id, actor.userId))
     .limit(1)
   if (!row) throw new AppError('User not found', { statusCode: 404, code: 'USER_NOT_FOUND' })
-  return { id: String(actor.userId), display_name: row.username || [row.firstName, row.lastName].filter(Boolean).join(' ') || row.name }
+  return {
+    id: String(actor.userId),
+    display_name: row.username || [row.firstName, row.lastName].filter(Boolean).join(' ') || row.name
+  }
 }
 
 /**
@@ -115,13 +118,19 @@ export async function authorizePage(
   pageId: number
 ): Promise<{ projectId: number; readOnly: boolean }> {
   try {
-    const access = (await getPageLiveAccess(db, actor, slug, pageId, 'view')) as { project_id: string; read_only?: boolean }
-    if (typeof access.read_only !== 'boolean') throw new AppError('Page access unknown', { code: 'AUTH_PAGE_ACCESS_UNKNOWN' })
+    const access = (await getPageLiveAccess(db, actor, slug, pageId, 'view')) as {
+      project_id: string
+      read_only?: boolean
+    }
+    if (typeof access.read_only !== 'boolean')
+      throw new AppError('Page access unknown', { code: 'AUTH_PAGE_ACCESS_UNKNOWN' })
     return { projectId: Number(access.project_id), readOnly: access.read_only }
   } catch (error) {
     if (error instanceof AppError) throw error
     const appError = AppError.from(error, { context: { operation: 'authorizePage', pageId } })
-    throw new AppError('Page access denied', { code: appError.statusCode === 404 ? 'AUTH_PAGE_ACCESS_DENIED' : appError.code })
+    throw new AppError('Page access denied', {
+      code: appError.statusCode === 404 ? 'AUTH_PAGE_ACCESS_DENIED' : appError.code
+    })
   }
 }
 
@@ -137,7 +146,8 @@ export function checkAuthToken(token: string, userId: number): void {
     throw new AppError('Credentials not provided', { code: 'AUTH_MISSING_CREDENTIALS' })
   }
   const id = typeof parsed === 'object' && parsed !== null ? (parsed as { id?: unknown }).id : undefined
-  if (id === undefined || id === null || id === '') throw new AppError('Credentials not provided', { code: 'AUTH_MISSING_CREDENTIALS' })
+  if (id === undefined || id === null || id === '')
+    throw new AppError('Credentials not provided', { code: 'AUTH_MISSING_CREDENTIALS' })
   if (String(id) !== String(userId))
     throw new AppError('Authentication unsuccessful: User ID mismatch', { code: 'AUTH_USER_MISMATCH' })
 }

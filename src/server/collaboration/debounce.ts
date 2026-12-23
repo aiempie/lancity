@@ -87,7 +87,10 @@ export class DebounceManager {
         this.state.timerId = setTimeout(() => this.timerExpired(func), this.wait)
       }
     } catch (error) {
-      if (!(error instanceof Error && (error.name === 'AbortError' || (error as { code?: string }).code === 'ABORT_ERROR'))) {
+      if (!(
+        error instanceof Error &&
+        (error.name === 'AbortError' || (error as { code?: string }).code === 'ABORT_ERROR')
+      )) {
         liveLog('debounce_operation_failed', { prefix: this.logPrefix, message: String(error) }, 'error')
         // Keep a timer running so a failed run is retried.
         if (!this.state.timerId && this.state.lastArgs)

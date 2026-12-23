@@ -10,7 +10,10 @@ export type SoftDeletableTable = SQLiteTable & { id: AnySQLiteColumn; deletedAt:
  * Audit columns for a write (upstream `BaseModel.save` + `AuditModel`): `createdAt` and `updatedAt` come from
  * the column defaults (`auditTimestamps`); the actor columns are set here.
  */
-export function auditFields(actor: Actor | null | undefined, operation: 'insert' | 'update'): { createdById?: number; updatedById: number | null } {
+export function auditFields(
+  actor: Actor | null | undefined,
+  operation: 'insert' | 'update'
+): { createdById?: number; updatedById: number | null } {
   const userId = actor?.userId ?? null
   return operation === 'insert' ? { createdById: userId ?? undefined, updatedById: userId } : { updatedById: userId }
 }
@@ -24,8 +27,17 @@ export function activeRows(table: Pick<SoftDeletableTable, 'deletedAt'>): SQL {
  * Upstream `SoftDeletionQuerySet.delete`: mark matching rows deleted (soft, default) or remove them (hard).
  * Related rows are handled by the caller or by `onSoftDeleted` (upstream queues `soft_delete_related_objects`).
  */
-export async function deleteRows(db: LancityDb, table: SoftDeletableTable, where: SQL | undefined, soft = true): Promise<void> {
-  if (soft) await db.update(table).set({ deletedAt: new Date() } as never).where(and(activeRows(table), where))
+export async function deleteRows(
+  db: LancityDb,
+  table: SoftDeletableTable,
+  where: SQL | undefined,
+  soft = true
+): Promise<void> {
+  if (soft)
+    await db
+      .update(table)
+      .set({ deletedAt: new Date() } as never)
+      .where(and(activeRows(table), where))
   else await db.delete(table).where(where)
 }
 
@@ -104,6 +116,7 @@ export class ChangeTracker<T extends Record<string, unknown>> {
 
 function sameValue(a: unknown, b: unknown): boolean {
   if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
-  if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) return JSON.stringify(a) === JSON.stringify(b)
+  if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null)
+    return JSON.stringify(a) === JSON.stringify(b)
   return a === b
 }

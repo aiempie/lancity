@@ -18,7 +18,8 @@ export function toIssueCreateResponse<T extends object>(issue: T, assigneeIds: n
 }
 
 /** `IssueListDetailSerializer` helpers (PD-0335 to PD-0337): decode the JSON id arrays of a list row. */
-const ids = (value: unknown): number[] => (typeof value === 'string' ? (JSON.parse(value) as number[]) : ((value as number[]) ?? []))
+const ids = (value: unknown): number[] =>
+  typeof value === 'string' ? (JSON.parse(value) as number[]) : ((value as number[]) ?? [])
 export const getModuleIdsIssueListDetail = (row: Record<string, unknown>) => ids(row.module_ids ?? row.moduleIds)
 export const getLabelIdsIssueListDetail = (row: Record<string, unknown>) => ids(row.label_ids ?? row.labelIds)
 export const getAssigneeIdsIssueListDetail = (row: Record<string, unknown>) => ids(row.assignee_ids ?? row.assigneeIds)
@@ -29,7 +30,9 @@ export const getAssigneeIdsIssueListDetail = (row: Record<string, unknown>) => i
  */
 export function initIssueListDetail(fields: string | string[] | undefined) {
   const wanted = (Array.isArray(fields) ? fields : (fields ?? '').split(',')).map(field => field.trim()).filter(Boolean)
-  return wanted.length ? new Set(['id', ...wanted.map(field => field.replace(/_+([a-z])/g, (_, c: string) => c.toUpperCase()))]) : null
+  return wanted.length
+    ? new Set(['id', ...wanted.map(field => field.replace(/_+([a-z])/g, (_, c: string) => c.toUpperCase()))])
+    : null
 }
 export function toIssueListDetailResponse<T extends Record<string, unknown>>(item: T, fields: Set<string> | null) {
   return fields ? Object.fromEntries(Object.entries(item).filter(([key]) => fields.has(key))) : item
@@ -38,24 +41,36 @@ export function toIssueListDetailResponse<T extends Record<string, unknown>>(ite
 /** `IssueExpandSerializer.get_labels` (PD-0030): `{ id, name, color }` for the labels of each issue. */
 export async function getLabelsIssueExpandApi(db: LancityDb, issueIds: number[]) {
   if (!issueIds.length) return new Map<number, Array<{ id: number; name: string; color: string }>>()
-  const rows = await db.all<{ issue_id: number; id: number; name: string; color: string }>(sql`select il.issue_id, l.id, l.name, l.color
+  const rows = await db.all<{
+    issue_id: number
+    id: number
+    name: string
+    color: string
+  }>(sql`select il.issue_id, l.id, l.name, l.color
     from issue_labels il join labels l on l.id = il.label_id
     where il.deleted_at is null and l.deleted_at is null and il.issue_id in (select value from json_each(${JSON.stringify(issueIds)}))`)
   const result = new Map<number, Array<{ id: number; name: string; color: string }>>()
-  for (const row of rows) result.set(row.issue_id, [...(result.get(row.issue_id) ?? []), { id: row.id, name: row.name, color: row.color }])
+  for (const row of rows)
+    result.set(row.issue_id, [...(result.get(row.issue_id) ?? []), { id: row.id, name: row.name, color: row.color }])
   return result
 }
 
 /** `IssueExpandSerializer.get_assignees` (PD-0031): `{ id, name, image }` for the assignees of each issue. */
 export async function getAssigneesIssueExpandApi(db: LancityDb, issueIds: number[]) {
   if (!issueIds.length) return new Map<number, Array<{ id: number; name: string; image: string | null }>>()
-  const rows = await db.all<{ issue_id: number; id: number; name: string; image: string | null }>(sql`select ia.issue_id, u.id, u.name, u.image
+  const rows = await db.all<{
+    issue_id: number
+    id: number
+    name: string
+    image: string | null
+  }>(sql`select ia.issue_id, u.id, u.name, u.image
     from issue_assignees ia join "user" u on u.id = ia.assignee_id
     join issues i on i.id = ia.issue_id
     join project_members pm on pm.project_id = i.project_id and pm.member_id = ia.assignee_id and pm.is_active = 1 and pm.deleted_at is null
     where ia.deleted_at is null and ia.issue_id in (select value from json_each(${JSON.stringify(issueIds)}))`)
   const result = new Map<number, Array<{ id: number; name: string; image: string | null }>>()
-  for (const row of rows) result.set(row.issue_id, [...(result.get(row.issue_id) ?? []), { id: row.id, name: row.name, image: row.image }])
+  for (const row of rows)
+    result.set(row.issue_id, [...(result.get(row.issue_id) ?? []), { id: row.id, name: row.name, image: row.image }])
   return result
 }
 
@@ -72,7 +87,8 @@ export async function toIssueResponseApi(
   void _binary
   const out: Record<string, unknown> = { ...rest }
   if (expand.includes('labels')) out.labels = (await getLabelsIssueExpandApi(db, [issue.id])).get(issue.id) ?? []
-  if (expand.includes('assignees')) out.assignees = (await getAssigneesIssueExpandApi(db, [issue.id])).get(issue.id) ?? []
+  if (expand.includes('assignees'))
+    out.assignees = (await getAssigneesIssueExpandApi(db, [issue.id])).get(issue.id) ?? []
   return out
 }
 
@@ -96,7 +112,10 @@ export async function getIssueLinkIds(db: LancityDb, issueIds: number[]) {
 
 /** `?expand=labels,assignees` and `?fields=a,b` of the public API (upstream `BaseSerializer` `expand` and `fields`). */
 export function parseIssueApiQuery(query: Record<string, string | undefined> = {}) {
-  const expand = (query.expand ?? '').split(',').map(part => part.trim()).filter(Boolean)
+  const expand = (query.expand ?? '')
+    .split(',')
+    .map(part => part.trim())
+    .filter(Boolean)
   return { expand, fields: initIssueListDetail(query.fields) }
 }
 

@@ -10,7 +10,13 @@ const OUTBOX_JOB = 'outbox.dispatch'
 const OUTBOX_RECOVERY_MS = 30 * 60 * 1000
 
 /** Include this statement in the same D1 batch as the mutation. `condition` may use changes(). */
-export function outboxStatement(db: LancityDb, eventKey: string, type: string, payload: unknown | SQL, condition: SQL = sql`1`) {
+export function outboxStatement(
+  db: LancityDb,
+  eventKey: string,
+  type: string,
+  payload: unknown | SQL,
+  condition: SQL = sql`1`
+) {
   const json = payload instanceof SQL ? payload : sql`${JSON.stringify(payload)}`
   return db.insert(jobOutbox).select(sql`select null, ${eventKey}, ${type}, ${json}, null, null,
     cast(unixepoch('subsec') * 1000 as integer) where ${condition}`)
@@ -22,10 +28,25 @@ async function publishRow(db: LancityDb, row: { id: number }, env: InfraEnv) {
 }
 
 /** Store a child with a stable key before publishing, so retries rebuild the same child. */
-export async function enqueueOutboxChild(db: LancityDb, eventKey: string, type: string, payload: unknown, env: InfraEnv): Promise<void> {
-  const [inserted] = await db.insert(jobOutbox).values({ eventKey, type, payload: JSON.stringify(payload) })
-    .onConflictDoNothing().returning({ id: jobOutbox.id, publishedAt: jobOutbox.publishedAt, completedAt: jobOutbox.completedAt })
-  const [row] = inserted ? [inserted] : await db.select({ id: jobOutbox.id, publishedAt: jobOutbox.publishedAt, completedAt: jobOutbox.completedAt }).from(jobOutbox).where(eq(jobOutbox.eventKey, eventKey)).limit(1)
+export async function enqueueOutboxChild(
+  db: LancityDb,
+  eventKey: string,
+  type: string,
+  payload: unknown,
+  env: InfraEnv
+): Promise<void> {
+  const [inserted] = await db
+    .insert(jobOutbox)
+    .values({ eventKey, type, payload: JSON.stringify(payload) })
+    .onConflictDoNothing()
+    .returning({ id: jobOutbox.id, publishedAt: jobOutbox.publishedAt, completedAt: jobOutbox.completedAt })
+  const [row] = inserted
+    ? [inserted]
+    : await db
+        .select({ id: jobOutbox.id, publishedAt: jobOutbox.publishedAt, completedAt: jobOutbox.completedAt })
+        .from(jobOutbox)
+        .where(eq(jobOutbox.eventKey, eventKey))
+        .limit(1)
   if (!row) throw new Error(`Outbox row ${eventKey} missing`)
   if (!row.publishedAt && !row.completedAt) await publishRow(db, row, env)
 }
@@ -34,7 +55,11 @@ export async function enqueueOutboxChild(db: LancityDb, eventKey: string, type: 
 export async function publishOutbox(db: LancityDb, eventKey: string, env?: InfraEnv): Promise<void> {
   try {
     const target = env ?? (await import('@/server/common/env')).getEnv()
-    const [row] = await db.select({ id: jobOutbox.id, publishedAt: jobOutbox.publishedAt, completedAt: jobOutbox.completedAt }).from(jobOutbox).where(eq(jobOutbox.eventKey, eventKey)).limit(1)
+    const [row] = await db
+      .select({ id: jobOutbox.id, publishedAt: jobOutbox.publishedAt, completedAt: jobOutbox.completedAt })
+      .from(jobOutbox)
+      .where(eq(jobOutbox.eventKey, eventKey))
+      .limit(1)
     if (row && !row.publishedAt && !row.completedAt) await publishRow(db, row, target)
   } catch (error) {
     console.warn(JSON.stringify({ level: 'warn', label: 'outbox.publish', message: String(error) }))
@@ -44,11 +69,16 @@ export async function publishOutbox(db: LancityDb, eventKey: string, env?: Infra
 export async function publishPendingOutbox(env: InfraEnv): Promise<void> {
   const db = getDb(env.DB)
   const cutoff = new Date(Date.now() - OUTBOX_RECOVERY_MS)
-  const rows = await db.select({ id: jobOutbox.id }).from(jobOutbox)
+  const rows = await db
+    .select({ id: jobOutbox.id })
+    .from(jobOutbox)
     .where(and(isNull(jobOutbox.completedAt), or(isNull(jobOutbox.publishedAt), lte(jobOutbox.publishedAt, cutoff))))
-    .orderBy(jobOutbox.id).limit(100)
+    .orderBy(jobOutbox.id)
+    .limit(100)
   for (const row of rows) {
-    try { await publishRow(db, row, env) } catch (error) {
+    try {
+      await publishRow(db, row, env)
+    } catch (error) {
       console.warn(JSON.stringify({ level: 'warn', label: 'outbox.retry', id: row.id, message: String(error) }))
     }
   }

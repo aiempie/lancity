@@ -3,7 +3,15 @@ import { drizzle } from 'drizzle-orm/d1'
 import type { BatchItem } from 'drizzle-orm/batch'
 import * as schema from '@/db/schema'
 import { user } from '@/db/schema/auth'
-import { issueActivities, issueAssignees, issueComments, issueMentions, issueSubscribers, issues, states } from '@/db/schema/issue'
+import {
+  issueActivities,
+  issueAssignees,
+  issueComments,
+  issueMentions,
+  issueSubscribers,
+  issues,
+  states
+} from '@/db/schema/issue'
 import { workspaceNotificationChannels } from '@/db/schema/ext-notification'
 import {
   notificationLogs,
@@ -433,13 +441,24 @@ export async function notifications(env: InfraEnv, raw: unknown, jobId?: string)
   const isCompletedState = async (stateId: number | null) => {
     if (stateId === null) return false
     completedStates ??= (async () => {
-      const ids = [...new Set(activities.filter(activity => activity.issueId === issueId && activity.field === 'state')
-        .flatMap(activity => activity.newIdentifier === null ? [] : [activity.newIdentifier]))]
+      const ids = [
+        ...new Set(
+          activities
+            .filter(activity => activity.issueId === issueId && activity.field === 'state')
+            .flatMap(activity => (activity.newIdentifier === null ? [] : [activity.newIdentifier]))
+        )
+      ]
       if (!ids.length) return new Set<number>()
-      const found = await db.select({ id: states.id }).from(states).where(and(
-        eq(states.projectId, projectId), eq(states.group, 'completed'),
-        sql`${states.id} in (select value from json_each(${JSON.stringify(ids)}))`
-      ))
+      const found = await db
+        .select({ id: states.id })
+        .from(states)
+        .where(
+          and(
+            eq(states.projectId, projectId),
+            eq(states.group, 'completed'),
+            sql`${states.id} in (select value from json_each(${JSON.stringify(ids)}))`
+          )
+        )
       return new Set(found.map(state => state.id))
     })()
     return (await completedStates).has(stateId)
@@ -519,7 +538,9 @@ export async function notifications(env: InfraEnv, raw: unknown, jobId?: string)
   for (const mentionId of newMentions) {
     if (mentionId === actorId) continue
     const message = `You have been mentioned in the issue ${issue.name}`
-    const descriptionActivity = activities.find(activity => activity.field === 'description' && activity.actorId === actorId)
+    const descriptionActivity = activities.find(
+      activity => activity.field === 'description' && activity.actorId === actorId
+    )
     const relatedActivities = descriptionActivity ? [descriptionActivity] : activities
     for (const activity of relatedActivities) {
       bulkNotifications.push(createMentionNotification(project, message, issue, actorId, mentionId, activity))
@@ -543,16 +564,27 @@ export async function notifications(env: InfraEnv, raw: unknown, jobId?: string)
     const mentionIds = JSON.stringify(extractHtmlMentions(html))
     const unchanged = sql`exists (select 1 from issues i where i.id = ${issueId} and i.project_id = ${projectId} and i.deleted_at is null and i.description_html = ${html})`
     statements.push(
-      db.insert(issueMentions).select(sql`select null, cast(unixepoch('subsec') * 1000 as integer), cast(unixepoch('subsec') * 1000 as integer),
+      db
+        .insert(issueMentions)
+        .select(
+          sql`select null, cast(unixepoch('subsec') * 1000 as integer), cast(unixepoch('subsec') * 1000 as integer),
         ${actorId}, ${actorId}, ${issueId}, pm.member_id, ${projectId}, ${row.workspaceId}, null
         from project_members pm where pm.project_id = ${projectId} and pm.is_active = 1 and pm.deleted_at is null
           and pm.member_id in (select value from json_each(${mentionIds})) and ${unchanged}
-          and not exists (select 1 from issue_mentions m where m.issue_id = ${issueId} and m.mention_id = pm.member_id and m.deleted_at is null)`)
+          and not exists (select 1 from issue_mentions m where m.issue_id = ${issueId} and m.mention_id = pm.member_id and m.deleted_at is null)`
+        )
         .onConflictDoNothing(),
-      db.update(issueMentions).set({ deletedAt: new Date(), updatedById: actorId }).where(and(
-        eq(issueMentions.issueId, issueId), isNull(issueMentions.deletedAt),
-        sql`${issueMentions.mentionId} not in (select value from json_each(${mentionIds}))`, unchanged
-      ))
+      db
+        .update(issueMentions)
+        .set({ deletedAt: new Date(), updatedById: actorId })
+        .where(
+          and(
+            eq(issueMentions.issueId, issueId),
+            isNull(issueMentions.deletedAt),
+            sql`${issueMentions.mentionId} not in (select value from json_each(${mentionIds}))`,
+            unchanged
+          )
+        )
     )
   }
   // 100 bound parameters per D1 statement: 5 notification rows or LOG_ROWS_PER_INSERT log rows each.

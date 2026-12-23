@@ -13,11 +13,18 @@ export type ModuleIssueEvent = {
 /** Batch these events with the corresponding assignment writes. */
 export function moduleActivityOutbox(db: LancityDb, actorId: number, projectId: number, events: ModuleIssueEvent[]) {
   const keys = events.map(() => crypto.randomUUID())
-  const statements = events.map((event, index) => outboxStatement(db, keys[index], 'issue.activity', {
-    type: event.type, requestedData: { module_id: event.moduleId },
-    currentInstance: event.type === 'module.activity.deleted' ? { module_name: event.moduleName ?? '' } : null,
-    issueId: event.issueId, actorId, projectId, epoch: Math.floor(Date.now() / 1000), notification: true
-  }))
+  const statements = events.map((event, index) =>
+    outboxStatement(db, keys[index], 'issue.activity', {
+      type: event.type,
+      requestedData: { module_id: event.moduleId },
+      currentInstance: event.type === 'module.activity.deleted' ? { module_name: event.moduleName ?? '' } : null,
+      issueId: event.issueId,
+      actorId,
+      projectId,
+      epoch: Math.floor(Date.now() / 1000),
+      notification: true
+    })
+  )
   return { keys, statements }
 }
 export async function publishModuleActivities(db: LancityDb, keys: string[]) {

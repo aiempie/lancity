@@ -20,7 +20,11 @@ export const DocumentCollaborativeEvents = {
  * PD-2216: broadcast the client event to all the clients so they can update their state. A read-only connection may
  * not announce page events to the other clients.
  */
-export function onStateless(document: CollaborationDocument, connection: CollaborationConnection, payload: string): void {
+export function onStateless(
+  document: CollaborationDocument,
+  connection: CollaborationConnection,
+  payload: string
+): void {
   const response = Object.hasOwn(DocumentCollaborativeEvents, payload)
     ? DocumentCollaborativeEvents[payload as keyof typeof DocumentCollaborativeEvents]
     : undefined

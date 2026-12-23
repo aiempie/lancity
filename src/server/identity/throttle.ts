@@ -58,9 +58,20 @@ export function clientIp(headers: Headers): string {
 }
 
 /** PD-1018 `throttle_auth_redirect` / PD-1015 `AuthenticationThrottle` for the JSON auth endpoints. */
-export async function enforceAuthThrottle(headers: Headers, env: Record<string, unknown>, db?: LancityDb): Promise<void> {
+export async function enforceAuthThrottle(
+  headers: Headers,
+  env: Record<string, unknown>,
+  db?: LancityDb
+): Promise<void> {
   if (!headers.get('cf-connecting-ip')) return
-  if (!(await throttleAllows('authentication', clientIp(headers), parseRate(env.AUTHENTICATION_RATE_LIMIT as string | undefined), db))) {
+  if (
+    !(await throttleAllows(
+      'authentication',
+      clientIp(headers),
+      parseRate(env.AUTHENTICATION_RATE_LIMIT as string | undefined),
+      db
+    ))
+  ) {
     throw authenticationError('RATE_LIMIT_EXCEEDED', 429)
   }
 }
@@ -69,8 +80,14 @@ export async function enforceAuthThrottle(headers: Headers, env: Record<string, 
  * Throttle for password checks made through direct `auth.api.*` calls, which bypass the Better Auth hook.
  * Counts per user (always) and per client IP (when Cloudflare supplies one), using the upstream authentication rate.
  */
-export async function enforcePasswordCheckThrottle(userId: number, headers: Headers, env: Record<string, unknown>, db?: LancityDb): Promise<void> {
+export async function enforcePasswordCheckThrottle(
+  userId: number,
+  headers: Headers,
+  env: Record<string, unknown>,
+  db?: LancityDb
+): Promise<void> {
   const rate = parseRate(env.AUTHENTICATION_RATE_LIMIT as string | undefined)
-  if (!(await throttleAllows('authentication:user', String(userId), rate, db))) throw authenticationError('RATE_LIMIT_EXCEEDED', 429)
+  if (!(await throttleAllows('authentication:user', String(userId), rate, db)))
+    throw authenticationError('RATE_LIMIT_EXCEEDED', 429)
   await enforceAuthThrottle(headers, env, db)
 }

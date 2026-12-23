@@ -286,7 +286,12 @@ export function RelationsSection({
   const dialog = (
     <WorkItemSearchDialog
       open={adding !== null}
-      onOpenChange={open => { if (!open) { setAdding(null); relationSearch.setSearch('') } }}
+      onOpenChange={open => {
+        if (!open) {
+          setAdding(null)
+          relationSearch.setSearch('')
+        }
+      }}
       title={adding ? t('addRelation', { kind: kindLabel(adding) }) : ''}
       items={options.map(item => ({ value: String(item.id), label: item.label }))}
       onSearchChange={relationSearch.setSearch}

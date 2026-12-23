@@ -23,7 +23,10 @@ const openDb = (env: InfraEnv) => drizzle(env.DB, { schema }) as unknown as Lanc
 const BATCH = 80
 
 async function markFailed(db: LancityDb, exportId: number, reason: string): Promise<void> {
-  await db.update(exporters).set({ status: 'failed', reason: reason.slice(0, 1000) }).where(eq(exporters.id, exportId))
+  await db
+    .update(exporters)
+    .set({ status: 'failed', reason: reason.slice(0, 1000) })
+    .where(eq(exporters.id, exportId))
 }
 
 /** PD-1132 `upload_to_s3`: store the ZIP in R2 and complete the history row with its download URL. */
@@ -43,7 +46,12 @@ export async function uploadToBucket(
   return key
 }
 
-async function notifyInitiator(env: InfraEnv, db: LancityDb, initiatedById: number, payload: ExportIssuesPayload): Promise<void> {
+async function notifyInitiator(
+  env: InfraEnv,
+  db: LancityDb,
+  initiatedById: number,
+  payload: ExportIssuesPayload
+): Promise<void> {
   const [initiator] = await db.select({ email: user.email }).from(user).where(eq(user.id, initiatedById))
   if (!initiator) return
   const base = typeof env.BETTER_AUTH_URL === 'string' ? env.BETTER_AUTH_URL.replace(/\/$/, '') : ''

@@ -39,8 +39,13 @@ export async function validateNewEmailUser(actor: Actor, rawEmail: string | unde
   if (!email) throw new ServiceError(400, 'VALIDATION_ERROR', 'Email is required')
   if (!z.email().safeParse(email).success) throw new ServiceError(400, 'VALIDATION_ERROR', 'Invalid email format')
   const current = await findUser(actor)
-  if (email === current.email) throw new ServiceError(400, 'VALIDATION_ERROR', 'New email must be different from current email')
-  const [taken] = await getDb().select({ id: user.id }).from(user).where(and(eq(user.email, email), ne(user.id, actor.userId))).limit(1)
+  if (email === current.email)
+    throw new ServiceError(400, 'VALIDATION_ERROR', 'New email must be different from current email')
+  const [taken] = await getDb()
+    .select({ id: user.id })
+    .from(user)
+    .where(and(eq(user.email, email), ne(user.id, actor.userId)))
+    .limit(1)
   if (taken) throw new ServiceError(400, 'VALIDATION_ERROR', 'An account with this email already exists')
   return email
 }
@@ -51,14 +56,22 @@ export async function generateEmailVerificationCodeUser(actor: Actor, input: { e
   if ((await incrementCounter(`email_verification:${actor.userId}`, 3600)) > EMAIL_CODES_PER_USER) {
     throw new ServiceError(429, 'RATE_LIMIT_EXCEEDED', 'Too many verification codes requested')
   }
-  if ((await incrementCounter(`email_update_issued:${email}`, EMAIL_UPDATE_CODES_WINDOW)) > EMAIL_UPDATE_CODES_PER_TARGET) {
+  if (
+    (await incrementCounter(`email_update_issued:${email}`, EMAIL_UPDATE_CODES_WINDOW)) > EMAIL_UPDATE_CODES_PER_TARGET
+  ) {
     throw new ServiceError(429, 'RATE_LIMIT_EXCEEDED', 'Too many verification codes requested')
   }
   const db = getDb()
   const identifier = codeKey(actor.userId, email)
   const code = randomCode()
   await db.delete(verification).where(eq(verification.identifier, identifier))
-  await db.insert(verification).values({ identifier, value: code, expiresAt: new Date(Date.now() + EMAIL_UPDATE_CODE_TTL * 1000), createdAt: new Date(), updatedAt: new Date() })
+  await db.insert(verification).values({
+    identifier,
+    value: code,
+    expiresAt: new Date(Date.now() + EMAIL_UPDATE_CODE_TTL * 1000),
+    createdAt: new Date(),
+    updatedAt: new Date()
+  })
   await resetCounter(`${identifier}:verify_attempts`)
   await queueAuthMail(email, emailUpdateCodeEmail(code))
   return { message: 'Verification code sent to email' }
@@ -93,7 +106,11 @@ export async function updateEmailUser(actor: Actor, input: { email?: string; cod
     }
     throw new ServiceError(400, 'VALIDATION_ERROR', 'Invalid verification code')
   }
-  const [taken] = await db.select({ id: user.id }).from(user).where(and(eq(user.email, email), ne(user.id, actor.userId))).limit(1)
+  const [taken] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(and(eq(user.email, email), ne(user.id, actor.userId)))
+    .limit(1)
   if (taken) throw new ServiceError(400, 'VALIDATION_ERROR', 'An account with this email already exists')
   const old = await findUser(actor)
   await db.batch([
@@ -102,7 +119,10 @@ export async function updateEmailUser(actor: Actor, input: { email?: string; cod
     db.delete(session).where(eq(session.userId, actor.userId))
   ])
   await resetCounter(`${identifier}:verify_attempts`)
-  await Promise.all([queueAuthMail(email, emailUpdateConfirmationEmail()), queueAuthMail(old.email, emailUpdateConfirmationEmail())])
+  await Promise.all([
+    queueAuthMail(email, emailUpdateConfirmationEmail()),
+    queueAuthMail(old.email, emailUpdateConfirmationEmail())
+  ])
   return { id: actor.userId, email, is_email_verified: false }
 }
 
@@ -113,8 +133,13 @@ export async function updateEmailUser(actor: Actor, input: { email?: string; cod
 export async function deactivateUser(actor: Actor, context: { ip?: string } = {}) {
   const db = getDb()
   const person = await findUser(actor)
-  const [admin] = await db.select({ id: instanceAdmins.id }).from(instanceAdmins).where(eq(instanceAdmins.userId, actor.userId)).limit(1)
-  if (admin) throw new ServiceError(400, 'INSTANCE_ADMIN', 'You cannot deactivate your account since you are an instance admin')
+  const [admin] = await db
+    .select({ id: instanceAdmins.id })
+    .from(instanceAdmins)
+    .where(eq(instanceAdmins.userId, actor.userId))
+    .limit(1)
+  if (admin)
+    throw new ServiceError(400, 'INSTANCE_ADMIN', 'You cannot deactivate your account since you are an instance admin')
 
   const blocking = async (table: typeof projectMembers | typeof workspaceMembers, scope: 'project' | 'workspace') => {
     const column = scope === 'project' ? 'project_id' : 'workspace_id'
@@ -127,15 +152,29 @@ export async function deactivateUser(actor: Actor, context: { ip?: string } = {}
     return Number(result[0]?.n ?? 0) > 0
   }
   if (await blocking(projectMembers, 'project')) {
-    throw new ServiceError(400, 'SOLE_ADMIN', 'You cannot deactivate account as you are the only admin in some projects.')
+    throw new ServiceError(
+      400,
+      'SOLE_ADMIN',
+      'You cannot deactivate account as you are the only admin in some projects.'
+    )
   }
   if (await blocking(workspaceMembers, 'workspace')) {
-    throw new ServiceError(400, 'SOLE_ADMIN', 'You cannot deactivate account as you are the only admin in some workspaces.')
+    throw new ServiceError(
+      400,
+      'SOLE_ADMIN',
+      'You cannot deactivate account as you are the only admin in some workspaces.'
+    )
   }
   const now = new Date()
   await db.batch([
-    db.update(projectMembers).set({ isActive: false }).where(and(eq(projectMembers.memberId, actor.userId), eq(projectMembers.isActive, true))),
-    db.update(workspaceMembers).set({ isActive: false }).where(and(eq(workspaceMembers.memberId, actor.userId), eq(workspaceMembers.isActive, true))),
+    db
+      .update(projectMembers)
+      .set({ isActive: false })
+      .where(and(eq(projectMembers.memberId, actor.userId), eq(projectMembers.isActive, true))),
+    db
+      .update(workspaceMembers)
+      .set({ isActive: false })
+      .where(and(eq(workspaceMembers.memberId, actor.userId), eq(workspaceMembers.isActive, true))),
     db.delete(workspaceMemberInvites).where(eq(workspaceMemberInvites.email, person.email)),
     db.delete(session).where(eq(session.userId, actor.userId)),
     db.delete(account).where(and(eq(account.userId, actor.userId), eq(account.providerId, 'credential'))),
@@ -145,12 +184,23 @@ export async function deactivateUser(actor: Actor, context: { ip?: string } = {}
         lastWorkspaceId: null,
         isTourCompleted: false,
         isOnboarded: false,
-        onboardingStep: { workspace_join: false, profile_complete: false, workspace_create: false, workspace_invite: false }
+        onboardingStep: {
+          workspace_join: false,
+          profile_complete: false,
+          workspace_create: false,
+          workspace_invite: false
+        }
       })
       .where(eq(profiles.userId, actor.userId)),
     db
       .insert(userSecurity)
-      .values({ userId: actor.userId, isActive: false, isPasswordAutoset: true, lastLogoutTime: now, lastLogoutIp: context.ip })
+      .values({
+        userId: actor.userId,
+        isActive: false,
+        isPasswordAutoset: true,
+        lastLogoutTime: now,
+        lastLogoutIp: context.ip
+      })
       .onConflictDoUpdate({
         target: userSecurity.userId,
         set: { isActive: false, isPasswordAutoset: true, lastLogoutTime: now, lastLogoutIp: context.ip }
@@ -162,7 +212,10 @@ export async function deactivateUser(actor: Actor, context: { ip?: string } = {}
 /** Upstream `AccountEndpoint.delete`: unlink one provider account; the last sign-in method cannot be removed. */
 export async function deleteAccount(actor: Actor, accountId: number) {
   const db = getDb()
-  const rows = await db.select({ id: account.id, providerId: account.providerId }).from(account).where(eq(account.userId, actor.userId))
+  const rows = await db
+    .select({ id: account.id, providerId: account.providerId })
+    .from(account)
+    .where(eq(account.userId, actor.userId))
   const target = rows.find(row => row.id === accountId)
   if (!target) throw new ServiceError(404, 'NOT_FOUND', 'Account not found')
   if (rows.length === 1) throw new ServiceError(400, 'LAST_ACCOUNT', 'You cannot remove your only sign-in method')
@@ -185,4 +238,3 @@ export async function getUserActivity(actor: Actor, query: { per_page?: string; 
     results
   }
 }
-

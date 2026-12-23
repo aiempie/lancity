@@ -8,7 +8,8 @@ export const CLEANUP_BATCH_SIZE = 500
 export const MAX_VERSIONS = 20
 const DAY_MS = 86_400_000
 
-export type CleanupTask = 'api_logs' | 'email_logs' | 'page_versions' | 'issue_description_versions' | 'webhook_logs' | 'job_claims'
+export type CleanupTask =
+  'api_logs' | 'email_logs' | 'page_versions' | 'issue_description_versions' | 'webhook_logs' | 'job_claims'
 export const CLEANUP_TASKS: readonly CleanupTask[] = [
   'api_logs',
   'email_logs',
@@ -83,7 +84,9 @@ export async function processCleanupTask(
   options: { days?: number; now?: number; maxBatches?: number } = {}
 ): Promise<CleanupResult> {
   const spec = SPECS[task]
-  const days = options.days ?? (task in DEFAULT_RETENTION_DAYS ? DEFAULT_RETENTION_DAYS[task as keyof typeof DEFAULT_RETENTION_DAYS] : 0)
+  const days =
+    options.days ??
+    (task in DEFAULT_RETENTION_DAYS ? DEFAULT_RETENTION_DAYS[task as keyof typeof DEFAULT_RETENTION_DAYS] : 0)
   const cutoff = (options.now ?? Date.now()) - days * DAY_MS
   const maxBatches = options.maxBatches ?? 40
   const result: CleanupResult = { task, deleted: 0, batches: 0, done: false, failed: false }
@@ -92,7 +95,9 @@ export async function processCleanupTask(
     try {
       deleted = changes(
         await db.run(
-          sql.raw(`delete from ${q(spec.table)} where id in (select id from (${spec.ids(cutoff)}) limit ${CLEANUP_BATCH_SIZE})`)
+          sql.raw(
+            `delete from ${q(spec.table)} where id in (select id from (${spec.ids(cutoff)}) limit ${CLEANUP_BATCH_SIZE})`
+          )
         )
       )
     } catch (error) {
@@ -113,7 +118,8 @@ export async function processCleanupTask(
 /** PD-1092 `delete_api_logs`. */
 export const deleteApiLogs = (db: LancityDb, days?: number) => processCleanupTask(db, 'api_logs', { days })
 /** PD-1093 `delete_email_notification_logs`. The scheduled run lives in the notification group; this is the manual path. */
-export const deleteEmailNotificationLogs = (db: LancityDb, days?: number) => processCleanupTask(db, 'email_logs', { days })
+export const deleteEmailNotificationLogs = (db: LancityDb, days?: number) =>
+  processCleanupTask(db, 'email_logs', { days })
 /** PD-1094 `delete_page_versions`. */
 export const deletePageVersions = (db: LancityDb) => processCleanupTask(db, 'page_versions')
 /** PD-1095 `delete_issue_description_versions`. */

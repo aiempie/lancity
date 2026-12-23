@@ -20,7 +20,11 @@ async function slugTaken(db: LancityDb, slug: string): Promise<boolean> {
 }
 
 /** PD-1555 `InstanceWorkSpaceAvailabilityCheckEndpoint.get`: `status` is true when the slug can be used. */
-export async function getInstanceWorkspaceAvailabilityCheck(db: LancityDb, actor: Actor, slug: string | null | undefined) {
+export async function getInstanceWorkspaceAvailabilityCheck(
+  db: LancityDb,
+  actor: Actor,
+  slug: string | null | undefined
+) {
   await requireInstanceAdmin(db, actor)
   if (!slug) throw new ServiceError(400, 'SLUG_REQUIRED', 'Workspace Slug is required')
   // Reserved slugs count as taken, like upstream's RESTRICTED_WORKSPACE_SLUGS check.
@@ -39,14 +43,22 @@ export async function getInstanceWorkspace(db: LancityDb, actor: Actor, query: U
 /** `getInstanceWorkspace` without the access check, for callers that have already checked instance admin access. */
 export async function queryInstanceWorkspaces(db: LancityDb, query: URLSearchParams) {
   const search = query.get('search')?.trim()
-  const where = and(isNull(workspaces.deletedAt), search ? containsFolded(sql`${workspaces.name}`, search, searchValue('workspaces', 'name', sql`${workspaces.id}`)) : undefined)
+  const where = and(
+    isNull(workspaces.deletedAt),
+    search
+      ? containsFolded(sql`${workspaces.name}`, search, searchValue('workspaces', 'name', sql`${workspaces.id}`))
+      : undefined
+  )
   return paginate(query, {
     defaultPerPage: 10,
     maxPerPage: 10,
     paginator: new OffsetPaginator({
       orderBy: '-created_at',
       count: async () => {
-        const [row] = await db.select({ total: sql<number>`count(*)` }).from(workspaces).where(where)
+        const [row] = await db
+          .select({ total: sql<number>`count(*)` })
+          .from(workspaces)
+          .where(where)
         return row.total
       },
       fetch: async (offset, limit) => {
@@ -93,7 +105,13 @@ export async function createInstanceWorkspace(db: LancityDb, actor: Actor, input
     const [created] = await db.batch([
       db
         .insert(workspaces)
-        .values({ name: input.name, slug: input.slug, ownerId: actor.userId, createdById: actor.userId, updatedById: actor.userId })
+        .values({
+          name: input.name,
+          slug: input.slug,
+          ownerId: actor.userId,
+          createdById: actor.userId,
+          updatedById: actor.userId
+        })
         .returning(),
       db.insert(workspaceMembers).values({
         workspaceId: sql`(select id from workspaces where slug = ${input.slug})`,

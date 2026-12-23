@@ -29,7 +29,15 @@ export function presentProject<T extends ProjectRow>(row: T, slug: string, membe
 
 /** Fields of upstream `ProjectLiteSerializer`. */
 export function presentProjectLite(
-  row: { id: number; identifier: string; name: string; coverImage: string | null; coverImageAssetId: number | null; logoProps: unknown; description: string },
+  row: {
+    id: number
+    identifier: string
+    name: string
+    coverImage: string | null
+    coverImageAssetId: number | null
+    logoProps: unknown
+    description: string
+  },
   slug: string
 ) {
   return {
@@ -50,13 +58,16 @@ export function pickFields<T extends Record<string, unknown>>(row: T, fields: st
 }
 
 /** PD-1469 `Project.__str__`. */
-export const formatProject = (project: { name: string }, workspace: { name: string }) => `${project.name} <${workspace.name}>`
+export const formatProject = (project: { name: string }, workspace: { name: string }) =>
+  `${project.name} <${workspace.name}>`
 /** PD-1473 `ProjectMemberInvite.__str__`. */
 export const formatProjectMemberInvite = (invite: { email: string; accepted: boolean }, project: { name: string }) =>
   `${project.name} ${invite.email} ${invite.accepted}`
 /** PD-1475 `ProjectMember.__str__`. */
-export const formatProjectMember = (member: { email: string }, project: { name: string }) => `${member.email} <${project.name}>`
+export const formatProjectMember = (member: { email: string }, project: { name: string }) =>
+  `${member.email} <${project.name}>`
 /** PD-1478 `ProjectDeployBoard.__str__`. */
-export const formatProjectDeployBoard = (board: { anchor: string }, project: { name: string }) => `${board.anchor} <${project.name}>`
+export const formatProjectDeployBoard = (board: { anchor: string }, project: { name: string }) =>
+  `${board.anchor} <${project.name}>`
 /** PD-1479 `ProjectUserProperty.__str__`. */
 export const formatProjectUserProperty = (userName: string) => userName

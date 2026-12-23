@@ -111,7 +111,13 @@ export async function handleScheduledEvent(
 }
 
 function logJobError(label: string | undefined, error: unknown): void {
-  console.error(JSON.stringify({ level: 'error', label: `job:${label}`, message: error instanceof Error ? error.message : String(error) }))
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      label: `job:${label}`,
+      message: error instanceof Error ? error.message : String(error)
+    })
+  )
 }
 
 const FIELD_RANGES: [number, number][] = [

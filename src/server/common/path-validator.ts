@@ -85,7 +85,12 @@ export function urlHasAllowedHostAndScheme(url: string, allowedHosts: string[], 
 }
 
 /** Upstream `get_safe_redirect_url`: build `base_url/?next_path=...&params` and fall back to the bare base URL if unsafe. */
-export function getSafeRedirectUrl(env: HostEnv, baseUrl: string, nextPath = '', params: Record<string, unknown> = {}): string {
+export function getSafeRedirectUrl(
+  env: HostEnv,
+  baseUrl: string,
+  nextPath = '',
+  params: Record<string, unknown> = {}
+): string {
   const validated = validateNextPath(nextPath)
   const base = baseUrl.replace(/\/+$/, '')
   const parts: string[] = []

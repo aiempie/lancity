@@ -37,7 +37,10 @@ export function getAnalyticsDateRange(
 ): AnalyticsDateRange | null {
   if (!dateFilter) return null
   const today = startOfDay(now)
-  const range = (from: number, to: number): DateRange => ({ gte: startOfDay(shift(today, from)), lte: endOfDay(shift(today, to)) })
+  const range = (from: number, to: number): DateRange => ({
+    gte: startOfDay(shift(today, from)),
+    lte: endOfDay(shift(today, to))
+  })
   switch (dateFilter) {
     case 'yesterday':
       return { current: range(-1, -1) }

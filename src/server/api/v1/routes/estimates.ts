@@ -28,7 +28,10 @@ import {
 import { estimatePointsInputSchema, planningIdSchema, updateEstimatePointInputSchema } from '@/types/planning/schema'
 
 // TODO(integrator): move to `apiV1Routes` in src/data/linkto.ts (see handoff p2-estimate).
-const estimateRoutes = { projectEstimates: apiV1Routes.projectEstimates, workspaceEstimates: apiV1Routes.workspaceEstimates } as const
+const estimateRoutes = {
+  projectEstimates: apiV1Routes.projectEstimates,
+  workspaceEstimates: apiV1Routes.workspaceEstimates
+} as const
 
 /** Mounted at `apiWorkspace`. Upstream `WorkspaceEstimatesEndpoint` (PD-0891). */
 export const workspaceEstimatesRoutes = new Hono<ApiEnv>()
@@ -121,7 +124,8 @@ estimatesRoutes.post(apiV1Routes.estimatePoints, async c => {
   const projectId = parseInput(planningIdSchema, c.req.param('projectId'))
   const estimateId = parseInput(planningIdSchema, c.req.param('estimateId'))
   const body = await readJson(c, createEstimatePointsInputSchema)
-  if ('key' in body && !Array.isArray(body)) return c.json(await createEstimatePoint(db, actor, slug, projectId, estimateId, body), 201)
+  if ('key' in body && !Array.isArray(body))
+    return c.json(await createEstimatePoint(db, actor, slug, projectId, estimateId, body), 201)
   const points = parseInput(estimatePointsInputSchema, body)
   return c.json(await createEstimatePoints(db, actor, slug, projectId, estimateId, points), 201)
 })

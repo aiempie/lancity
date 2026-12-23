@@ -176,7 +176,10 @@ function positiveInt(value: string | undefined): number | undefined {
  * `:projectId` and (for creator checks) the param named by `pkParam`, then stores the membership
  * in `c.get('permission')`.
  */
-export function allowPermission(allowedRoles: readonly number[], options: PermissionOptions & { pkParam?: string } = {}) {
+export function allowPermission(
+  allowedRoles: readonly number[],
+  options: PermissionOptions & { pkParam?: string } = {}
+) {
   const { pkParam = 'id', ...permissionOptions } = options
   return createMiddleware<ApiEnv>(async (c, next) => {
     const actor = c.get('actor')

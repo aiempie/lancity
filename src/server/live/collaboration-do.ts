@@ -6,7 +6,13 @@ import { CloseCode, ForceCloseReason } from '@/server/collaboration/admin-comman
 import { PageDocumentService } from '@/server/collaboration/document'
 import { AppError } from '@/server/collaboration/errors'
 import { forceCloseDocumentAcrossServers } from '@/server/collaboration/force-close-handler'
-import { CloseEvents, CollaborationConnection, CollaborationDocument, messages, readAuthToken } from '@/server/collaboration/hocuspocus'
+import {
+  CloseEvents,
+  CollaborationConnection,
+  CollaborationDocument,
+  messages,
+  readAuthToken
+} from '@/server/collaboration/hocuspocus'
 import { liveLog } from '@/server/collaboration/logger'
 import { fetchDocument, storeDocument } from '@/server/collaboration/persistence'
 import { drainCollaborationServer, type DrainTarget, type LiveEnv } from '@/server/collaboration/runtime'
@@ -36,7 +42,8 @@ const LOAD_ORIGIN = 'live-load'
 type Meta = { pageId: number }
 type Writer = Pick<LiveConnectionContext, 'userId' | 'workspaceSlug' | 'projectId'>
 
-const toBuffer = (bytes: Uint8Array): ArrayBuffer => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+const toBuffer = (bytes: Uint8Array): ArrayBuffer =>
+  bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
 
 /**
  * One Durable Object per page replaces a Hocuspocus server and its Redis (PD-2119 to PD-2123, PD-2243 to PD-2257).
@@ -79,7 +86,9 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
       closeAllConnections: (code, reason) => this.document?.closeConnections(code, reason)
     }
     ctx.blockConcurrencyWhile(async () => {
-      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS yjs_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, data BLOB NOT NULL)')
+      ctx.storage.sql.exec(
+        'CREATE TABLE IF NOT EXISTS yjs_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, data BLOB NOT NULL)'
+      )
       ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS yjs_snapshot (part INTEGER PRIMARY KEY, data BLOB NOT NULL)')
     })
   }
@@ -90,7 +99,11 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
     const url = new URL(request.url)
     if (url.pathname === '/socket') return this.acceptSocket(request)
     if (request.method === 'GET' && url.pathname === '/health')
-      return Response.json({ status: 'OK', loaded: this.document !== null, connections: this.ctx.getWebSockets().length })
+      return Response.json({
+        status: 'OK',
+        loaded: this.document !== null,
+        connections: this.ctx.getWebSockets().length
+      })
     if (request.method !== 'POST') return new Response('Not found', { status: 404 })
     if (url.pathname === '/force-close') {
       const body = this.parseForceClose(await request.json().catch(() => null))
@@ -106,11 +119,20 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
             if (this.hasStoredState()) await this.scheduleRetry()
           }
         }
-        await forceCloseDocumentAcrossServers(this.target, String(body.page_id), body.reason as ForceCloseReason, body.code as CloseCode)
+        await forceCloseDocumentAcrossServers(
+          this.target,
+          String(body.page_id),
+          body.reason as ForceCloseReason,
+          body.code as CloseCode
+        )
       } finally {
         // Also close unauthenticated sockets and sockets that could not be reattached.
         for (const socket of this.ctx.getWebSockets()) {
-          try { socket.close(body.code, body.reason) } catch { /* Already closed. */ }
+          try {
+            socket.close(body.code, body.reason)
+          } catch {
+            /* Already closed. */
+          }
         }
         this.closingCount--
       }
@@ -140,13 +162,20 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
   /** PD-2044: accept a socket the Worker has already authorized. The user must still prove the token in the first message. */
   private acceptSocket(request: Request): Response {
     if (this.closingCount > 0) return new Response('Document is closing', { status: 503 })
-    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('Expected a WebSocket upgrade', { status: 426 })
+    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket')
+      return new Response('Expected a WebSocket upgrade', { status: 426 })
     if (this.ctx.getWebSockets().length >= MAX_CONNECTIONS) return new Response('Too many connections', { status: 503 })
     const header = (name: string) => request.headers.get(name) ?? ''
     const userId = Number(header(liveContextHeaders.userId))
     const pageId = Number(header(liveContextHeaders.pageId))
     const projectId = Number(header(liveContextHeaders.projectId))
-    if (!Number.isInteger(userId) || !Number.isInteger(pageId) || !Number.isInteger(projectId) || userId < 1 || pageId < 1)
+    if (
+      !Number.isInteger(userId) ||
+      !Number.isInteger(pageId) ||
+      !Number.isInteger(projectId) ||
+      userId < 1 ||
+      pageId < 1
+    )
       return new Response('Missing context', { status: 400 })
     const context: LiveConnectionContext = {
       userId,
@@ -229,24 +258,30 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
     if (sender) candidates.add(sender)
     const sockets = [...candidates].flatMap(socket => {
       const context = socket.deserializeAttachment() as LiveConnectionContext | null
-      return context?.pageId === pageId && (socket === sender || socket.readyState === WebSocket.OPEN) &&
+      return context?.pageId === pageId &&
+        (socket === sender || socket.readyState === WebSocket.OPEN) &&
         (context.authenticated || (joining && socket === sender))
         ? [{ socket, context }]
         : []
     })
     const allowed = new Set<WebSocket>()
     if (!sockets.length) return allowed
-    const access = await listPageLiveAccess(
-      getDb(this.env.DB),
-      pageId,
-      [...new Set(sockets.map(({ context }) => context.userId))]
-    )
+    const access = await listPageLiveAccess(getDb(this.env.DB), pageId, [
+      ...new Set(sockets.map(({ context }) => context.userId))
+    ])
     const rejected: WebSocket[] = []
     for (const { socket, context } of sockets) {
-      const current = access.find(row =>
-        row.userId === context.userId && row.workspaceSlug === context.workspaceSlug && row.projectId === context.projectId
+      const current = access.find(
+        row =>
+          row.userId === context.userId &&
+          row.workspaceSlug === context.workspaceSlug &&
+          row.projectId === context.projectId
       )
-      if (current && current.readOnly === context.readOnly && (socket === sender || socket.readyState === WebSocket.OPEN)) {
+      if (
+        current &&
+        current.readOnly === context.readOnly &&
+        (socket === sender || socket.readyState === WebSocket.OPEN)
+      ) {
         allowed.add(socket)
       } else {
         rejected.push(socket)
@@ -283,15 +318,20 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
     const auth = readAuthToken(data)
     if (!auth) return
     try {
-      if (auth.documentName !== String(context.pageId)) throw new AppError('Invalid document', { code: 'AUTH_INVALID_DOCUMENT' })
+      if (auth.documentName !== String(context.pageId))
+        throw new AppError('Invalid document', { code: 'AUTH_INVALID_DOCUMENT' })
       checkAuthToken(auth.token, context.userId)
     } catch (error) {
       ws.send(messages.permissionDenied(auth.documentName, AppError.from(error).code ?? 'permission-denied'))
       ws.close(CloseEvents.Forbidden.code, CloseEvents.Forbidden.reason)
       return
     }
-    if (!(await this.revalidateConnections(context.pageId, ws, true)).has(ws) ||
-      this.closingCount > 0 || ws.readyState !== WebSocket.OPEN) return
+    if (
+      !(await this.revalidateConnections(context.pageId, ws, true)).has(ws) ||
+      this.closingCount > 0 ||
+      ws.readyState !== WebSocket.OPEN
+    )
+      return
     ws.serializeAttachment({ ...context, authenticated: true })
     const document = await this.loadDocument()
     if (!(await this.revalidateConnections(context.pageId)).has(ws) || this.closingCount > 0) return
@@ -324,7 +364,11 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
   private async disconnect(ws: WebSocket): Promise<void> {
     this.detach(ws)
     const document = this.document
-    if (!document || document.connections.size > 0 || this.ctx.getWebSockets().some(socket => socket !== ws && this.isAuthenticated(socket)))
+    if (
+      !document ||
+      document.connections.size > 0 ||
+      this.ctx.getWebSockets().some(socket => socket !== ws && this.isAuthenticated(socket))
+    )
       return
     // A pending alarm means unsaved changes. When the save fails the document stays loaded and the alarm retries it.
     if ((await this.ctx.storage.getAlarm()) !== null && !(await this.storeNow())) return
@@ -386,7 +430,8 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
 
     // PD-2076: the extensions upstream registered are the title sync (the others are Redis and logging, replaced here).
     this.titleSync = new TitleSyncExtension(
-      (title, context, signal) => this.service(context).updatePageProperties(pageId, { data: { name: title }, abortSignal: signal }),
+      (title, context, signal) =>
+        this.service(context).updatePageProperties(pageId, { data: { name: title }, abortSignal: signal }),
       async () => (await service.fetchDetails(pageId)).name
     )
     await this.titleSync.onLoadDocument(document)
@@ -420,7 +465,11 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
         liveLog('title_flush_failed', { message: String(error) }, 'error')
       }
       // An edit or a new connection can arrive while the title flush is in flight.
-      if (this.version !== version || (options.discardStorage && !options.abandon && this.savedVersion !== this.version) || (this.closingCount === 0 && document.connections.size > 0)) {
+      if (
+        this.version !== version ||
+        (options.discardStorage && !options.abandon && this.savedVersion !== this.version) ||
+        (this.closingCount === 0 && document.connections.size > 0)
+      ) {
         if (options.discardStorage && !options.abandon && this.savedVersion !== this.version) await this.scheduleStore()
         return
       }
@@ -504,7 +553,11 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
     try {
       await storeDocument(this.service(writer), this.target, Number(document.name), state, writer)
     } catch (error) {
-      liveLog('store_failed', { pageId: document.name, message: AppError.from(error).message, status: AppError.from(error).statusCode }, 'error')
+      liveLog(
+        'store_failed',
+        { pageId: document.name, message: AppError.from(error).message, status: AppError.from(error).statusCode },
+        'error'
+      )
       await this.scheduleRetry()
       return false
     }
@@ -584,7 +637,11 @@ export class CollaborationDO extends DurableObject<LiveEnv> {
       sql.exec('DELETE FROM yjs_snapshot')
       if (clean) this.ctx.storage.kv.put('dirty', false)
       for (let part = 0, offset = 0; offset < state.byteLength || part === 0; part++, offset += MAX_ROW_BYTES)
-        sql.exec('INSERT INTO yjs_snapshot (part, data) VALUES (?, ?)', part, toBuffer(state.subarray(offset, offset + MAX_ROW_BYTES)))
+        sql.exec(
+          'INSERT INTO yjs_snapshot (part, data) VALUES (?, ?)',
+          part,
+          toBuffer(state.subarray(offset, offset + MAX_ROW_BYTES))
+        )
     })
     this.updateCount = 0
   }

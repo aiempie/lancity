@@ -55,16 +55,38 @@ export async function listIssueVersionsPage(
 }
 
 /** Project only the fields shown by the detail History tab in one authorized read. */
-export async function listIssueSnapshots(db: LancityDb, actor: Actor, slug: string, projectId: number, issueId: number) {
+export async function listIssueSnapshots(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  issueId: number
+) {
   await collabIssue(db, actor, slug, projectId, issueId, { includeArchived: true })
-  return db.select({
-    id: issueVersions.id, ownedById: issueVersions.ownedById, lastSavedAt: issueVersions.lastSavedAt,
-    createdAt: issueVersions.createdAt, name: issueVersions.name, state: issueVersions.state,
-    priority: issueVersions.priority, assignees: issueVersions.assignees, labels: issueVersions.labels,
-    cycle: issueVersions.cycle, modules: issueVersions.modules, parent: issueVersions.parent,
-    estimatePoint: issueVersions.estimatePoint, startDate: issueVersions.startDate, targetDate: issueVersions.targetDate
-  }).from(issueVersions).where(and(eq(issueVersions.issueId, issueId), eq(issueVersions.projectId, projectId),
-    isNull(issueVersions.deletedAt))).orderBy(desc(issueVersions.id)).limit(30)
+  return db
+    .select({
+      id: issueVersions.id,
+      ownedById: issueVersions.ownedById,
+      lastSavedAt: issueVersions.lastSavedAt,
+      createdAt: issueVersions.createdAt,
+      name: issueVersions.name,
+      state: issueVersions.state,
+      priority: issueVersions.priority,
+      assignees: issueVersions.assignees,
+      labels: issueVersions.labels,
+      cycle: issueVersions.cycle,
+      modules: issueVersions.modules,
+      parent: issueVersions.parent,
+      estimatePoint: issueVersions.estimatePoint,
+      startDate: issueVersions.startDate,
+      targetDate: issueVersions.targetDate
+    })
+    .from(issueVersions)
+    .where(
+      and(eq(issueVersions.issueId, issueId), eq(issueVersions.projectId, projectId), isNull(issueVersions.deletedAt))
+    )
+    .orderBy(desc(issueVersions.id))
+    .limit(30)
 }
 
 /** `IssueVersionEndpoint.get` (detail, `IssueVersionDetailSerializer`). */

@@ -18,8 +18,10 @@ export class AppError extends Error {
     if (typeof error === 'string') return new AppError(error, data)
     if (error instanceof ServiceError)
       return new AppError(error.message, { statusCode: error.status, code: error.code, ...data })
-    if (error instanceof Error && error.name === 'AbortError') return new AppError(error.message, { code: 'ABORT_ERROR' })
-    if (error instanceof Error) return new AppError(error.message, { code: data.code ?? error.name, context: data.context })
+    if (error instanceof Error && error.name === 'AbortError')
+      return new AppError(error.message, { code: 'ABORT_ERROR' })
+    if (error instanceof Error)
+      return new AppError(error.message, { code: data.code ?? error.name, context: data.context })
     return new AppError('Unknown error occurred', data)
   }
 }

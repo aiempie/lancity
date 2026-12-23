@@ -34,5 +34,8 @@ export const authCounters = sqliteTable(
     count: integer('count').notNull().default(0),
     expiresAt: timestamp('expires_at').notNull()
   },
-  table => [uniqueIndex('auth_counters_key_key').on(table.key), index('auth_counters_expires_at_idx').on(table.expiresAt)]
+  table => [
+    uniqueIndex('auth_counters_key_key').on(table.key),
+    index('auth_counters_expires_at_idx').on(table.expiresAt)
+  ]
 )

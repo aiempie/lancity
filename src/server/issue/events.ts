@@ -55,14 +55,30 @@ export function setIssueEventEnv(env: EventEnv | null): void {
 
 /** Create the durable activity event immediately after its activity insert in the same batch. */
 export function issueEventStatement(db: LancityDb, mutationId: string, input: IssueEventInput, payload?: SQL) {
-  return outboxStatement(db, mutationId, ISSUE_ACTIVITY_JOB, payload ?? issueEventBody(input, mutationId), sql`changes() = 1`)
+  return outboxStatement(
+    db,
+    mutationId,
+    ISSUE_ACTIVITY_JOB,
+    payload ?? issueEventBody(input, mutationId),
+    sql`changes() = 1`
+  )
 }
 
 export function issueEventBody(input: IssueEventInput, mutationId: string) {
-  return { ...(input.type ? { type: input.type } : { event: input.event }), issueId: input.issueId,
-    projectId: input.projectId, actorId: input.actorId, requestedData: toSnakeData(input.requestedData),
-    currentInstance: toSnakeData(input.currentInstance), epoch: Math.floor(Date.now() / 1000),
-    notification: true, activityRecorded: true, webhook: input.webhook ?? true, mutationId, ...input.extra }
+  return {
+    ...(input.type ? { type: input.type } : { event: input.event }),
+    issueId: input.issueId,
+    projectId: input.projectId,
+    actorId: input.actorId,
+    requestedData: toSnakeData(input.requestedData),
+    currentInstance: toSnakeData(input.currentInstance),
+    epoch: Math.floor(Date.now() / 1000),
+    notification: true,
+    activityRecorded: true,
+    webhook: input.webhook ?? true,
+    mutationId,
+    ...input.extra
+  }
 }
 export function publishIssueEvent(db: LancityDb, mutationId: string) {
   return publishOutbox(db, mutationId, envOverride ?? undefined)

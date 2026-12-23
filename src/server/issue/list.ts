@@ -105,7 +105,12 @@ export function pageEnvelope(input: PageEnvelopeInput) {
 }
 
 /** Build the WHERE predicate of a list: scope, guest restriction, query filters and `updated_at__gt`. */
-export function listWhere(ctx: IssueListContext, query: IssueListQuery, mode: IssueListMode = 'live', extra: SQL[] = []) {
+export function listWhere(
+  ctx: IssueListContext,
+  query: IssueListQuery,
+  mode: IssueListMode = 'live',
+  extra: SQL[] = []
+) {
   const conds: SQL[] = [
     sql`issues.project_id = ${ctx.projectId} and issues.workspace_id = ${ctx.workspaceId}`,
     mode === 'live' ? LIVE_ISSUES : ARCHIVED_ISSUES,
@@ -238,11 +243,18 @@ export async function paginateIssues(
  * Port of `IssuePaginatedViewSet.list` (PD-0594 to PD-0597): oldest update first, optional `updated_at__gt`,
  * `description=true` adds the HTML body. The cursor makes it suitable for incremental sync.
  */
-export async function listIssuesPaginated(db: LancityDb, actor: Actor, slug: string, projectId: number, query: IssueListQuery) {
+export async function listIssuesPaginated(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  query: IssueListQuery
+) {
   const ctx = await issueListContext(db, actor, slug, projectId)
   const { limit, page } = parsePagination(query)
   const where = listWhere(ctx, { updated_at__gt: query.updated_at__gt ?? '' })
-  const description = String(query.description ?? 'false').toLowerCase() === 'true' ? sql`, issues.description_html` : sql``
+  const description =
+    String(query.description ?? 'false').toLowerCase() === 'true' ? sql`, issues.description_html` : sql``
   const total = await scalar(db, sql`select count(*) as n from issues where ${where}`)
   const rows = await db.all<Record<string, unknown>>(
     sql`select ${ISSUE_LIST_SELECT}${description} from issues where ${where} order by issues.updated_at asc, issues.id asc limit ${limit + 1} offset ${page * limit}`
@@ -297,7 +309,13 @@ export async function listProjectLayoutIssues(
 }
 
 /** Port of `IssueListEndpoint.get` (PD-0577): the issues named in `?issues=1,2,3` with the standard filters. */
-export async function getIssueList(db: LancityDb, actor: Actor, slug: string, projectId: number, query: IssueListQuery) {
+export async function getIssueList(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  query: IssueListQuery
+) {
   const ids = (query.issues ?? '')
     .split(',')
     .filter(Boolean)
@@ -369,10 +387,14 @@ export async function getIssueByIdentifier(
 ) {
   if (!strict && !/^\d+$/.test(issueIdentifier)) throw new ServiceError(404, 'ISSUE_NOT_FOUND', 'Work item not found')
   const sequence = strictStrToInt(issueIdentifier)
-  const [project] = await db.all<{ id: number }>(sql`select p.id from projects p join workspaces w on w.id = p.workspace_id
+  const [project] = await db.all<{
+    id: number
+  }>(sql`select p.id from projects p join workspaces w on w.id = p.workspace_id
     where w.slug = ${slug} and lower(p.identifier) = lower(${projectIdentifier}) and p.deleted_at is null and w.deleted_at is null limit 1`)
   if (!project) throw new ServiceError(404, 'PROJECT_NOT_FOUND', 'Project not found')
-  const [member] = await db.all<{ one: number }>(sql`select 1 as one from project_members where project_id = ${project.id}
+  const [member] = await db.all<{
+    one: number
+  }>(sql`select 1 as one from project_members where project_id = ${project.id}
     and member_id = ${actor.userId} and is_active = 1 and deleted_at is null limit 1`)
   if (!member) throw new ServiceError(403, 'FORBIDDEN', 'You are not allowed to view this issue')
   const detail = await retrieveIssueDetail(db, actor, slug, project.id, sql`issues.sequence_id = ${sequence}`)
@@ -395,7 +417,13 @@ export async function getIssueMeta(db: LancityDb, actor: Actor, slug: string, pr
  * Port of `DeletedIssuesListViewSet.get` (PD-0593): ids of archived or deleted issues, so clients can drop them
  * from an offline cache. `updated_at__gt` limits it to recent changes.
  */
-export async function deletedIssuesList(db: LancityDb, actor: Actor, slug: string, projectId: number, query: IssueListQuery) {
+export async function deletedIssuesList(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  query: IssueListQuery
+) {
   const ctx = await issueListContext(db, actor, slug, projectId)
   const after = query.updated_at__gt ? Date.parse(query.updated_at__gt) : null
   if (after !== null && Number.isNaN(after)) throw new ServiceError(400, 'VALIDATION_ERROR', 'Invalid updated_at__gt')
@@ -416,7 +444,8 @@ export async function searchWorkspaceIssues(db: LancityDb, actor: Actor, slug: s
   const term = query.search
   if (!term) return { issues: [] }
   const limit = Math.min(Math.max(Number.parseInt(query.limit ?? '10', 10) || 10, 1), 100)
-  const projectId = query.workspace_search !== 'true' && /^[1-9]\d*$/.test(query.project_id ?? '') ? Number(query.project_id) : null
+  const projectId =
+    query.workspace_search !== 'true' && /^[1-9]\d*$/.test(query.project_id ?? '') ? Number(query.project_id) : null
   const rows = await db.all<{
     name: string
     id: number

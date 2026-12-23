@@ -289,16 +289,20 @@ export async function deleteEstimatePoint(
           isNull(estimatePoints.deletedAt)
         )
       ),
-    ...affected.map((row, index) => outboxStatement(db, activityKeys[index], 'issue.activity', {
-      type: 'issue.activity.updated', requestedData: { estimate_point: newPointId ?? null },
-      currentInstance: { estimate_point: row.estimatePointId }, issueId: row.id,
-      actorId: actor.userId, projectId, epoch: Math.floor(Date.now() / 1000)
-    }))
+    ...affected.map((row, index) =>
+      outboxStatement(db, activityKeys[index], 'issue.activity', {
+        type: 'issue.activity.updated',
+        requestedData: { estimate_point: newPointId ?? null },
+        currentInstance: { estimate_point: row.estimatePointId },
+        issueId: row.id,
+        actorId: actor.userId,
+        projectId,
+        epoch: Math.floor(Date.now() / 1000)
+      })
+    )
   ])
   for (const key of activityKeys) await publishOutbox(db, key)
-  return estimate.points
-    .filter(item => item.key > point.key)
-    .map(item => ({ ...item, key: item.key - 1 }))
+  return estimate.points.filter(item => item.key > point.key).map(item => ({ ...item, key: item.key - 1 }))
 }
 
 /** Upstream `EstimatePointEndpoint.create` (PD-0529): one point for an existing estimate. */
@@ -435,7 +439,14 @@ export async function getWorkspaceEstimates(db: LancityDb, actor: Actor, slug: s
   const estimateIds = db
     .select({ id: projects.estimateId })
     .from(projects)
-    .where(and(eq(projects.workspaceId, workspaceId), isNull(projects.deletedAt), sql`${projects.estimateId} is not null`, visible))
+    .where(
+      and(
+        eq(projects.workspaceId, workspaceId),
+        isNull(projects.deletedAt),
+        sql`${projects.estimateId} is not null`,
+        visible
+      )
+    )
   const where = and(
     eq(estimates.workspaceId, workspaceId),
     isNull(estimates.deletedAt),
@@ -444,7 +455,10 @@ export async function getWorkspaceEstimates(db: LancityDb, actor: Actor, slug: s
   const rows = await db.select().from(estimates).where(where).orderBy(asc(estimates.name))
   const points = await queryPointsOf(
     db,
-    and(eq(estimatePoints.workspaceId, workspaceId), inArray(estimatePoints.estimateId, db.select({ id: estimates.id }).from(estimates).where(where)))
+    and(
+      eq(estimatePoints.workspaceId, workspaceId),
+      inArray(estimatePoints.estimateId, db.select({ id: estimates.id }).from(estimates).where(where))
+    )
   )
   return rows.map(row => toEstimateRead(row, points))
 }

@@ -102,7 +102,15 @@ export function MagicCodeForm() {
           // Lancity: distinct keys, otherwise React keeps the typed email in the code field.
           <div key='email' className='space-y-1.5'>
             <Label htmlFor='auth-code-email'>{t('email')}</Label>
-            <Input id='auth-code-email' className={inputClass} name='email' type='email' autoComplete='email' placeholder='name@company.com' required />
+            <Input
+              id='auth-code-email'
+              className={inputClass}
+              name='email'
+              type='email'
+              autoComplete='email'
+              placeholder='name@company.com'
+              required
+            />
           </div>
         ) : (
           <div key='code' className='space-y-1.5'>

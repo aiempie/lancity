@@ -31,7 +31,10 @@ const jsonError = (description: string, error: string): OpenApiResponse => ({
   content: { 'application/json': { examples: { Error: { value: { error: { code: error, message: description } } } } } }
 })
 
-export const UNAUTHORIZED_RESPONSE = jsonError('Authentication credentials were not provided or are invalid.', 'UNAUTHORIZED')
+export const UNAUTHORIZED_RESPONSE = jsonError(
+  'Authentication credentials were not provided or are invalid.',
+  'UNAUTHORIZED'
+)
 export const FORBIDDEN_RESPONSE = jsonError("You don't have the required permissions.", 'FORBIDDEN')
 export const NOT_FOUND_RESPONSE = jsonError('The requested resource was not found.', 'NOT_FOUND')
 
@@ -92,7 +95,8 @@ const WORKSPACE = [WORKSPACE_SLUG_PARAMETER]
 const PROJECT = [WORKSPACE_SLUG_PARAMETER, PROJECT_ID_PARAMETER]
 
 function docs(tags: string[], parameters: OpenApiParameter[], responses: Record<number, OpenApiResponse>) {
-  return (overrides: OpenApiOperation = {}): OpenApiOperation => mergeSchemaOptions({ tags, parameters, responses }, overrides)
+  return (overrides: OpenApiOperation = {}): OpenApiOperation =>
+    mergeSchemaOptions({ tags, parameters, responses }, overrides)
 }
 
 export const userDocs = docs(['Users'], [], { 401: UNAUTHORIZED_RESPONSE })
@@ -129,7 +133,9 @@ export function registerSchemaExample(schemaName: string, sample: unknown): void
  * schema to a generic record.
  */
 export function getSampleForSchema(schemaName: string): unknown {
-  const name = schemaName.startsWith('Paginated') ? schemaName.replace('Paginated', '').replace('Response', '') : schemaName
+  const name = schemaName.startsWith('Paginated')
+    ? schemaName.replace('Paginated', '').replace('Response', '')
+    : schemaName
   return schemaExamples.get(name) ?? SAMPLE_GENERIC
 }
 
@@ -187,7 +193,8 @@ export function createPaginatedResponse(
 /** Upstream `preprocess_filter_api_v1_paths`: keep `/api/v1/` paths, drop PUT operations and server-only paths. */
 export function preprocessFilterApiV1Paths<T extends { path: string; method: string }>(endpoints: T[]): T[] {
   return endpoints.filter(
-    ({ path, method }) => path.startsWith('/api/v1/') && method.toUpperCase() !== 'PUT' && !path.toLowerCase().includes('server')
+    ({ path, method }) =>
+      path.startsWith('/api/v1/') && method.toUpperCase() !== 'PUT' && !path.toLowerCase().includes('server')
   )
 }
 

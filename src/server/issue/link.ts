@@ -23,7 +23,10 @@ export const CRAWL_LINK_TITLE_JOB = ISSUE_JOB.linkCrawl
 async function queueTitleCrawl(linkId: number, url: string) {
   try {
     // Lazy imports keep this module loadable outside a Worker (`cloudflare:workers`).
-    const [{ enqueueJob }, { getEnv }] = await Promise.all([import('@/server/common/jobs'), import('@/server/common/env')])
+    const [{ enqueueJob }, { getEnv }] = await Promise.all([
+      import('@/server/common/jobs'),
+      import('@/server/common/env')
+    ])
     await enqueueJob(getEnv(), { type: CRAWL_LINK_TITLE_JOB, payload: { id: linkId, url } })
   } catch (error) {
     console.error(
@@ -95,8 +98,15 @@ export async function createIssueLink(
     )
     .returning()
   const mutationId = crypto.randomUUID()
-  const event = { type: 'link.activity.created', issueId, projectId, actorId: actor.userId,
-    requestedData: { id: 0, url: input.url }, currentInstance: null, webhook: false }
+  const event = {
+    type: 'link.activity.created',
+    issueId,
+    projectId,
+    actorId: actor.userId,
+    requestedData: { id: 0, url: input.url },
+    currentInstance: null,
+    webhook: false
+  }
   const activity = activityStatement(
     db,
     issueId,
@@ -112,8 +122,16 @@ export async function createIssueLink(
     false,
     mutationId
   )
-  const [created] = await db.batch([insert, activity, issueEventStatement(db, mutationId, event,
-    sql`json_set(${JSON.stringify(issueEventBody(event, mutationId))}, '$.requestedData.id', (select new_identifier from issue_activities where mutation_id = ${mutationId} limit 1))`)])
+  const [created] = await db.batch([
+    insert,
+    activity,
+    issueEventStatement(
+      db,
+      mutationId,
+      event,
+      sql`json_set(${JSON.stringify(issueEventBody(event, mutationId))}, '$.requestedData.id', (select new_identifier from issue_activities where mutation_id = ${mutationId} limit 1))`
+    )
+  ])
   if (!created.length) throw new ServiceError(409, 'LINK_CONFLICT', 'Link exists or permissions changed')
   await queueTitleCrawl(created[0].id, created[0].url)
   await publishIssueEvent(db, mutationId)
@@ -156,8 +174,15 @@ export async function updateIssueLink(
     )
     .returning()
   const mutationId = crypto.randomUUID()
-  const event = { type: 'link.activity.updated', issueId, projectId, actorId: actor.userId,
-    requestedData: { url: input.url }, currentInstance: { id: linkId, url: old.url }, webhook: false }
+  const event = {
+    type: 'link.activity.updated',
+    issueId,
+    projectId,
+    actorId: actor.userId,
+    requestedData: { url: input.url },
+    currentInstance: { id: linkId, url: old.url },
+    webhook: false
+  }
   const [result] =
     input.url && input.url !== old.url
       ? await db.batch([
@@ -213,11 +238,32 @@ export async function deleteIssueLink(
     )
     .returning({ id: issueLinks.id })
   const mutationId = crypto.randomUUID()
-  const event = { type: 'link.activity.deleted', issueId, projectId, actorId: actor.userId,
-    requestedData: { link_id: String(linkId) }, currentInstance: { id: linkId, url: old.url }, webhook: false }
+  const event = {
+    type: 'link.activity.deleted',
+    issueId,
+    projectId,
+    actorId: actor.userId,
+    requestedData: { link_id: String(linkId) },
+    currentInstance: { id: linkId, url: old.url },
+    webhook: false
+  }
   const [result] = await db.batch([
     remove,
-    activityStatement(db, issueId, projectId, actor.userId, 'deleted', 'link', old.url, '', 'deleted the link', null, null, false, mutationId),
+    activityStatement(
+      db,
+      issueId,
+      projectId,
+      actor.userId,
+      'deleted',
+      'link',
+      old.url,
+      '',
+      'deleted the link',
+      null,
+      null,
+      false,
+      mutationId
+    ),
     issueEventStatement(db, mutationId, event)
   ])
   if (!result.length) throw new ServiceError(409, 'LINK_CONFLICT', 'Link or permissions changed')

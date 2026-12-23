@@ -16,7 +16,11 @@ import { defaultTimeZone } from '@/data/i18n/config'
  * Upstream `Profile.objects.create(user=user)` + `create_user_notification` post_save + `User.is_password_autoset`.
  * Idempotent: safe to run again for an existing user.
  */
-export async function provisionUser(userId: number, options: { passwordAutoset: boolean }, db: LancityDb = getDb()): Promise<void> {
+export async function provisionUser(
+  userId: number,
+  options: { passwordAutoset: boolean },
+  db: LancityDb = getDb()
+): Promise<void> {
   await db
     .insert(profiles)
     .values({
@@ -40,14 +44,32 @@ export async function provisionUser(userId: number, options: { passwordAutoset: 
 }
 
 /** Upstream `Adapter.save_user_data` + `user_login`: record the login and reactivate provisioned (never deactivated) accounts. */
-export async function recordLogin(userId: number, input: { medium: string; ip?: string; userAgent?: string | null }, db: LancityDb = getDb()) {
+export async function recordLogin(
+  userId: number,
+  input: { medium: string; ip?: string; userAgent?: string | null },
+  db: LancityDb = getDb()
+) {
   const now = new Date()
   await db
     .insert(userSecurity)
-    .values({ userId, lastLoginMedium: input.medium, lastLoginTime: now, lastLoginIp: input.ip, lastLoginUagent: input.userAgent, lastActive: now })
+    .values({
+      userId,
+      lastLoginMedium: input.medium,
+      lastLoginTime: now,
+      lastLoginIp: input.ip,
+      lastLoginUagent: input.userAgent,
+      lastActive: now
+    })
     .onConflictDoUpdate({
       target: userSecurity.userId,
-      set: { lastLoginMedium: input.medium, lastLoginTime: now, lastLoginIp: input.ip, lastLoginUagent: input.userAgent, lastActive: now, isActive: true }
+      set: {
+        lastLoginMedium: input.medium,
+        lastLoginTime: now,
+        lastLoginIp: input.ip,
+        lastLoginUagent: input.userAgent,
+        lastActive: now,
+        isActive: true
+      }
     })
 }
 
@@ -65,13 +87,24 @@ export async function getRedirectionPath(userId: number, db: LancityDb = getDb()
     .select({ id: workspaces.id, slug: workspaces.slug })
     .from(workspaces)
     .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, workspaces.id))
-    .where(and(eq(workspaceMembers.memberId, userId), eq(workspaceMembers.isActive, true), isNull(workspaceMembers.deletedAt), isNull(workspaces.deletedAt)))
+    .where(
+      and(
+        eq(workspaceMembers.memberId, userId),
+        eq(workspaceMembers.isActive, true),
+        isNull(workspaceMembers.deletedAt),
+        isNull(workspaces.deletedAt)
+      )
+    )
     .orderBy(workspaces.createdAt)
   const last = memberships.find(item => item.id === profile.lastWorkspaceId)
   if (last ?? memberships[0]) return (last ?? memberships[0]).slug
   const [person] = await db.select({ email: user.email }).from(user).where(eq(user.id, userId)).limit(1)
   const [invite] = person
-    ? await db.select({ id: workspaceMemberInvites.id }).from(workspaceMemberInvites).where(and(eq(workspaceMemberInvites.email, person.email), isNull(workspaceMemberInvites.deletedAt))).limit(1)
+    ? await db
+        .select({ id: workspaceMemberInvites.id })
+        .from(workspaceMemberInvites)
+        .where(and(eq(workspaceMemberInvites.email, person.email), isNull(workspaceMemberInvites.deletedAt)))
+        .limit(1)
     : []
   return invite ? 'invitations' : 'create-workspace'
 }

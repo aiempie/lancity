@@ -140,9 +140,10 @@ export async function countChatShares(db: LancityDb, actor: Actor, slug: string,
 
 /** Remove the links of chats about to be deleted (the caller checked they are the member's). */
 export async function deleteChatShares(db: LancityDb, chatIds: number[]) {
-  if (chatIds.length) await db.delete(aiDocumentShares).where(
-    sql`${aiDocumentShares.chatId} in (select value from json_each(${JSON.stringify(chatIds)}))`
-  )
+  if (chatIds.length)
+    await db
+      .delete(aiDocumentShares)
+      .where(sql`${aiDocumentShares.chatId} in (select value from json_each(${JSON.stringify(chatIds)}))`)
 }
 
 /**

@@ -20,7 +20,14 @@ import type { LancityDb } from '@/types/database/schema'
 const camel = (value: string) => value.trim().replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
 const csv = (value: string | undefined) => (value ?? '').split(',').map(camel).filter(Boolean)
 
-type ApiListOptions = { cursor?: string; perPage?: number; orderBy?: string; fields?: string; expand?: string; includeArchived?: boolean }
+type ApiListOptions = {
+  cursor?: string
+  perPage?: number
+  orderBy?: string
+  fields?: string
+  expand?: string
+  includeArchived?: boolean
+}
 
 /** PD-0070 `fields` and PD-0071 `expand` for projects: `expand` swaps lead and default assignee ids for user objects. */
 async function shape(db: LancityDb, slug: string, rows: Record<string, unknown>[], options: ApiListOptions) {
@@ -32,7 +39,10 @@ async function shape(db: LancityDb, slug: string, rows: Record<string, unknown>[
       for (const key of ['projectLeadId', 'defaultAssigneeId'] as const)
         if (typeof row[key] === 'number') userIds.add(row[key])
   const users = userIds.size
-    ? await db.select({ id: user.id, name: user.name, image: user.image }).from(user).where(inArray(user.id, [...userIds]))
+    ? await db
+        .select({ id: user.id, name: user.name, image: user.image })
+        .from(user)
+        .where(inArray(user.id, [...userIds]))
     : []
   const byId = new Map(users.map(row => [row.id, row]))
   return rows.map(row => {
@@ -57,7 +67,13 @@ export async function listProjectsApi(db: LancityDb, actor: Actor, slug: string,
   const [{ total }] = await db
     .select({ total: sql<number>`count(*)` })
     .from(projects)
-    .where(and(eq(projects.workspaceId, workspace.id), isNull(projects.deletedAt), visibleToApi(membership.role, actor.userId)))
+    .where(
+      and(
+        eq(projects.workspaceId, workspace.id),
+        isNull(projects.deletedAt),
+        visibleToApi(membership.role, actor.userId)
+      )
+    )
   return pageEnvelope(await shape(db, slug, rows.slice(0, win.limit), options), total, win)
 }
 
@@ -68,14 +84,24 @@ export async function listProjectsLiteApi(db: LancityDb, actor: Actor, slug: str
   const order = projectOrderBy(options.orderBy, '-created_at')
   const archived = options.includeArchived ? undefined : isNull(projects.archivedAt)
   const rows = await queryProjectListLiteAPI(db, actor.userId, workspace.id, membership.role, archived)
-    .orderBy(...projectOrderClauses(order.field === 'sort_order' ? { field: 'created_at', descending: true } : order, actor.userId))
+    .orderBy(
+      ...projectOrderClauses(
+        order.field === 'sort_order' ? { field: 'created_at', descending: true } : order,
+        actor.userId
+      )
+    )
     .limit(win.limit + 1)
     .offset(win.offset)
   const [{ total }] = await db
     .select({ total: sql<number>`count(*)` })
     .from(projects)
     .where(
-      and(eq(projects.workspaceId, workspace.id), isNull(projects.deletedAt), visibleToApi(membership.role, actor.userId), archived)
+      and(
+        eq(projects.workspaceId, workspace.id),
+        isNull(projects.deletedAt),
+        visibleToApi(membership.role, actor.userId),
+        archived
+      )
     )
   return pageEnvelope(
     rows.slice(0, win.limit).map(row => ({ ...presentProjectLite(row, slug), archivedAt: row.archivedAt })),
@@ -85,7 +111,13 @@ export async function listProjectsLiteApi(db: LancityDb, actor: Actor, slug: str
 }
 
 /** PD-0233 `ProjectDetailAPIEndpoint.get`: a project the actor belongs to, or a public one for non-guests. */
-export async function getProjectApi(db: LancityDb, actor: Actor, slug: string, projectId: number, options: ApiListOptions = {}) {
+export async function getProjectApi(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  options: ApiListOptions = {}
+) {
   const { workspace, membership } = await getWorkspace(db, actor, slug)
   const [row] = await queryProjectDetailAPI(db, actor.userId, workspace.id, membership.role, eq(projects.id, projectId))
   if (!row) throw new ServiceError(404, 'PROJECT_NOT_FOUND', 'Project does not exist')

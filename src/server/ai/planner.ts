@@ -299,7 +299,10 @@ export async function reviewCycle(
   const unfinished = items.filter(issue => !['completed', 'cancelled'].includes(groupOf(issue.stateId)))
   const commentIds = unfinished.slice(0, CYCLE_COMMENTED_MAX).map(issue => issue.id)
   // Apply the same project membership, draft and guest ownership checks as collabIssue, at read time.
-  const commentRows = commentIds.length ? await db.all<{ issueId: number; name: string | null; html: string }>(sql`
+  const commentRows = commentIds.length
+    ? await db
+        .all<{ issueId: number; name: string | null; html: string }>(
+          sql`
     select issue_id as issueId, name, html from (
       select c.issue_id, u.name, c.comment_html as html,
         row_number() over (partition by c.issue_id order by c.created_at desc, c.id desc) as position,
@@ -320,7 +323,10 @@ export async function reviewCycle(
         and (wm.role = ${EUserRole.ADMIN} or pm.role <> ${EUserRole.GUEST}
           or p.guest_view_all_features = 1 or i.created_by_id = ${actor.userId})
     ) where position <= ${COMMENTS_EACH} order by issue_id, created_at, id
-  `).catch(() => []) : []
+  `
+        )
+        .catch(() => [])
+    : []
   const comments = new Map<number, string[]>()
   for (const row of commentRows) {
     const notes = comments.get(row.issueId) ?? []

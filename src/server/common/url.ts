@@ -130,7 +130,9 @@ export function isValidUrl(url: string): boolean {
 }
 
 /** Upstream `get_url_components`: null when the URL is not valid. */
-export function getUrlComponents(url: string): Pick<ParsedUrl, 'scheme' | 'netloc' | 'path' | 'params' | 'query' | 'fragment'> | null {
+export function getUrlComponents(
+  url: string
+): Pick<ParsedUrl, 'scheme' | 'netloc' | 'path' | 'params' | 'query' | 'fragment'> | null {
   if (!isValidUrl(url)) return null
   const { scheme, netloc, path, params, query, fragment } = urlparse(url)
   return { scheme, netloc, path, params, query, fragment }

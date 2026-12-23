@@ -30,7 +30,10 @@ export function readSeedFile<T = Json>(filename: string): T[] | null {
 export function parseLooseJson(value: unknown): Json {
   if (value && typeof value === 'object') return value as Json
   if (typeof value !== 'string' || !value.trim()) return {}
-  for (const text of [value, value.replaceAll("'", '"').replaceAll('True', 'true').replaceAll('False', 'false').replaceAll('None', 'null')]) {
+  for (const text of [
+    value,
+    value.replaceAll("'", '"').replaceAll('True', 'true').replaceAll('False', 'false').replaceAll('None', 'null')
+  ]) {
     try {
       const parsed = JSON.parse(text)
       if (parsed && typeof parsed === 'object') return parsed as Json

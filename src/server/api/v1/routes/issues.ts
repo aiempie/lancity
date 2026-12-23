@@ -140,15 +140,25 @@ issuesRoutes.get(apiV1Routes.issues, async c => {
   }
   if (query.pql || query.filters)
     return c.json(
-      { error: { code: 'UNSUPPORTED_FILTER', message: 'PQL and structured filters are not supported', details: ['pql', 'filters'] } },
+      {
+        error: {
+          code: 'UNSUPPORTED_FILTER',
+          message: 'PQL and structured filters are not supported',
+          details: ['pql', 'filters']
+        }
+      },
       400
     )
   // Without any query string the original flat array is kept for existing clients.
-  if (!Object.keys(query).length) return c.json(await presentIssueApiList(db, await listIssues(db, actor, slug, projectId), query))
+  if (!Object.keys(query).length)
+    return c.json(await presentIssueApiList(db, await listIssues(db, actor, slug, projectId), query))
   const page = await paginateIssues(db, await issueListContext(db, actor, slug, projectId), query)
   // `?fields=` and `?expand=` shape the items of a flat page. Grouped pages keep their nested shape.
   if ((query.fields || query.expand) && Array.isArray(page.results))
-    return c.json({ ...page, results: await presentIssueApiList(db, page.results as Array<Record<string, unknown>>, query) })
+    return c.json({
+      ...page,
+      results: await presentIssueApiList(db, page.results as Array<Record<string, unknown>>, query)
+    })
   return c.json(page)
 })
 issuesRoutes.put(apiV1Routes.issues, async c => {

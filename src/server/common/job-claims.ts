@@ -22,7 +22,9 @@ export async function checkJobClaim(db: LancityDb, key: string): Promise<{ done:
     return { done: Boolean(row), available: true }
   } catch (error) {
     if (!tableMissing(error)) throw error
-    console.warn(JSON.stringify({ level: 'warn', label: 'job-claims', message: 'job_claims table is missing, dedupe is off' }))
+    console.warn(
+      JSON.stringify({ level: 'warn', label: 'job-claims', message: 'job_claims table is missing, dedupe is off' })
+    )
     return { done: false, available: false }
   }
 }
@@ -47,7 +49,9 @@ export async function releaseJobClaim(db: LancityDb, key: string): Promise<void>
   try {
     await db.delete(jobClaims).where(eq(jobClaims.key, key))
   } catch (error) {
-    console.warn(JSON.stringify({ level: 'warn', label: 'job-claims', message: `could not release ${key}: ${String(error)}` }))
+    console.warn(
+      JSON.stringify({ level: 'warn', label: 'job-claims', message: `could not release ${key}: ${String(error)}` })
+    )
   }
 }
 
@@ -56,7 +60,12 @@ export async function releaseJobClaim(db: LancityDb, key: string): Promise<void>
  * nothing. When `run` throws, the claim is given back and the error propagates so Queues retries. Without a job id
  * (direct calls, tests) or without a D1 binding the job simply runs.
  */
-export async function withJobClaim(env: { DB?: D1Database }, type: string, jobId: string | undefined, run: () => Promise<void>): Promise<void> {
+export async function withJobClaim(
+  env: { DB?: D1Database },
+  type: string,
+  jobId: string | undefined,
+  run: () => Promise<void>
+): Promise<void> {
   if (!jobId || !env.DB) return run()
   const db = getDb(env.DB)
   const key = `${type}:${jobId}`
@@ -78,7 +87,11 @@ export function jobClaimStatement(db: LancityDb, key: string, owner: string | nu
  * Keep only the activity rows this job may fan out: rows nobody claimed yet, or claimed by this job (redelivery).
  * Claims are written before the rows are used, so two jobs never fan out the same activity row.
  */
-export async function claimActivityRows<T extends { id: number }>(db: LancityDb, jobId: string, rows: T[]): Promise<T[]> {
+export async function claimActivityRows<T extends { id: number }>(
+  db: LancityDb,
+  jobId: string,
+  rows: T[]
+): Promise<T[]> {
   if (!rows.length) return rows
   try {
     const keys = rows.map(row => `activity:${row.id}`)

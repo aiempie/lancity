@@ -45,15 +45,35 @@ export const reactivateWorkspaceMemberSchema = z.object({ slug, email }).strict(
 export const updateDeletedWorkspaceSlugSchema = z.object({ slug, dryRun: z.boolean().default(false) }).strict()
 /** `PROJ-12`: the identifier and the sequence of the duplicated issue. */
 export const fixDuplicateSequencesSchema = z
-  .object({ workspaceSlug: slug, issueIdentifier: z.string().trim().regex(/^[^-\s]+-\d+$/, 'Use the form PROJECT-123') })
+  .object({
+    workspaceSlug: slug,
+    issueIdentifier: z
+      .string()
+      .trim()
+      .regex(/^[^-\s]+-\d+$/, 'Use the form PROJECT-123')
+  })
   .strict()
 export const syncVersionSchema = z
-  .object({ batchSize: z.coerce.number().int().min(1).max(5000).default(1000), countdown: z.coerce.number().int().min(0).max(86_400).default(0) })
+  .object({
+    batchSize: z.coerce.number().int().min(1).max(5000).default(1000),
+    countdown: z.coerce.number().int().min(0).max(86_400).default(0)
+  })
   .strict()
 export const testEmailSchema = z.object({ to: email }).strict()
-export const registerInstanceSchema = z.object({ machineSignature: z.string().trim().min(1).max(255).default('machine-signature') }).strict()
+export const registerInstanceSchema = z
+  .object({ machineSignature: z.string().trim().min(1).max(255).default('machine-signature') })
+  .strict()
 export const cleanupRunSchema = z
-  .object({ task: z.enum(['api_logs', 'email_logs', 'page_versions', 'issue_description_versions', 'webhook_logs', 'hard_delete']) })
+  .object({
+    task: z.enum([
+      'api_logs',
+      'email_logs',
+      'page_versions',
+      'issue_description_versions',
+      'webhook_logs',
+      'hard_delete'
+    ])
+  })
   .strict()
 export const workspaceSeedRunSchema = z.object({ workspaceId: positive }).strict()
 export const maintenanceRunsQuerySchema = z.object({

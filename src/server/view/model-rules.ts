@@ -55,7 +55,9 @@ export function getDefaultDisplayProperties(): Record<string, JsonValue> {
  * filters produce. Lancity re-reads `filters` through the issue filter helpers, so `query` keeps the filters
  * that carry a value and drops the empty ones.
  */
-export function viewQueryFromFilters(filters: Record<string, JsonValue | null> | null | undefined): Record<string, JsonValue> {
+export function viewQueryFromFilters(
+  filters: Record<string, JsonValue | null> | null | undefined
+): Record<string, JsonValue> {
   const query: Record<string, JsonValue> = {}
   for (const [key, value] of Object.entries(filters ?? {})) {
     if (value === null || value === '' || (Array.isArray(value) && value.length === 0)) continue

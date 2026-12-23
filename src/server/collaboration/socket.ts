@@ -55,7 +55,8 @@ function denySocket(reason: string, status: { code: number; reason: string } = C
  * with trusted context headers. The project always comes from the checked page, never from the client.
  */
 export async function handleCollaborationConnection(request: Request, env: LiveEnv): Promise<Response> {
-  if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('Expected a WebSocket upgrade', { status: 426 })
+  if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket')
+    return new Response('Expected a WebSocket upgrade', { status: 426 })
   if (!isAllowedOrigin(request.headers.get('origin'), env)) return new Response('Origin not allowed', { status: 403 })
 
   const url = new URL(request.url)

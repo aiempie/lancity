@@ -1,4 +1,11 @@
-import { index, integer, sqliteTable, text, uniqueIndex, type SQLiteTableExtraConfigValue } from 'drizzle-orm/sqlite-core'
+import {
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+  type SQLiteTableExtraConfigValue
+} from 'drizzle-orm/sqlite-core'
 import { now } from './columns'
 
 /** One row per accepted request, used by the sliding-window rate limiter (replaces DRF throttle cache history). */

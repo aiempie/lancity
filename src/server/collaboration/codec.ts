@@ -10,16 +10,33 @@ import { extractTextFromHTML } from '@/server/collaboration/title-utils'
  */
 
 export type PmMark = { type: string; attrs?: Record<string, unknown> }
-export type PmNode = { type: string; attrs?: Record<string, unknown>; content?: PmNode[]; text?: string; marks?: PmMark[] }
+export type PmNode = {
+  type: string
+  attrs?: Record<string, unknown>
+  content?: PmNode[]
+  text?: string
+  marks?: PmMark[]
+}
 
-const BLOCK_CONTAINERS = new Set(['doc', 'blockquote', 'listItem', 'taskItem', 'tableCell', 'tableHeader', 'calloutComponent'])
+const BLOCK_CONTAINERS = new Set([
+  'doc',
+  'blockquote',
+  'listItem',
+  'taskItem',
+  'tableCell',
+  'tableHeader',
+  'calloutComponent'
+])
 const TEXT_PARENTS = new Set(['paragraph', 'heading', 'codeBlock'])
 
 // ------------------------------------------------------------------ Yjs -> ProseMirror JSON
 
 function textNodes(text: Y.XmlText): PmNode[] {
   const nodes: PmNode[] = []
-  for (const op of text.toDelta() as { insert: unknown; attributes?: Record<string, Record<string, unknown> | null> }[]) {
+  for (const op of text.toDelta() as {
+    insert: unknown
+    attributes?: Record<string, Record<string, unknown> | null>
+  }[]) {
     if (typeof op.insert !== 'string' || !op.insert) continue
     const marks = Object.entries(op.attributes ?? {}).map(([name, attrs]) => ({
       type: name.replace(/--.*$/, ''),
@@ -66,7 +83,7 @@ function toDelta(nodes: PmNode[]) {
 
 function toYNodes(nodes: PmNode[]): (Y.XmlElement | Y.XmlText)[] {
   const result: (Y.XmlElement | Y.XmlText)[] = []
-  for (let index = 0; index < nodes.length; ) {
+  for (let index = 0; index < nodes.length;) {
     if (nodes[index].type === 'text') {
       const run: PmNode[] = []
       while (index < nodes.length && nodes[index].type === 'text') run.push(nodes[index++])
@@ -559,7 +576,11 @@ export function getAllDocumentFormatsFromBinary(binary: Uint8Array, updateTitle 
   const doc = new Y.Doc()
   Y.applyUpdate(doc, binary)
   const contentJSON = fragmentToJson(doc.getXmlFragment('default'))
-  const result: DocumentFormats = { contentBinaryEncoded: encodeBase64(binary), contentJSON, contentHTML: jsonToHtml(contentJSON) }
+  const result: DocumentFormats = {
+    contentBinaryEncoded: encodeBase64(binary),
+    contentJSON,
+    contentHTML: jsonToHtml(contentJSON)
+  }
   if (updateTitle) result.titleHTML = extractTextFromHTML(jsonToHtml(fragmentToJson(doc.getXmlFragment('title'))))
   return result
 }
@@ -568,12 +589,15 @@ export function getAllDocumentFormatsFromBinary(binary: Uint8Array, updateTitle 
 export function getBinaryDataFromHtml(html: string | null | undefined, title?: string | null): Uint8Array {
   const doc = new Y.Doc()
   jsonToFragment(doc.getXmlFragment('default'), htmlToJson(html || '<p></p>'))
-  if (title !== undefined && title !== null) jsonToFragment(doc.getXmlFragment('title'), generateTitleProsemirrorJson(title))
+  if (title !== undefined && title !== null)
+    jsonToFragment(doc.getXmlFragment('title'), generateTitleProsemirrorJson(title))
   return Y.encodeStateAsUpdate(doc)
 }
 
 /** PD-2048: HTML to every stored format. `rich` and `document` share the field layout. */
 export function convertHtmlDocumentToAllFormats(html: string) {
-  const { contentBinaryEncoded, contentHTML, contentJSON } = getAllDocumentFormatsFromBinary(getBinaryDataFromHtml(html))
+  const { contentBinaryEncoded, contentHTML, contentJSON } = getAllDocumentFormatsFromBinary(
+    getBinaryDataFromHtml(html)
+  )
   return { description_json: contentJSON, description_html: contentHTML, description_binary: contentBinaryEncoded }
 }

@@ -84,7 +84,13 @@ export const stateGroupCondition = (group: string): SQL =>
 /** The five work item counts shared by the workspace and project endpoints (`get_work_items_stats`). */
 export async function workItemCounts(ctx: AdvanceContext, baseWhere: SQL) {
   const range = ctx.filters.analyticsDateRange?.current
-  const [row] = await ctx.db.all<{ total: number; started: number; backlog: number; unstarted: number; completed: number }>(
+  const [row] = await ctx.db.all<{
+    total: number
+    started: number
+    backlog: number
+    unstarted: number
+    completed: number
+  }>(
     sql`select count(*) as total,
       count(*) filter (where ${stateGroupCondition('started')}) as started,
       count(*) filter (where ${stateGroupCondition('backlog')}) as backlog,
@@ -109,27 +115,34 @@ const notBot = (column: string) =>
 export async function getOverviewDataAdvanceAnalytics(ctx: AdvanceContext, hasProjectIds: boolean) {
   // With `project_ids` the members are those of the selected projects, otherwise the workspace members.
   const members: CountSource = hasProjectIds
-    ? { from: 'project_members',
+    ? {
+        from: 'project_members',
         where: sql`project_members.project_id in (${visibleProjectsSql(ctx.scope)}) and project_members.is_active = 1
           and project_members.deleted_at is null and ${notBot('project_members.member_id')}`,
-        createdAt: 'project_members.created_at' }
-    : { from: 'workspace_members',
+        createdAt: 'project_members.created_at'
+      }
+    : {
+        from: 'workspace_members',
         where: sql`workspace_members.workspace_id = ${ctx.workspaceId} and workspace_members.is_active = 1
           and workspace_members.deleted_at is null and ${notBot('workspace_members.member_id')}`,
-        createdAt: 'workspace_members.created_at' }
+        createdAt: 'workspace_members.created_at'
+      }
   const range = ctx.filters.analyticsDateRange?.current
   const role = sql.raw(`${members.from}.role`)
-  const memberCounts = ctx.db.select({
-    users: sql<number>`count(*)`.as('users'),
-    admins: sql<number>`count(*) filter (where ${role} = ${EUserRole.ADMIN})`.as('admins'),
-    members: sql<number>`count(*) filter (where ${role} = ${EUserRole.MEMBER})`.as('members'),
-    guests: sql<number>`count(*) filter (where ${role} = ${EUserRole.GUEST})`.as('guests')
-  }).from(sql.raw(members.from)).where(
-    sql`${members.where}${range ? sql` and ${createdWithin(members.createdAt, range)}` : sql``}`
-  )
-  const count = (source: CountSource) => ctx.db.select({ count: sql<number>`count(*)` })
-    .from(sql.raw(source.from))
-    .where(sql`${source.where}${range ? sql` and ${createdWithin(source.createdAt, range)}` : sql``}`)
+  const memberCounts = ctx.db
+    .select({
+      users: sql<number>`count(*)`.as('users'),
+      admins: sql<number>`count(*) filter (where ${role} = ${EUserRole.ADMIN})`.as('admins'),
+      members: sql<number>`count(*) filter (where ${role} = ${EUserRole.MEMBER})`.as('members'),
+      guests: sql<number>`count(*) filter (where ${role} = ${EUserRole.GUEST})`.as('guests')
+    })
+    .from(sql.raw(members.from))
+    .where(sql`${members.where}${range ? sql` and ${createdWithin(members.createdAt, range)}` : sql``}`)
+  const count = (source: CountSource) =>
+    ctx.db
+      .select({ count: sql<number>`count(*)` })
+      .from(sql.raw(source.from))
+      .where(sql`${source.where}${range ? sql` and ${createdWithin(source.createdAt, range)}` : sql``}`)
   const [[memberCountsRow], [projects], [workItems], [cycles], [intake]] = await ctx.db.batch([
     memberCounts,
     count({
@@ -215,7 +228,9 @@ export const titleCase = (key: string): string =>
 export async function projectChartAdvanceAnalyticsChart(ctx: AdvanceContext) {
   const period = ctx.filters.chartPeriodRange
   const count = (from: string, where: SQL, column: string) =>
-    ctx.db.select({ n: sql<number>`count(*)` }).from(sql.raw(from))
+    ctx.db
+      .select({ n: sql<number>`count(*)` })
+      .from(sql.raw(from))
       .where(sql`${where}${period ? sql` and ${createdOnDays(column, period)}` : sql``}`)
   const [[workItems], [cycles], [modules], [intake], [members], [pages], [views]] = await ctx.db.batch([
     count('issues', issuesWhere(ctx.scope), 'issues.created_at'),
@@ -235,7 +250,15 @@ export async function projectChartAdvanceAnalyticsChart(ctx: AdvanceContext) {
     count('project_pages', projectRowsWhere('project_pages', ctx.scope), 'project_pages.created_at'),
     count('issue_views', projectRowsWhere('issue_views', ctx.scope), 'issue_views.created_at')
   ])
-  const data = { work_items: workItems.n, cycles: cycles.n, modules: modules.n, intake: intake.n, members: members.n, pages: pages.n, views: views.n }
+  const data = {
+    work_items: workItems.n,
+    cycles: cycles.n,
+    modules: modules.n,
+    intake: intake.n,
+    members: members.n,
+    pages: pages.n,
+    views: views.n
+  }
   return Object.entries(data).map(([key, value]) => ({ key, name: titleCase(key), count: value || 0 }))
 }
 

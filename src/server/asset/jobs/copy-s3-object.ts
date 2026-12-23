@@ -93,11 +93,17 @@ export function syncWithExternalService(
   entityName: CopyEntityName,
   descriptionHtml: string
 ): { description_json?: unknown; description_binary?: string } {
-  const parsed = convertDocumentBodySchema.safeParse({ description_html: descriptionHtml, variant: entityName === 'PAGE' ? 'rich' : 'document' })
+  const parsed = convertDocumentBodySchema.safeParse({
+    description_html: descriptionHtml,
+    variant: entityName === 'PAGE' ? 'rich' : 'document'
+  })
   if (!parsed.success) {
-    logException(new Error(`convert-document validation failed: ${parsed.error.issues.map(issue => issue.message).join('; ')}`), {
-      context: { label: COPY_S3_OBJECTS }
-    })
+    logException(
+      new Error(`convert-document validation failed: ${parsed.error.issues.map(issue => issue.message).join('; ')}`),
+      {
+        context: { label: COPY_S3_OBJECTS }
+      }
+    )
     return {}
   }
   try {

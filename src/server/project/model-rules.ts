@@ -50,7 +50,10 @@ export function getDefaultProps() {
 
 /** PD-1466 `get_default_preferences`. */
 export function getDefaultPreferences() {
-  return { pages: { block_display: true }, navigation: { default_tab: 'work_items', hide_in_more_menu: [] as string[] } }
+  return {
+    pages: { block_display: true },
+    navigation: { default_tab: 'work_items', hide_in_more_menu: [] as string[] }
+  }
 }
 
 /** Column defaults of a new `project_members` row (upstream model defaults). */
@@ -80,9 +83,34 @@ export const DEFAULT_STATES = [
 
 const ICON_COLORS = ['#95999f', '#6d7b8a', '#5e6ad2', '#02b5ed', '#02b55c', '#f2be02', '#e57a00', '#f38e82']
 const ICONS = [
-  'home', 'apps', 'settings', 'star', 'favorite', 'done', 'check_circle', 'add_task', 'create_new_folder', 'dataset',
-  'terminal', 'key', 'rocket', 'public', 'quiz', 'mood', 'gavel', 'eco', 'diamond', 'forest', 'bolt', 'sync', 'cached',
-  'library_add', 'view_timeline', 'view_kanban', 'empty_dashboard', 'cycle'
+  'home',
+  'apps',
+  'settings',
+  'star',
+  'favorite',
+  'done',
+  'check_circle',
+  'add_task',
+  'create_new_folder',
+  'dataset',
+  'terminal',
+  'key',
+  'rocket',
+  'public',
+  'quiz',
+  'mood',
+  'gavel',
+  'eco',
+  'diamond',
+  'forest',
+  'bolt',
+  'sync',
+  'cached',
+  'library_add',
+  'view_timeline',
+  'view_kanban',
+  'empty_dashboard',
+  'cycle'
 ]
 const pick = <T>(values: T[]) => values[crypto.getRandomValues(new Uint32Array(1))[0] % values.length]
 
@@ -156,7 +184,12 @@ function dayStart(year: number, month: number, day: number, timezone: string) {
  * PD-1470 `Project._retime_intake_snoozes`: keep each open snooze on the same calendar day, at midnight of the new zone.
  * Returns the update statements so the caller runs them in the same batch as the timezone change.
  */
-export async function retimeIntakeSnoozesProject(db: LancityDb, projectId: number, oldTimezone: string, newTimezone: string) {
+export async function retimeIntakeSnoozesProject(
+  db: LancityDb,
+  projectId: number,
+  oldTimezone: string,
+  newTimezone: string
+) {
   if (oldTimezone === newTimezone) return []
   const rows = await db
     .select({ id: intakeIssues.id, snoozedTill: intakeIssues.snoozedTill })

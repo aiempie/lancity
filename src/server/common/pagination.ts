@@ -235,7 +235,8 @@ abstract class WindowedPaginator implements Paginator<Row> {
 
   constructor(protected readonly options: GroupedPaginatorOptions) {
     const { key, desc } = parseOrderBy(options.orderBy)
-    if (!key || key.length !== 1 || !IDENTIFIER.test(key[0])) throw new BadPaginationError('A grouped paginator needs a sort column')
+    if (!key || key.length !== 1 || !IDENTIFIER.test(key[0]))
+      throw new BadPaginationError('A grouped paginator needs a sort column')
     this.sortKey = key[0]
     this.desc = desc
     this.maxLimit = options.maxLimit ?? MAX_LIMIT
@@ -252,7 +253,10 @@ abstract class WindowedPaginator implements Paginator<Row> {
 
   /** The base rows numbered inside each group, in upstream's window (`row_number() over (partition by ...)`). */
   protected numbered(): SQL {
-    const partition = sql.join(this.partitions().map(name => sql`b.${sql.identifier(name)}`), sql`, `)
+    const partition = sql.join(
+      this.partitions().map(name => sql`b.${sql.identifier(name)}`),
+      sql`, `
+    )
     return sql`select b.*, row_number() over (partition by ${partition} order by ${this.order('b')}) as row_number from (${this.options.base}) as b`
   }
 
@@ -322,7 +326,9 @@ export class GroupedOffsetPaginator extends WindowedPaginator {
   /** Upstream `__get_field_dict`: an empty bucket for every expected group. */
   async fieldDict(): Promise<Record<string, GroupBucket>> {
     const totals = await this.totalDict()
-    return Object.fromEntries(this.options.groupByFields.map(field => [pyStr(field), { results: [], total_results: totals[pyStr(field)] ?? 0 }]))
+    return Object.fromEntries(
+      this.options.groupByFields.map(field => [pyStr(field), { results: [], total_results: totals[pyStr(field)] ?? 0 }])
+    )
   }
 
   /** Upstream `__query_multi_grouper`: rows repeat once per label/assignee/module, so merge them per issue. */
@@ -343,7 +349,9 @@ export class GroupedOffsetPaginator extends WindowedPaginator {
         grouped.set(groupId, bucket)
       }
     }
-    return Object.fromEntries([...grouped].map(([groupId, items]) => [groupId, { results: items, total_results: totals[groupId] }]))
+    return Object.fromEntries(
+      [...grouped].map(([groupId, items]) => [groupId, { results: items, total_results: totals[groupId] }])
+    )
   }
 
   /** Upstream `__query_grouper`: single valued group column. */
@@ -399,7 +407,10 @@ export class SubGroupedOffsetPaginator extends WindowedPaginator {
         pyStr(group),
         {
           results: Object.fromEntries(
-            Object.keys(subTotals[pyStr(group)] ?? {}).map(sub => [sub, { results: [], total_results: subTotals[pyStr(group)][sub] ?? 0 }])
+            Object.keys(subTotals[pyStr(group)] ?? {}).map(sub => [
+              sub,
+              { results: [], total_results: subTotals[pyStr(group)][sub] ?? 0 }
+            ])
           ),
           total_results: groupTotals[pyStr(group)] ?? 0
         }
@@ -414,8 +425,10 @@ export class SubGroupedOffsetPaginator extends WindowedPaginator {
     const subGroupMap = new Map<string, Set<string>>()
     for (const result of results) {
       const id = pyStr(result.id)
-      if (this.groupColumn in FIELD_MAPPER) groupMap.set(id, (groupMap.get(id) ?? new Set<string>()).add(pyStr(result[this.groupColumn])))
-      if (this.subColumn in FIELD_MAPPER) subGroupMap.set(id, (subGroupMap.get(id) ?? new Set<string>()).add(pyStr(result[this.subColumn])))
+      if (this.groupColumn in FIELD_MAPPER)
+        groupMap.set(id, (groupMap.get(id) ?? new Set<string>()).add(pyStr(result[this.groupColumn])))
+      if (this.subColumn in FIELD_MAPPER)
+        subGroupMap.set(id, (subGroupMap.get(id) ?? new Set<string>()).add(pyStr(result[this.subColumn])))
     }
     for (const result of results) {
       const group = pyStr(result[this.groupColumn])
@@ -438,13 +451,16 @@ export class SubGroupedOffsetPaginator extends WindowedPaginator {
   /** Upstream `__query_grouper`. */
   async queryGrouper(results: Row[]): Promise<Record<string, SubBucket>> {
     const processed = await this.fieldDict()
-    for (const result of results) processed[pyStr(result[this.groupColumn])]?.results[pyStr(result[this.subColumn])]?.results.push(result)
+    for (const result of results)
+      processed[pyStr(result[this.groupColumn])]?.results[pyStr(result[this.subColumn])]?.results.push(result)
     return processed
   }
 
   async processResults(results: Row[]): Promise<Record<string, unknown>> {
     if (!results.length) return {}
-    return this.groupColumn in FIELD_MAPPER || this.subColumn in FIELD_MAPPER ? this.queryMultiGrouper(results) : this.queryGrouper(results)
+    return this.groupColumn in FIELD_MAPPER || this.subColumn in FIELD_MAPPER
+      ? this.queryMultiGrouper(results)
+      : this.queryGrouper(results)
   }
 }
 
@@ -514,7 +530,8 @@ export async function paginate<T>(query: QueryInput, options: PaginateOptions<T>
     throw error
   }
   let results: unknown = options.onResults ? await options.onResults(cursorResult.results) : cursorResult.results
-  if (groupByFieldName && options.paginator.processResults) results = await options.paginator.processResults(results as T[])
+  if (groupByFieldName && options.paginator.processResults)
+    results = await options.paginator.processResults(results as T[])
   if (options.controller) results = await options.controller(results)
   return {
     grouped_by: groupByFieldName,
@@ -565,7 +582,8 @@ export async function paginateGlobal<T, R = T>(
 ): Promise<GlobalPaginatedBody<R[]>> {
   const cursorObject = cursor ? PaginateCursor.fromString(cursor) : new PaginateCursor(PAGINATOR_MAX_LIMIT, 0, 0)
   const pageSize = Math.min(cursorObject.currentPageSize, PAGINATOR_MAX_LIMIT)
-  if (pageSize <= 0 || cursorObject.currentPage < 0) throw new Error('Invalid cursor format: page size and page must be positive')
+  if (pageSize <= 0 || cursorObject.currentPage < 0)
+    throw new Error('Invalid cursor format: page size and page must be positive')
   const total = await source.count()
   const start = cursorObject.currentPage > 0 ? cursorObject.currentPage * pageSize : 0
   const end = Math.min(start + pageSize, total)

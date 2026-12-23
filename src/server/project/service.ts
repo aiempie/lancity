@@ -3,12 +3,7 @@ import { deployBoards } from '@/db/schema/content'
 import { states } from '@/db/schema/issue'
 import { userFavorites } from '@/db/schema/notification'
 import { estimates, intakes } from '@/db/schema/planning'
-import {
-  projectIdentifiers,
-  projectMembers,
-  projects,
-  workspaceMembers
-} from '@/db/schema/workspace'
+import { projectIdentifiers, projectMembers, projects, workspaceMembers } from '@/db/schema/workspace'
 import { ServiceError } from '@/server/common/errors'
 import { emitProjectEvent, MODEL_ACTIVITY_JOB, WEBHOOK_ACTIVITY_JOB } from '@/server/project/events'
 import {
@@ -143,7 +138,11 @@ export async function listDetailProject(db: LancityDb, actor: Actor, slug: strin
   ).orderBy(...projectOrderClauses(order, actor.userId))
   const rows = win ? await query.limit(win.limit + 1).offset(win.offset) : await query
   const visible = win ? rows.slice(0, win.limit) : rows
-  const members = await projectMemberIds(db, workspace.id, visible.map(row => row.id))
+  const members = await projectMemberIds(
+    db,
+    workspace.id,
+    visible.map(row => row.id)
+  )
   const results = visible.map(row => pickFields(presentProject(row, slug, members.get(row.id)), fields))
   if (!win) return results
   const [{ total }] = await db
@@ -166,7 +165,13 @@ export async function listDetailProject(db: LancityDb, actor: Actor, slug: strin
  */
 export async function getProject(db: LancityDb, actor: Actor, slug: string, projectId: number) {
   const { workspace } = await getWorkspace(db, actor, slug)
-  const [row] = await queryProject(db, actor.userId, workspace.id, eq(projects.id, projectId), isNull(projects.archivedAt))
+  const [row] = await queryProject(
+    db,
+    actor.userId,
+    workspace.id,
+    eq(projects.id, projectId),
+    isNull(projects.archivedAt)
+  )
   if (!row) throw new ServiceError(404, 'PROJECT_NOT_FOUND', 'Project does not exist')
   if (row.memberRole === null) {
     if (row.network === 0) throw new ServiceError(403, 'FORBIDDEN', 'You do not have permission')
@@ -243,16 +248,14 @@ export async function createProject(db: LancityDb, actor: Actor, slug: string, i
       db
         .insert(projectIdentifiers)
         .values({ name: input.identifier, projectId, workspaceId: workspace.id, createdById: actor.userId }),
-      db
-        .insert(projectMembers)
-        .values({
-          projectId,
-          workspaceId: workspace.id,
-          memberId: actor.userId,
-          role: EUserRole.ADMIN,
-          ...memberDefaults(),
-          createdById: actor.userId
-        }),
+      db.insert(projectMembers).values({
+        projectId,
+        workspaceId: workspace.id,
+        memberId: actor.userId,
+        role: EUserRole.ADMIN,
+        ...memberDefaults(),
+        createdById: actor.userId
+      }),
       userPropertyInsert(db, { projectId, userId: actor.userId, actorId: actor.userId }),
       ...(lead
         ? [
@@ -409,7 +412,9 @@ export async function deleteProject(
       .update(deployBoards)
       .set({ deletedAt: now, updatedById: actor.userId })
       .where(and(eq(deployBoards.projectId, projectId), isNull(deployBoards.deletedAt))),
-    db.delete(userFavorites).where(and(eq(userFavorites.projectId, projectId), eq(userFavorites.workspaceId, workspace.id)))
+    db
+      .delete(userFavorites)
+      .where(and(eq(userFavorites.projectId, projectId), eq(userFavorites.workspaceId, workspace.id)))
   ])
   await emitProjectEvent(WEBHOOK_ACTIVITY_JOB, {
     event: 'project',
@@ -432,7 +437,9 @@ export async function createProjectArchiveUnarchive(db: LancityDb, actor: Actor,
   const archivedAt = new Date()
   await db.batch([
     db.update(projects).set({ archivedAt, updatedById: actor.userId }).where(eq(projects.id, projectId)),
-    db.delete(userFavorites).where(and(eq(userFavorites.projectId, projectId), eq(userFavorites.workspaceId, workspace.id)))
+    db
+      .delete(userFavorites)
+      .where(and(eq(userFavorites.projectId, projectId), eq(userFavorites.workspaceId, workspace.id)))
   ])
   return { archivedAt }
 }
@@ -473,8 +480,7 @@ export async function deleteProjectIdentifier(db: LancityDb, actor: Actor, slug:
     .select({ id: projects.id })
     .from(projects)
     .where(and(eq(projects.workspaceId, workspace.id), eq(projects.identifier, name), isNull(projects.deletedAt)))
-  if (project)
-    throw new ServiceError(400, 'IDENTIFIER_IN_USE', 'Cannot delete an identifier of an existing project')
+  if (project) throw new ServiceError(400, 'IDENTIFIER_IN_USE', 'Cannot delete an identifier of an existing project')
   await db
     .update(projectIdentifiers)
     .set({ deletedAt: new Date(), updatedById: actor.userId })
@@ -689,7 +695,13 @@ export async function deleteDeployBoard(db: LancityDb, actor: Actor, slug: strin
  * PD-0238 `ProjectSummaryAPIEndpoint.get` with PD-0239..PD-0248 counts. Workspace admins only. Counts are scoped to
  * non-deleted rows; work items also skip triage, archived and draft items, as upstream's `Issue.objects` does.
  */
-export async function getProjectSummary(db: LancityDb, actor: Actor, slug: string, projectId: number, rawFields?: string) {
+export async function getProjectSummary(
+  db: LancityDb,
+  actor: Actor,
+  slug: string,
+  projectId: number,
+  rawFields?: string
+) {
   const { project, access } = await loadProjectScope(db, actor, slug, projectId)
   forbidden(access.workspaceRole === EUserRole.ADMIN, 'Insufficient workspace permissions')
   const wanted = new Set(
@@ -716,7 +728,10 @@ export async function getProjectSummary(db: LancityDb, actor: Actor, slug: strin
     fields.map(field => db.$client.prepare(counters[field as keyof typeof counters]).bind(projectId))
   )
   const counts = Object.fromEntries(
-    fields.map((field, index) => [field, Number(Object.values(rows[index].results[0] as Record<string, unknown>)[0] ?? 0)])
+    fields.map((field, index) => [
+      field,
+      Number(Object.values(rows[index].results[0] as Record<string, unknown>)[0] ?? 0)
+    ])
   )
   return { id: project.id, name: project.name, identifier: project.identifier, counts }
 }

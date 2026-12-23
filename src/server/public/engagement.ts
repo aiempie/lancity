@@ -94,13 +94,13 @@ export async function createPublicIssueReaction(
       .onConflictDoNothing()
       .returning(reactionFields),
     publicActivityStatement(db, eventKey, {
-    type: 'issue_reaction.activity.created',
-    requestedData: { reaction },
-    currentInstance: null,
-    issueId,
-    actorId: actor.userId,
-    projectId: board.projectId
-  }),
+      type: 'issue_reaction.activity.created',
+      requestedData: { reaction },
+      currentInstance: null,
+      issueId,
+      actorId: actor.userId,
+      projectId: board.projectId
+    }),
     publicMemberStatement(db, actor, board)
   ])
   if (!created[0]) {
@@ -122,18 +122,36 @@ export async function deletePublicIssueReaction(
   const board = await requireBoard(db, anchor)
   requireBoardFeature(board, 'reactions')
   const reaction = parseInput(publicReactionCodeSchema, reactionCode)
-  const [existing] = await db.select({ id: issueReactions.id }).from(issueReactions).where(and(
-    eq(issueReactions.issueId, issueId), eq(issueReactions.projectId, board.projectId),
-    eq(issueReactions.workspaceId, board.workspaceId), eq(issueReactions.reaction, reaction),
-    eq(issueReactions.actorId, actor.userId), isNull(issueReactions.deletedAt)
-  )).limit(1)
+  const [existing] = await db
+    .select({ id: issueReactions.id })
+    .from(issueReactions)
+    .where(
+      and(
+        eq(issueReactions.issueId, issueId),
+        eq(issueReactions.projectId, board.projectId),
+        eq(issueReactions.workspaceId, board.workspaceId),
+        eq(issueReactions.reaction, reaction),
+        eq(issueReactions.actorId, actor.userId),
+        isNull(issueReactions.deletedAt)
+      )
+    )
+    .limit(1)
   if (!existing) throw new ServiceError(404, 'REACTION_NOT_FOUND', 'The required object does not exist.')
   const eventKey = crypto.randomUUID()
   const [removed] = await db.batch([
-    db.update(issueReactions).set({ deletedAt: new Date(), updatedById: actor.userId })
-      .where(and(eq(issueReactions.id, existing.id), isNull(issueReactions.deletedAt))).returning({ id: issueReactions.id }),
-    publicActivityStatement(db, eventKey, { type: 'issue_reaction.activity.deleted', requestedData: null,
-      currentInstance: { reaction, identifier: String(existing.id) }, issueId, actorId: actor.userId, projectId: board.projectId })
+    db
+      .update(issueReactions)
+      .set({ deletedAt: new Date(), updatedById: actor.userId })
+      .where(and(eq(issueReactions.id, existing.id), isNull(issueReactions.deletedAt)))
+      .returning({ id: issueReactions.id }),
+    publicActivityStatement(db, eventKey, {
+      type: 'issue_reaction.activity.deleted',
+      requestedData: null,
+      currentInstance: { reaction, identifier: String(existing.id) },
+      issueId,
+      actorId: actor.userId,
+      projectId: board.projectId
+    })
   ])
   if (!removed[0]) throw new ServiceError(404, 'REACTION_NOT_FOUND', 'The required object does not exist.')
   await publishOutbox(db, eventKey)
@@ -183,13 +201,13 @@ export async function createPublicCommentReaction(
       .onConflictDoNothing()
       .returning(commentReactionFields),
     publicActivityStatement(db, eventKey, {
-    type: 'comment_reaction.activity.created',
-    requestedData: { reaction },
-    currentInstance: null,
-    issueId: null,
-    actorId: actor.userId,
-    projectId: board.projectId
-  }),
+      type: 'comment_reaction.activity.created',
+      requestedData: { reaction },
+      currentInstance: null,
+      issueId: null,
+      actorId: actor.userId,
+      projectId: board.projectId
+    }),
     publicMemberStatement(db, actor, board)
   ])
   if (!created[0]) {
@@ -233,11 +251,19 @@ export async function deletePublicCommentReaction(
   if (!existing) throw new ServiceError(404, 'REACTION_NOT_FOUND', 'The required object does not exist.')
   const eventKey = crypto.randomUUID()
   const [removed] = await db.batch([
-    db.update(commentReactions).set({ deletedAt: new Date(), updatedById: actor.userId })
-      .where(and(eq(commentReactions.id, existing.id), isNull(commentReactions.deletedAt))).returning({ id: commentReactions.id }),
-    publicActivityStatement(db, eventKey, { type: 'comment_reaction.activity.deleted', requestedData: null,
+    db
+      .update(commentReactions)
+      .set({ deletedAt: new Date(), updatedById: actor.userId })
+      .where(and(eq(commentReactions.id, existing.id), isNull(commentReactions.deletedAt)))
+      .returning({ id: commentReactions.id }),
+    publicActivityStatement(db, eventKey, {
+      type: 'comment_reaction.activity.deleted',
+      requestedData: null,
       currentInstance: { reaction, identifier: String(existing.id), comment_id: String(commentId) },
-      issueId: null, actorId: actor.userId, projectId: board.projectId })
+      issueId: null,
+      actorId: actor.userId,
+      projectId: board.projectId
+    })
   ])
   if (!removed[0]) throw new ServiceError(404, 'REACTION_NOT_FOUND', 'The required object does not exist.')
   await publishOutbox(db, eventKey)
@@ -297,14 +323,18 @@ export async function createPublicIssueVote(
         .onConflictDoNothing()
         .returning(voteFields)
   const eventKey = crypto.randomUUID()
-  const [written] = await db.batch([write, publicActivityStatement(db, eventKey, {
-    type: 'issue_vote.activity.created',
-    requestedData: { vote },
-    currentInstance: null,
-    issueId,
-    actorId: actor.userId,
-    projectId: board.projectId
-  }), publicMemberStatement(db, actor, board)])
+  const [written] = await db.batch([
+    write,
+    publicActivityStatement(db, eventKey, {
+      type: 'issue_vote.activity.created',
+      requestedData: { vote },
+      currentInstance: null,
+      issueId,
+      actorId: actor.userId,
+      projectId: board.projectId
+    }),
+    publicMemberStatement(db, actor, board)
+  ])
   if (!written[0]) {
     await requireIssueInBoard(db, await requireBoard(db, anchor), issueId)
     throw new ServiceError(409, 'VOTE_CONFLICT', 'Vote changed; reload and try again')
@@ -316,19 +346,35 @@ export async function createPublicIssueVote(
 /** PD-1678 `IssueVotePublicViewSet.destroy`: withdraw the caller's vote. */
 export async function deletePublicIssueVote(db: LancityDb, actor: Actor, anchor: string, issueId: number) {
   const board = await requireBoard(db, anchor)
-  const [existing] = await db.select({ id: issueVotes.id, vote: issueVotes.vote }).from(issueVotes).where(and(
-    eq(issueVotes.issueId, issueId), eq(issueVotes.actorId, actor.userId), eq(issueVotes.projectId, board.projectId),
-    eq(issueVotes.workspaceId, board.workspaceId), isNull(issueVotes.deletedAt)
-  )).limit(1)
+  const [existing] = await db
+    .select({ id: issueVotes.id, vote: issueVotes.vote })
+    .from(issueVotes)
+    .where(
+      and(
+        eq(issueVotes.issueId, issueId),
+        eq(issueVotes.actorId, actor.userId),
+        eq(issueVotes.projectId, board.projectId),
+        eq(issueVotes.workspaceId, board.workspaceId),
+        isNull(issueVotes.deletedAt)
+      )
+    )
+    .limit(1)
   if (!existing) throw new ServiceError(404, 'VOTE_NOT_FOUND', 'The required object does not exist.')
   const eventKey = crypto.randomUUID()
   const [removed] = await db.batch([
-    db.update(issueVotes).set({ deletedAt: new Date(), updatedById: actor.userId })
+    db
+      .update(issueVotes)
+      .set({ deletedAt: new Date(), updatedById: actor.userId })
       .where(and(eq(issueVotes.id, existing.id), eq(issueVotes.vote, existing.vote), isNull(issueVotes.deletedAt)))
       .returning({ id: issueVotes.id }),
-    publicActivityStatement(db, eventKey, { type: 'issue_vote.activity.deleted', requestedData: null,
+    publicActivityStatement(db, eventKey, {
+      type: 'issue_vote.activity.deleted',
+      requestedData: null,
       currentInstance: { vote: String(existing.vote), identifier: String(existing.id) },
-      issueId, actorId: actor.userId, projectId: board.projectId })
+      issueId,
+      actorId: actor.userId,
+      projectId: board.projectId
+    })
   ])
   if (!removed[0]) throw new ServiceError(404, 'VOTE_NOT_FOUND', 'The required object does not exist.')
   await publishOutbox(db, eventKey)

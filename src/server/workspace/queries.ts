@@ -41,7 +41,13 @@ export function queryWorkspace(db: LancityDb, actor: Actor, filters: WorkspaceLi
         eq(workspaceMembers.memberId, actor.userId),
         active,
         isNull(workspaces.deletedAt),
-        filters.search ? containsFolded(sql`${workspaces.name}`, filters.search, searchValue('workspaces', 'name', sql`${workspaces.id}`)) : undefined,
+        filters.search
+          ? containsFolded(
+              sql`${workspaces.name}`,
+              filters.search,
+              searchValue('workspaces', 'name', sql`${workspaces.id}`)
+            )
+          : undefined,
         filters.owner ? eq(workspaces.ownerId, filters.owner) : undefined
       )
     )
@@ -78,7 +84,11 @@ export function queryWorkspaceMember(db: LancityDb, workspaceId: number, search?
           ? or(
               containsFolded(sql`${user.username}`, search, searchValue('user', 'username', sql`${user.id}`)),
               containsFolded(sql`${user.name}`, search, searchValue('user', 'name', sql`${user.id}`)),
-              containsFolded(sql`${profiles.firstName}`, search, searchValue('profiles', 'first_name', sql`${profiles.id}`))
+              containsFolded(
+                sql`${profiles.firstName}`,
+                search,
+                searchValue('profiles', 'first_name', sql`${profiles.id}`)
+              )
             )
           : undefined
       )
