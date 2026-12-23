@@ -40,9 +40,11 @@ import {
   stripTags
 } from '@/server/issue/sequence'
 import { resolveInitialIssueState, resolveIssueCompletionTime } from '@/server/issue/state'
+import { prepareMcpMutation } from '@/server/mcp/idempotency'
 import { requireProjectAccess } from '@/server/project/permissions'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import type { McpIdempotencyInput, McpIssueUpdateOptions } from '@/types/mcp/schema'
 import {
   createIssueInputSchema,
   updateIssueInputSchema,
@@ -193,12 +195,21 @@ async function eligibleAssignees(db: LancityDb, projectId: number, ids: number[]
       and wm.is_active = 1 and wm.deleted_at is null and pm.member_id in (select value from json_each(${JSON.stringify(ids)}))`)
   return rows.map(row => row.member_id)
 }
-/** Upstream silently drops labels that do not belong to the project. */
-async function projectLabelIds(db: LancityDb, projectId: number, ids: number[]) {
+/** Existing issue APIs silently drop labels that do not belong to the project. */
+async function projectLabels(db: LancityDb, projectId: number, ids: number[]) {
   if (!ids.length) return []
-  const rows = await db.all<{ id: number }>(sql`select id from labels where project_id = ${projectId} and deleted_at is null
+  return db.all<{ id: number; name: string }>(sql`select id, name from labels where project_id = ${projectId} and deleted_at is null
     and id in (select value from json_each(${JSON.stringify(ids)}))`)
-  return rows.map(row => row.id)
+}
+
+function assertAllLabelsFound(requestedCount: number, foundCount: number) {
+  if (requestedCount !== foundCount)
+    throw new ServiceError(400, 'INVALID_LABEL', 'One or more labels do not belong to this project')
+}
+
+function validProjectLabels(projectId: number, ids: number[]) {
+  return sql`not exists (select 1 from json_each(${JSON.stringify(ids)}) wanted
+    where not exists (select 1 from labels l where l.id = wanted.value and l.project_id = ${projectId} and l.deleted_at is null))`
 }
 
 type Statement = BatchItem<'sqlite'>
@@ -249,10 +260,16 @@ export async function createIssue(
   slug: string,
   projectId: number,
   raw: CreateIssueInput,
-  env?: InfraEnv
+  env?: InfraEnv,
+  idempotency?: McpIdempotencyInput
 ) {
   const input = parseInput(createIssueInputSchema, raw)
   const { workspace, project } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
+  const mutation = idempotency
+    ? await prepareMcpMutation(db, idempotency, 'create_issue', [workspace.id, projectId, actor.userId, input])
+    : undefined
+  const replayId = await mutation?.replayId()
+  if (replayId !== undefined) return getIssue(db, actor, slug, projectId, replayId)
   // Store the sanitized HTML, never the raw input (upstream `validate_html_content`).
   const cleanHtml = sanitizeDescriptionHtml(input.descriptionHtml)
   await assertState(db, input.stateId, projectId)
@@ -266,7 +283,9 @@ export async function createIssue(
   let assigneeIds = await eligibleAssignees(db, projectId, [...new Set(input.assigneeIds ?? [])])
   if (!assigneeIds.length && project.defaultAssigneeId)
     assigneeIds = await eligibleAssignees(db, projectId, [project.defaultAssigneeId])
-  const labelIds = await projectLabelIds(db, projectId, [...new Set(input.labelIds ?? [])])
+  const requestedLabelIds = [...new Set(input.labelIds ?? [])]
+  const labelIds = (await projectLabels(db, projectId, requestedLabelIds)).map(row => row.id)
+  if (mutation) assertAllLabelsFound(requestedLabelIds.length, labelIds.length)
   const descriptionHtml = cleanHtml || '<p></p>'
   const currentSequence = currentSequenceSql(projectId)
   const createdIssueId = createdIssueIdSql(projectId)
@@ -280,7 +299,9 @@ export async function createIssue(
       db
         .insert(projectIssueCounters)
         .select(
-          sql`select null, ${projectId}, ${nextSequence} where ${writableProject(actor, slug, projectId)} and ${validState(stateId, projectId)} and ${validParent(input.parentId ?? null, projectId)}`
+          sql`select null, ${projectId}, ${nextSequence} where ${writableProject(actor, slug, projectId)}
+            and ${validState(stateId, projectId)} and ${validParent(input.parentId ?? null, projectId)}
+            and ${mutation && labelIds.length ? validProjectLabels(projectId, labelIds) : sql`1`}`
         )
         .onConflictDoUpdate({ target: projectIssueCounters.projectId, set: { lastSequence: nextSequence } }),
       db
@@ -329,12 +350,19 @@ export async function createIssue(
           ]
         : []),
       outboxStatement(db, mutationId, 'issue.activity', sql`json_set(${JSON.stringify(issueEventPayload('created', 1, projectId, actor.userId, mutationId, input, null))}, '$.issueId', ${createdIssueId})`),
-      outboxStatement(db, versionKey, 'issue.description_version.update', descriptionPayload(createdIssueId, actor.userId, descriptionHtml, true))
+      outboxStatement(db, versionKey, 'issue.description_version.update', descriptionPayload(createdIssueId, actor.userId, descriptionHtml, true)),
+      ...(mutation ? [mutation.record(createdIssueId)] : [])
     ])) as [unknown[], (typeof issues.$inferSelect)[]]
   } catch (error) {
     await requireProjectAccess(db, actor, slug, projectId, EUserRole.MEMBER)
+    const racedId = await mutation?.replayId()
+    if (racedId !== undefined) return getIssue(db, actor, slug, projectId, racedId)
     await assertState(db, stateId, projectId)
     await assertParent(db, input.parentId, projectId)
+    if (mutation && requestedLabelIds.length) {
+      const available = await projectLabels(db, projectId, requestedLabelIds)
+      assertAllLabelsFound(requestedLabelIds.length, available.length)
+    }
     throw error
   }
   const issue = created[0]
@@ -469,14 +497,21 @@ export async function updateIssue(
   projectId: number,
   issueId: number,
   raw: UpdateIssueInput,
-  env?: InfraEnv
+  env?: InfraEnv,
+  options?: McpIssueUpdateOptions
 ) {
-  const parsed = parseInput(updateIssueInputSchema, raw)
+  const addLabelIds = new Set(options?.addLabelIds)
+  const removeLabelIds = new Set(options?.removeLabelIds)
+  const requestedLabelIds = [...new Set([...addLabelIds, ...removeLabelIds])]
+  const hasLabelDelta = requestedLabelIds.length > 0
+  const parsed = hasLabelDelta && !Object.keys(raw).length ? {} : parseInput(updateIssueInputSchema, raw)
   const { workspace, membership, workspaceMembership } = await requireProjectAccess(db, actor, slug, projectId, EUserRole.GUEST)
   const current = await getIssue(db, actor, slug, projectId, issueId)
   const role = workspaceMembership.role === EUserRole.ADMIN ? EUserRole.ADMIN : membership.role
   if (role < EUserRole.MEMBER && current.createdById !== actor.userId)
     throw new ServiceError(403, 'FORBIDDEN', 'Insufficient project permissions')
+  if (options?.expectedUpdatedAt && current.updatedAt.getTime() !== options.expectedUpdatedAt.getTime())
+    throw new ServiceError(409, 'ISSUE_CONFLICT', 'Issue changed; reload and try again')
   const input = {
     ...parsed,
     // Store the sanitized HTML, never the raw input (upstream `validate_html_content`).
@@ -604,21 +639,36 @@ export async function updateIssue(
       : []
     for (const { id, name } of names) if (!have.has(id)) relationChanges.push({ kind: 'assignees', id, name, add: true })
   }
-  if (labelIds !== undefined) {
-    const wanted = new Set(await projectLabelIds(db, projectId, [...new Set(labelIds)]))
+  let labelSnapshotGuard: SQL | undefined
+  if (labelIds !== undefined || hasLabelDelta) {
+    const wantedIds = hasLabelDelta ? requestedLabelIds : [...new Set(labelIds)]
+    const wantedRows = await projectLabels(db, projectId, wantedIds)
+    const wanted = new Map(wantedRows.map(row => [row.id, row.name]))
     const rows = await db
       .select({ id: issueLabels.labelId, name: labels.name })
       .from(issueLabels)
       .innerJoin(labels, eq(labels.id, issueLabels.labelId))
       .where(and(eq(issueLabels.issueId, issueId), isNull(issueLabels.deletedAt)))
     const have = new Map(rows.map(row => [row.id, row.name]))
-    for (const [id, name] of have) if (!wanted.has(id)) relationChanges.push({ kind: 'labels', id, name, add: false })
-    const names = wanted.size
-      ? await db.all<{ id: number; name: string }>(
-          sql`select id, name from labels where id in (select value from json_each(${JSON.stringify([...wanted])}))`
-        )
-      : []
-    for (const { id, name } of names) if (!have.has(id)) relationChanges.push({ kind: 'labels', id, name, add: true })
+    if (hasLabelDelta) {
+      assertAllLabelsFound(requestedLabelIds.length, wanted.size)
+      // The UI relation route can change labels without bumping the issue timestamp.
+      const attached = requestedLabelIds.filter(id => have.has(id))
+      const unattached = requestedLabelIds.filter(id => !have.has(id))
+      labelSnapshotGuard = sql`${validProjectLabels(projectId, requestedLabelIds)} and
+        (select count(*) from issue_labels il where il.issue_id = ${issueId} and il.deleted_at is null
+          and il.label_id in (select value from json_each(${JSON.stringify(attached)}))) = ${attached.length} and
+        not exists (select 1 from issue_labels il where il.issue_id = ${issueId} and il.deleted_at is null
+          and il.label_id in (select value from json_each(${JSON.stringify(unattached)})))`
+    }
+    for (const [id, name] of have) {
+      if (hasLabelDelta ? removeLabelIds.has(id) : !wanted.has(id))
+        relationChanges.push({ kind: 'labels', id, name, add: false })
+    }
+    for (const [id, name] of wanted) {
+      if (!have.has(id) && (!hasLabelDelta || addLabelIds.has(id)))
+        relationChanges.push({ kind: 'labels', id, name, add: true })
+    }
   }
   if (!changes.length && !scalarDirty && !relationChanges.length) return current
 
@@ -643,6 +693,7 @@ export async function updateIssue(
         isNull(issues.archivedAt),
         eq(issues.isDraft, false),
         writableProject(actor, slug, projectId, issueId),
+        labelSnapshotGuard,
         // Only a new state is checked: intake items keep their triage state while their name is edited.
         input.stateId === undefined ? undefined : validState(input.stateId, projectId),
         validParent(input.parentId ?? null, projectId)

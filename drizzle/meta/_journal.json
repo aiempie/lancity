@@ -43,6 +43,13 @@
       "when": 1797408396077,
       "tag": "0005_mcp_connection_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798011079465,
+      "tag": "0006_mcp_mutation_requests",
+      "breakpoints": true
     }
   ]
 }

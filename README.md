@@ -199,6 +199,30 @@ Kích thước tối đa mặc định là 5 MB. Giá trị này phải khớp `
 3. Đặt `BETTER_AUTH_URL` bằng URL HTTPS của Worker và `BETTER_AUTH_SECRET` bằng giá trị ngẫu nhiên dài ít nhất 32 ký tự. Lưu cả hai dưới dạng **Secret** trong **Variables and Secrets**. Nếu Worker chưa tồn tại, có thể thêm chúng sau lần triển khai đầu tiên, trước khi sử dụng trang xác thực.
 4. Chạy `pnpm deploy`. Kiểm tra đăng ký, đăng nhập và đăng xuất trên URL production.
 
+## MCP server của Lancity
+
+Agent bên ngoài có thể kết nối qua Streamable HTTP ở `https://<host-lancity>/api/mcp`. Dùng hostname đã cấu hình trong `BETTER_AUTH_URL`. Tạo API token cho workspace ở **Cài đặt workspace → API Tokens** rồi lưu token trong trình quản lý bí mật của client.
+
+Ví dụ cấu hình cho client dùng `mcpServers` và hỗ trợ header tùy chỉnh:
+
+```json
+{
+  "mcpServers": {
+    "lancity": {
+      "type": "http",
+      "url": "https://<host-lancity>/api/mcp",
+      "headers": { "X-API-Key": "<api-token>" }
+    }
+  }
+}
+```
+
+Client cũng có thể gửi `Authorization: Bearer <api-token>`. Endpoint dùng API token nhập trực tiếp. Mỗi token chỉ thao tác trong workspace được cấp, theo quyền hiện tại của chủ token ở từng project.
+
+Agent có thể tìm project và ticket, đọc trạng thái và nhãn, tạo ticket, sửa mô tả Markdown, đổi trạng thái, thêm hoặc gỡ nhãn và đăng bình luận. Với `create_issue` và `add_issue_comment`, dùng một `requestId` mới cho mỗi thao tác và giữ nguyên ID cùng nội dung khi gửi lại sau lỗi mạng. Với `update_issue`, gửi `expectedUpdatedAt` nhận từ `get_issue` để phát hiện ticket đã thay đổi sau lần đọc gần nhất.
+
+Áp dụng các migration D1 mới trước khi triển khai Worker để bật cơ chế chống tạo ticket và bình luận trùng khi gửi lại.
+
 ## MCP tự thêm
 
 MCP tự thêm dùng URL HTTPS trỏ đến địa chỉ công khai. Các yêu cầu trong một kết nối dùng cùng origin với URL đã lưu. Mỗi lần gọi tool MCP tự thêm đều cần người dùng cho phép.

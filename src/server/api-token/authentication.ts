@@ -7,7 +7,7 @@ import { workspaces } from '@/db/schema/workspace'
 import { userSecurity } from '@/db/schema/ext-auth'
 import { ServiceError } from '@/server/common/errors'
 import { hashApiToken } from '@/server/integration/model-rules'
-import type { ApiEnv } from '@/types/api/schema'
+import type { ApiEnv, ScopedApiToken } from '@/types/api/schema'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
 
@@ -33,8 +33,6 @@ export async function validateApiTokenApiKeyAuthentication(
   return (await validateScopedApiToken(db, token, now)).actor
 }
 
-export type ScopedApiToken = { actor: Actor; workspaceId: number }
-
 /** Same checks as `validateApiTokenApiKeyAuthentication`, and also returns the workspace the token is bound to. */
 export async function validateScopedApiToken(db: LancityDb, token: string, now = new Date()): Promise<ScopedApiToken> {
   const [row] = await db
@@ -57,11 +55,12 @@ export async function validateScopedApiToken(db: LancityDb, token: string, now =
     )
     .limit(1)
   // A user without a `user_security` row has never been deactivated.
-  if (!row || row.workspaceId === null || row.userActive === false) throw new ServiceError(401, 'INVALID_API_TOKEN', 'Given API token is not valid')
+  if (!row || row.workspaceId === null || row.userActive === false)
+    throw new ServiceError(401, 'INVALID_API_TOKEN', 'Given API token is not valid')
   if (!row.lastUsed || now.getTime() - row.lastUsed.getTime() >= LAST_USED_WINDOW_MS) {
     await db.update(apiTokens).set({ lastUsed: now }).where(eq(apiTokens.id, row.id))
   }
-  return { actor: { userId: row.userId }, workspaceId: row.workspaceId }
+  return { actor: { userId: row.userId }, workspaceId: row.workspaceId, tokenId: row.id }
 }
 
 /** Upstream `APIKeyAuthentication.authenticate`: no header means "not authenticated" (null), a bad token is a 401. */

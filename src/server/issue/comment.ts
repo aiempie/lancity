@@ -10,10 +10,12 @@ import { adminGuard, collabIssue, issueGuard, lastInsertId, nowMs, runBatch } fr
 import { issueEventStatement, issueEventBody, publishIssueEvent } from '@/server/issue/events'
 import { commentActivityStatement, activityStatement } from '@/server/issue/jobs/history'
 import { diffMentions, extractMentions } from '@/server/issue/mention'
+import { prepareMcpMutation } from '@/server/mcp/idempotency'
 import { requireProjectAccess } from '@/server/project/permissions'
 import { subscribeActorAndMentions } from '@/server/issue/subscriber'
 import type { Actor } from '@/types/auth/schema'
 import type { LancityDb } from '@/types/database/schema'
+import type { McpIdempotencyInput } from '@/types/mcp/schema'
 import {
   createRichCommentSchema,
   reactionInputSchema,
@@ -130,10 +132,28 @@ export async function createIssueComment(
   slug: string,
   projectId: number,
   issueId: number,
-  raw: CreateRichCommentInput
+  raw: CreateRichCommentInput,
+  idempotency?: McpIdempotencyInput
 ) {
   const input = parseInput(createRichCommentSchema, raw)
   const { issue } = await collabIssue(db, actor, slug, projectId, issueId, { write: true })
+  const mutation = idempotency
+    ? await prepareMcpMutation(db, idempotency, 'add_issue_comment', [issue.workspaceId, projectId, issueId, actor.userId, input])
+    : undefined
+  async function replayComment() {
+    const replayId = await mutation?.replayId()
+    if (replayId === undefined) return
+    const [comment] = await db.select().from(issueComments).where(and(
+      eq(issueComments.id, replayId),
+      eq(issueComments.issueId, issueId),
+      eq(issueComments.projectId, projectId),
+      isNull(issueComments.deletedAt)
+    ))
+    if (!comment) throw new ServiceError(404, 'COMMENT_NOT_FOUND', 'Comment not found')
+    return comment
+  }
+  const replay = await replayComment()
+  if (replay) return replay
   if (input.external_id && input.external_source) {
     const [existing] = await db
       .select({ id: issueComments.id })
@@ -168,7 +188,8 @@ export async function createIssueComment(
     requestedData: { id: 0, comment_html: html },
     currentInstance: null
   }
-  const results = await runBatch(db, [
+  const createdCommentId = sql<number>`(select issue_comment_id from issue_activities where mutation_id = ${mutationId} limit 1)`
+  const statements = [
     db.insert(descriptions).select(
       sql`select null, ${nowMs}, ${nowMs}, ${actor.userId}, ${actor.userId}, null, ${json}, ${html}, null, ${stripped}, project_id, workspace_id
       from issues where id = ${issueId} and project_id = ${projectId} and ${guard}`
@@ -196,9 +217,20 @@ export async function createIssueComment(
       db,
       mutationId,
       event,
-      sql`json_set(${JSON.stringify(issueEventBody(event, mutationId))}, '$.requestedData.id', (select issue_comment_id from issue_activities where mutation_id = ${mutationId} limit 1))`
-    )
-  ])
+      sql`json_set(${JSON.stringify(issueEventBody(event, mutationId))}, '$.requestedData.id', ${createdCommentId})`
+    ),
+    ...(mutation ? [mutation.record(createdCommentId)] : [])
+  ]
+  let results: Awaited<ReturnType<typeof runBatch>>
+  try {
+    results = await runBatch(db, statements)
+  } catch (error) {
+    if (!mutation) throw error
+    await collabIssue(db, actor, slug, projectId, issueId, { write: true })
+    const raced = await replayComment()
+    if (raced) return raced
+    throw error
+  }
   const [created] = results[1] as (typeof issueComments.$inferSelect)[]
   if (!created) {
     await collabIssue(db, actor, slug, projectId, issueId, { write: true })

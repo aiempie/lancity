@@ -1,5 +1,7 @@
 import type { Actor } from '@/types/auth/schema'
 
+export type ScopedApiToken = { actor: Actor; workspaceId: number; tokenId: number }
+
 /** Result of a successful role check, shared with the handler through the Hono context. */
 export type PermissionContext = {
   workspaceId: number

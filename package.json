@@ -39,6 +39,7 @@
     "@floating-ui/dom": "1.8.0",
     "@floating-ui/react": "0.27.20",
     "@hocuspocus/provider": "3.4.4",
+    "@modelcontextprotocol/server": "2.5.0",
     "@phosphor-icons/react": "2.1.10",
     "@shadcn/react": "0.3.1",
     "@tiptap/core": "3.31.3",
