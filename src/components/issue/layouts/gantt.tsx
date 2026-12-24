@@ -99,7 +99,7 @@ export function GanttLayout() {
         </Button>
         {canEdit && <span className='ml-auto text-xs text-muted-foreground'>{t('gantt.hint')}</span>}
       </div>
-      <div ref={scroller} className='relative min-h-0 flex-1 overflow-auto'>
+      <div ref={scroller} className='scrollbar-sm relative min-h-0 flex-1 overflow-auto'>
         <div style={{ width: SIDEBAR + days.length * width }}>
           <div className='sticky top-0 z-20 flex border-b bg-card'>
             <div

@@ -40,7 +40,7 @@ export function KanbanLayout() {
 
   if (!lanes)
     return (
-      <div ref={board} className='flex min-h-0 flex-1 gap-3 overflow-auto p-3'>
+      <div ref={board} className='scrollbar-sm flex min-h-0 flex-1 gap-3 overflow-auto p-3'>
         {columns.map(group => (
           <Column key={group.key} group={group} groupBy={groupBy} subGroupBy={null} />
         ))}
@@ -48,7 +48,7 @@ export function KanbanLayout() {
     )
 
   return (
-    <div ref={board} className='min-h-0 flex-1 overflow-auto p-3'>
+    <div ref={board} className='scrollbar-sm min-h-0 flex-1 overflow-auto p-3'>
       <div className='sticky top-0 z-10 mb-2 flex gap-3 bg-card pl-6'>
         {columns.map(group => (
           <ColumnHeader key={group.key} groupKey={group.key} groupBy={groupBy} count={group.issues.length} />
@@ -170,7 +170,7 @@ function Column({
         ref={list}
         data-zone={laneKey === undefined ? group.key : `${laneKey}/${group.key}`}
         className={cn(
-          'flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto rounded-md p-2 transition-colors',
+          'scrollbar-sm flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto rounded-md p-2 transition-colors',
           !compactHeader && 'pt-0',
           over && 'bg-primary/10 ring-1 ring-primary/40'
         )}

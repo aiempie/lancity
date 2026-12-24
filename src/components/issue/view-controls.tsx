@@ -207,7 +207,7 @@ function FiltersMenu() {
           </Button>
         }
       />
-      <PopoverContent align='end' className='max-h-[70vh] w-72 overflow-y-auto p-2'>
+      <PopoverContent align='end' className='scrollbar-sm max-h-[70vh] w-72 overflow-y-auto p-2'>
         <Input
           type='search'
           value={query}

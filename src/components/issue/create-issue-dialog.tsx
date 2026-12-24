@@ -126,7 +126,7 @@ function CreateIssueForm({ defaults, onDone }: { defaults: Partial<IssueRow>; on
           editable
           placeholder={t('descriptionPlaceholder')}
           onChange={description => set({ description })}
-          className='max-h-80 min-h-28 overflow-y-auto'
+          className='scrollbar-sm max-h-80 min-h-28 overflow-y-auto'
         />
       </div>
       <div className='flex flex-wrap items-center gap-1.5'>

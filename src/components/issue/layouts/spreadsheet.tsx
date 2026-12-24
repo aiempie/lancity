@@ -159,7 +159,7 @@ export function SpreadsheetLayout() {
   if (!visible.length) return <EmptyIssues />
 
   return (
-    <div className='min-h-0 flex-1 overflow-auto'>
+    <div className='scrollbar-sm min-h-0 flex-1 overflow-auto'>
       {/* The outer div scrolls, so the table container stays visible and the sticky header and first column follow it. */}
       <Table containerClassName='overflow-visible' className='w-max min-w-full border-separate border-spacing-0'>
         <TableHeader className='sticky top-0 z-20 bg-card'>

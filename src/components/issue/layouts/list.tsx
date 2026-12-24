@@ -34,7 +34,7 @@ export function ListLayout() {
   if (!visible.length && !groupBy) return <EmptyIssues />
 
   return (
-    <div ref={container} className='min-h-0 flex-1 overflow-auto'>
+    <div ref={container} className='scrollbar-sm min-h-0 flex-1 overflow-auto'>
       {groups.map(group => {
         const { title: name, icon } = title(group.key)
         const isCollapsed = collapsed.has(group.key)

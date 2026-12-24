@@ -1132,7 +1132,7 @@ function Activity(props: IssueDetailProps) {
           <TabsList
             variant='line'
             aria-label={t('detail.activity')}
-            className='-mb-px min-w-0 justify-start overflow-x-auto overflow-y-hidden'
+            className='scrollbar-sm -mb-px min-w-0 justify-start overflow-x-auto overflow-y-hidden'
           >
             {ACTIVITY_TABS.map(value => (
               <TabsTrigger

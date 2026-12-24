@@ -120,7 +120,7 @@ export function CalendarLayout() {
       </div>
       <div
         className={cn(
-          'grid min-h-0 flex-1 auto-rows-fr grid-cols-7 overflow-auto',
+          'scrollbar-sm grid min-h-0 flex-1 auto-rows-fr grid-cols-7 overflow-auto',
           mode === 'week' && 'auto-rows-[minmax(20rem,1fr)]'
         )}
       >
@@ -205,7 +205,7 @@ function DayCell({
           </Button>
         )}
       </div>
-      <div className='flex min-h-0 flex-col gap-1 overflow-y-auto'>
+      <div className='scrollbar-sm flex min-h-0 flex-col gap-1 overflow-y-auto'>
         {issues.map(issue => (
           <CalendarChip key={issue.id} issue={issue} />
         ))}
